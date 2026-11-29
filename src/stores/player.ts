@@ -125,5 +125,10 @@ export const usePlayerStore = defineStore('player', () => {
     errorMessage.value = null
   }
 
-  return { current, state, errorMessage, currentTime, durationSec, playing, isCurrent, play, stop }
+  /** 供声学可视化组件挂接 Web Audio 分析节点（如声带视图的实时基频检测）；未创建过音频元素时为 null */
+  function getAudioElement(): HTMLAudioElement | null {
+    return audio
+  }
+
+  return { current, state, errorMessage, currentTime, durationSec, playing, isCurrent, play, stop, getAudioElement }
 })

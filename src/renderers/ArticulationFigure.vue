@@ -21,6 +21,7 @@ const props = defineProps<{
 /** 交互动画内置组件注册表：component 键 → 懒加载组件（按需代码分割） */
 const INTERACTIVE_COMPONENTS: Record<string, Component> = {
   'ma-sagittal': defineAsyncComponent(() => import('./MaSagittalAnimation.vue')),
+  'vocal-folds': defineAsyncComponent(() => import('./VocalFoldsView.vue')),
 }
 
 function interactiveComponent(component: string | null | undefined): Component | null {

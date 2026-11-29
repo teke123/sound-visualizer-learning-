@@ -187,13 +187,19 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
         },
         articulation: MA_LEVEL_IDS.has(seed.id)
           ? {
-              // ma 四声关：真实内容形态 —— 2D 正中矢状面交互动画（内置组件渲染）+ 三维模型
+              // ma 四声关：真实内容形态 —— 2D 正中矢状面交互动画 + 3D 声带振动（内置组件渲染）+ 三维模型
               media: [
                 {
                   mediaId: `anim-${seed.id}-ma-sagittal`,
                   kind: 'animation' as const,
                   component: 'ma-sagittal',
                   altText: 'ma 正中矢状面发音动画（可播放、可调速）',
+                },
+                {
+                  mediaId: `anim-${seed.id}-vocal-folds`,
+                  kind: 'animation' as const,
+                  component: 'vocal-folds',
+                  altText: '声带振动三维示意（喉镜俯视，随示范音基频慢动作振动）',
                 },
               ],
               model3dMediaId: `model3d-${seed.id}-mouth`,
