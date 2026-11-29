@@ -22,6 +22,7 @@ const props = defineProps<{
 const INTERACTIVE_COMPONENTS: Record<string, Component> = {
   'ma-sagittal': defineAsyncComponent(() => import('./MaSagittalAnimation.vue')),
   'vocal-folds': defineAsyncComponent(() => import('./VocalFoldsView.vue')),
+  'sagittal-profile': defineAsyncComponent(() => import('./SagittalProfileView.vue')),
 }
 
 function interactiveComponent(component: string | null | undefined): Component | null {
