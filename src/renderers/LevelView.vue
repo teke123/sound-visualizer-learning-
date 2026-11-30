@@ -3,9 +3,9 @@
  * LevelView：关卡页纯展示组件（FR-601 统一结构；docs §3.1 桌面双栏工作台）。
  * 头部冻结在页面顶部（sticky）：滚动时标题与拼音一直可见；
  * 头部只保留标题 + 拼音 + IPA 徽章（不显示关卡编号、示例汉字与语音学特征标签）。
- * ≥1024px：左栏为主（更宽，构形 / 示范常驻参照，sticky），
+ * ≥1024px：左栏为主（更宽，构形 / 目标调型 / 元音空间 / 示范常驻参照，sticky），
  *          右栏训练与检测流（跟练 → 录音 → 页内结果）。
- * <1024px：单列认知顺序：构形 → 示范 → 发音要领 → 录音 → 结果。
+ * <1024px：单列认知顺序：构形 → 目标调型 → 元音空间 → 示范 → 发音要领 → 录音 → 结果。
  * 头部 IPA 徽章由音系数据（matchLevel）补齐。
  * 听辨练习模块暂不在关卡页展示（组件保留待后续启用）；
  * 误区与专业说明已按需求调整移出关卡页（专业说明移至完整检测结果页）。
@@ -15,7 +15,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { LevelDetail } from '@/api'
 import { matchLevel } from '@/phonology/mandarin'
+import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
 import ArticulationFigure from './ArticulationFigure.vue'
+import ToneTargetCard from './ToneTargetCard.vue'
+import VowelSpaceChart from './VowelSpaceChart.vue'
 import DemoPlayer from '@/components/DemoPlayer.vue'
 import PracticeTextList from '@/components/PracticeTextList.vue'
 
@@ -25,8 +28,10 @@ const props = withDefaults(
     mediaResolver: (mediaId: string) => string
     /** 页内检测结果是否已产生（提交成功后置真）：控制「本次检测结果」区显隐 */
     hasResult?: boolean
+    /** 个人参考音域（已标定时传入）：目标调型卡的五度→Hz 标注按个人音域换算 */
+    rangeHz?: PitchRangeHz | null
   }>(),
-  { hasResult: false },
+  { hasResult: false, rangeHz: null },
 )
 
 /** 关卡 → 音系单元格（IPA 徽章与语音学特征标签的兜底数据源，§5.1） */
@@ -37,6 +42,12 @@ const phonology = computed(() =>
     pinyin: props.level.pinyin,
   }),
 )
+
+/** 目标调型：取关卡拼音的声调符号；无调号（如纯声母关）不展示调型卡 */
+const targetTone = computed(() => toneOfPinyin(props.level.pinyin))
+
+/** 目标元音：本关韵母键，落在单元音参考系内的将被元音空间图高亮 */
+const targetFinal = computed(() => phonology.value.final?.key ?? null)
 
 /* ------------------- 粘性头部的让位测量（运行时实测） ------------------- */
 const headerEl = ref<HTMLElement | null>(null)
@@ -96,6 +107,18 @@ onBeforeUnmount(() => {
         <ArticulationFigure :articulation="level.articulation" :media-resolver="mediaResolver" />
       </section>
 
+      <!-- 目标调型（赵氏五度）：关卡拼音带调号才展示（纯声母关无调型目标） -->
+      <section v-if="targetTone" id="tone-target" class="level-section sec-tone" aria-label="目标调型">
+        <h2>目标调型</h2>
+        <ToneTargetCard :tone="targetTone" :range-hz="rangeHz" />
+      </section>
+
+      <!-- 元音空间（F1–F2）：单元音参考系，本关目标元音高亮 -->
+      <section id="vowel-space" class="level-section sec-vowel" aria-label="元音空间">
+        <h2>元音空间</h2>
+        <VowelSpaceChart :target-final="targetFinal" />
+      </section>
+
       <!-- 示范音（FR-604）：小标题省略，发音人按钮即标识 -->
       <section id="demo" class="level-section sec-demo" aria-label="示范">
         <DemoPlayer :items="level.demos ?? []" :media-resolver="mediaResolver" />
@@ -146,17 +169,23 @@ onBeforeUnmount(() => {
 .sec-figure
   order: 1
 
-.sec-demo
+.sec-tone
   order: 2
 
-.sec-practice
+.sec-vowel
   order: 3
 
-.sec-record
+.sec-demo
   order: 4
 
-.sec-result
+.sec-practice
   order: 5
+
+.sec-record
+  order: 6
+
+.sec-result
+  order: 7
 
 /* 头部冻结：贴着页面顶部（顶栏下方），滚动时常驻可见；底色与页面一致 + 模糊，卡片从下方穿过 */
 .level-header
@@ -237,7 +266,7 @@ onBeforeUnmount(() => {
   margin-top: 0
 
 /* 桌面（≥1024px）：双栏工作台。整页高度固定为一屏，
-   左栏（构形 / 示范）与头部完全不动，只有右栏（训练与检测流）内部滚动。 */
+   左栏（构形 / 目标调型 / 元音空间 / 示范）与头部完全不动，只有右栏（训练与检测流）内部滚动。 */
 @media (min-width: 1024px)
   .level-view
     max-width: 1100px

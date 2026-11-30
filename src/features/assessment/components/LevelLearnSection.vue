@@ -106,7 +106,12 @@ onBeforeUnmount(() => recorder.release())
     <!-- 窄屏（<1024px）滚动到 #record 时的顶部紧凑参照栏（docs §3.1 响应式退化），自身 fixed 定位 -->
     <CompactReferenceBar :level="level" />
 
-    <LevelView :level="level" :media-resolver="mediaUrl" :has-result="Boolean(activeRecordingId)">
+    <LevelView
+      :level="level"
+      :media-resolver="mediaUrl"
+      :has-result="Boolean(activeRecordingId)"
+      :range-hz="realtimeRangeHz"
+    >
       <template #assessment>
         <RecorderPanel
           :state="flow.state.value"
