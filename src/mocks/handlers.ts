@@ -250,6 +250,35 @@ export const handlers = [
     new HttpResponse(TINY_PNG, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } }),
   ),
 
+  // 发声质量五指标（任务07）：与后端 VoiceQualityResponse 同构的示例读数
+  http.post('/api/audio/:id/voice-quality', () =>
+    envelope({
+      algorithmVersion: 'algo-mock-1',
+      windowMs: 40,
+      hopMs: 25,
+      nfft: 8192,
+      binHz: 5.38,
+      startSec: 0,
+      endSec: 2.4,
+      durationSec: 2.4,
+      evaluatedFrames: 96,
+      voicedFrames: 71,
+      f0MedianHz: 176.5,
+      cppDb: 14.8,
+      hnrDb: 12.6,
+      h1StarMinusH2StarDb: 8.9,
+      h1StarMinusA1StarDb: 11.2,
+      spectralTiltDbPerKhz: -9.4,
+      markers: [
+        { key: 'H1', freqHz: 176.5, db: 0 },
+        { key: 'H2', freqHz: 353.0, db: -8.9 },
+        { key: 'H4', freqHz: 706.0, db: -15.3 },
+        { key: 'A1', freqHz: 500.4, db: -4.1 },
+      ],
+      formants: { f1: 612.3, b1: 88.2, f2: 1210.5, b2: 104.7, f3: 2620.1, b3: 168.9, source: 'measured' },
+    }),
+  ),
+
   http.get('/api/audio/:id/spectrogram.png', () =>
     new HttpResponse(TINY_PNG, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } }),
   ),

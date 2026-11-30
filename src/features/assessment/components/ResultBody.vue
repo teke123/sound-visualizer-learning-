@@ -21,6 +21,7 @@ import PhenomenaList from './PhenomenaList.vue'
 import FourStepsList from './FourStepsList.vue'
 import PronunciationEvidence from './PronunciationEvidence.vue'
 import PronunciationAdvice from './PronunciationAdvice.vue'
+import VoiceQualityPanel from './VoiceQualityPanel.vue'
 
 const ToneCurveChart = defineAsyncComponent(() => import('@/renderers/ToneCurveChart.vue'))
 const FormantChart = defineAsyncComponent(() => import('@/renderers/FormantChart.vue'))
@@ -87,9 +88,11 @@ watch(
     </QCardSection>
   </QCard>
 
+  <!-- 发声质量五指标（CPP / HNR / 校正谐波差 / 谱倾斜） -->
+  <VoiceQualityPanel :audio-id="audioId" :heading-level="headingLevel ?? 'h2'" />
+
   <!-- 送气段波形对比（声母关） -->
-  <QCard v-if="result.vot" flat bordered class="result-section" aria-label="送气段波形对比">
-    <QCardSection>
+  <QCard v-if="result.vot" flat bordered class="result-section" aria-label="送气段波形对比">    <QCardSection>
       <component :is="headingLevel ?? 'h2'">送气段波形对比（VOT）</component>
       <p class="curve-note">横轴是时间，高亮区域是清辅音（送气/摩擦）噪声段，竖线是嗓音起始；两者间隔即 VOT——送气声母这段明显更长。</p>
       <VotWaveformChart
