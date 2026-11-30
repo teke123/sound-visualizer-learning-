@@ -297,6 +297,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audio/{audio_id}/voice-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Audio Voice Quality
+         * @description 发声质量五指标测量（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜）。
+         *
+         *     整段或指定区间；共振峰校正用实测 Burg 共振峰（source=measured）。
+         */
+        post: operations["audio_voice_quality_api_audio__audio_id__voice_quality_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audio/{audio_id}/formants.png": {
         parameters: {
             query?: never;
@@ -1904,6 +1926,24 @@ export interface components {
             /** Nextstep */
             nextStep?: string | null;
         };
+        /** Envelope[VoiceQualityResponse] */
+        Envelope_VoiceQualityResponse_: {
+            /**
+             * Code
+             * @default OK
+             */
+            code: string;
+            /**
+             * Message
+             * @default ok
+             */
+            message: string;
+            data: components["schemas"]["VoiceQualityResponse"];
+            /** Requestid */
+            requestId?: string | null;
+            /** Nextstep */
+            nextStep?: string | null;
+        };
         /** ExplainedPronunciationAdvice */
         ExplainedPronunciationAdvice: {
             /** Index */
@@ -2683,6 +2723,92 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * VoiceQualityBody
+         * @description 发声质量测量区间（秒）；缺省整段。
+         */
+        VoiceQualityBody: {
+            /** Startsec */
+            startSec?: number | null;
+            /** Endsec */
+            endSec?: number | null;
+        };
+        /**
+         * VoiceQualityFormants
+         * @description 谐波差校正所用的共振峰口径（Hz）。
+         */
+        VoiceQualityFormants: {
+            /** F1 */
+            f1?: number | null;
+            /** B1 */
+            b1?: number | null;
+            /** F2 */
+            f2?: number | null;
+            /** B2 */
+            b2?: number | null;
+            /** F3 */
+            f3?: number | null;
+            /** B3 */
+            b3?: number | null;
+            /** Source */
+            source: string;
+        };
+        /**
+         * VoiceQualityMarker
+         * @description 叠加平均谱上的谐波标记位置。
+         */
+        VoiceQualityMarker: {
+            /** Key */
+            key: string;
+            /** Freqhz */
+            freqHz: number;
+            /** Db */
+            db: number;
+        };
+        /**
+         * VoiceQualityResponse
+         * @description 发声质量五指标（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜）与所用参数。
+         */
+        VoiceQualityResponse: {
+            /** Algorithmversion */
+            algorithmVersion: string;
+            /** Windowms */
+            windowMs: number;
+            /** Hopms */
+            hopMs: number;
+            /** Nfft */
+            nfft: number;
+            /** Binhz */
+            binHz: number;
+            /** Startsec */
+            startSec: number;
+            /** Endsec */
+            endSec: number;
+            /** Durationsec */
+            durationSec?: number | null;
+            /** Evaluatedframes */
+            evaluatedFrames: number;
+            /** Voicedframes */
+            voicedFrames: number;
+            /** F0Medianhz */
+            f0MedianHz?: number | null;
+            /** Cppdb */
+            cppDb?: number | null;
+            /** Hnrdb */
+            hnrDb?: number | null;
+            /** H1Starminush2Stardb */
+            h1StarMinusH2StarDb?: number | null;
+            /** H1Starminusa1Stardb */
+            h1StarMinusA1StarDb?: number | null;
+            /** Spectraltiltdbperkhz */
+            spectralTiltDbPerKhz?: number | null;
+            /**
+             * Markers
+             * @default []
+             */
+            markers: components["schemas"]["VoiceQualityMarker"][];
+            formants?: components["schemas"]["VoiceQualityFormants"] | null;
+        };
         /** VolumeCheck */
         VolumeCheck: {
             /** Dbfs */
@@ -3204,6 +3330,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_FormantsResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audio_voice_quality_api_audio__audio_id__voice_quality_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VoiceQualityBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_VoiceQualityResponse_"];
                 };
             };
             /** @description Validation Error */

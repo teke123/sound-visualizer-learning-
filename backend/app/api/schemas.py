@@ -268,6 +268,46 @@ class FormantsResponse(BaseModel):
     vowelSegments: Optional[List[List[float]]] = None  # 每段 [start, end] 秒
 
 
+class VoiceQualityMarker(BaseModel):
+    """叠加平均谱上的谐波标记位置。"""
+    key: str          # H1 | H2 | H4 | A1 | A2 | A3
+    freqHz: float
+    db: float
+
+
+class VoiceQualityFormants(BaseModel):
+    """谐波差校正所用的共振峰口径（Hz）。"""
+    f1: Optional[float] = None
+    b1: Optional[float] = None
+    f2: Optional[float] = None
+    b2: Optional[float] = None
+    f3: Optional[float] = None
+    b3: Optional[float] = None
+    source: str       # measured（Burg 实测中位数）
+
+
+class VoiceQualityResponse(BaseModel):
+    """发声质量五指标（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜）与所用参数。"""
+    algorithmVersion: str
+    windowMs: float
+    hopMs: float
+    nfft: int
+    binHz: float
+    startSec: float
+    endSec: float
+    durationSec: Optional[float] = None
+    evaluatedFrames: int
+    voicedFrames: int
+    f0MedianHz: Optional[float] = None
+    cppDb: Optional[float] = None
+    hnrDb: Optional[float] = None
+    h1StarMinusH2StarDb: Optional[float] = None
+    h1StarMinusA1StarDb: Optional[float] = None
+    spectralTiltDbPerKhz: Optional[float] = None
+    markers: List[VoiceQualityMarker] = []
+    formants: Optional[VoiceQualityFormants] = None
+
+
 class PitchRange(BaseModel):
     fLo: float
     fHi: float

@@ -64,6 +64,7 @@ export type AudioPurpose = 'recording' | 'calibration'
 export type AudioUploadResponse = Schemas['AudioUploadResponse']
 export type F0Response = Schemas['F0Response']
 export type FormantsResponse = Schemas['FormantsResponse']
+export type VoiceQualityResponse = Schemas['VoiceQualityResponse']
 
 /* --------------------------------- 标定 ----------------------------------- */
 

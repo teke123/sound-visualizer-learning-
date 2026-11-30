@@ -5,10 +5,12 @@ from pathlib import Path
 import hashlib
 import json
 
+import numpy as np
 from sqlalchemy.orm import Session
 
 from app import config
 from app.acoustics import analysis, transcode
+from app.acoustics import formants as formant_core
 from app.acoustics.models import AudioRow, FeatureCacheRow
 from app.db import JSONText, now
 from app.ids import new_id
@@ -144,6 +146,65 @@ def get_formants(db: Session, row: AudioRow) -> dict:
         }
 
     return _load_or_compute(db, row, "formants", compute)
+
+
+def get_voice_quality(db: Session, row: AudioRow, *,
+                      start_sec: float | None = None,
+                      end_sec: float | None = None) -> dict:
+    """发声质量五指标（POST /audio/{id}/voice-quality）：整段或指定区间测量。
+
+    区间缺省整段；给定区间时缓存 kind 按区间哈希区分。共振峰口径为实测值
+    （acoustics.formants 的 Burg F1–F3 与带宽在有声帧上的中位数，source=measured）。
+    """
+    import hashlib
+
+    from app.acoustics import voice_quality
+
+    interval = (start_sec is not None or end_sec is not None)
+    kind = "voice_quality" if not interval else (
+        "vq_" + hashlib.sha256(json.dumps(
+            [round(start_sec or 0.0, 3), round(end_sec or -1.0, 3)],
+            sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12])
+
+    def compute() -> dict:
+        wav_path = audio_path(row)
+        samples = transcode.read_pcm_samples(wav_path)
+
+        # F0 轨迹（统一 f0_pipeline；无声帧 hz=NaN）
+        f0res = analysis.extract_f0(wav_path)
+        f0_times = np.asarray([fr["t"] for fr in f0res.frames], dtype=float)
+        f0_hz = np.asarray([fr.get("hz", np.nan) for fr in f0res.frames], dtype=float)
+
+        # 校正用共振峰：Burg F1–F3 与带宽在有声帧上的中位数（带宽须合理）
+        fm = analysis.extract_formants(wav_path)
+        region: list[dict] = []
+        for fr in fm.frames:
+            t = fr["t"]
+            if start_sec is not None and t < start_sec:
+                continue
+            if end_sec is not None and t > end_sec:
+                continue
+            if "f1" in fr and "f2" in fr and "f3" in fr:
+                region.append(fr)
+        formants = voice_quality.VqFormants()
+        if region:
+            for key in ("f1", "b1", "f2", "b2", "f3", "b3"):
+                values = [fr[key] for fr in region if key in fr]
+                if key.startswith("b"):
+                    values = [v for v in values if formant_core.bandwidth_plausible(np.asarray([v]))[0]]
+                if values:
+                    setattr(formants, key, float(np.median(values)))
+
+        res = voice_quality.measure_voice_quality(
+            samples.astype(float), transcode.SAMPLE_RATE,
+            f0_times, f0_hz, formants, start_sec=start_sec, end_sec=end_sec)
+        payload = res.to_dict()
+        payload["algorithmVersion"] = analysis.ALGORITHM_VERSION
+        payload["formants"]["source"] = "measured"
+        payload["durationSec"] = round(samples.shape[0] / transcode.SAMPLE_RATE, 3)
+        return payload
+
+    return _load_or_compute(db, row, kind, compute)
 
 
 def get_formants_png(db: Session, row: AudioRow) -> Path:

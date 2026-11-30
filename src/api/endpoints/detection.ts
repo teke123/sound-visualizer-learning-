@@ -12,6 +12,7 @@ import type {
   RecordingDeleted,
   RecordingSubmitResponse,
   RecordingWithResult,
+  VoiceQualityResponse,
 } from '../generated/types'
 
 export interface SubmitRecordingPayload {
@@ -42,6 +43,12 @@ export const detectionApi = {
   },
   rawFormants(audioId: string) {
     return apiRequest<FormantsResponse>(`/audio/${encodeURIComponent(audioId)}/formants`)
+  },
+  /** 发声质量五指标测量（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜），整段或指定区间 */
+  voiceQuality(audioId: string, interval: { startSec?: number; endSec?: number } = {}) {
+    const body = Object.keys(interval).length > 0 ? interval : undefined
+    return apiRequest<VoiceQualityResponse>(
+      `/audio/${encodeURIComponent(audioId)}/voice-quality`, { method: 'POST', body })
   },
 
   getCalibration() {

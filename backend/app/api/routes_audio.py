@@ -22,7 +22,8 @@ from app.scoring import usecases as scoring_uc
 from app.api.schemas import (AudioUploadResponse, CalibrationSessionView,
                              CalibrationTakeOutcome, Envelope, F0Response,
                              FormantsResponse, PitchCalibrationInfo,
-                             PronunciationAdviceResult, RecordingDeleted, RecordingOnly, RecordingWithResult)
+                             PronunciationAdviceResult, RecordingDeleted, RecordingOnly,
+                             RecordingWithResult, VoiceQualityResponse)
 
 router = APIRouter(prefix="/api", tags=["audio-detection"])
 
@@ -85,6 +86,35 @@ async def audio_formants(request: Request, audio_id: str,
     row = acoustics_uc.get_audio_for_read(actor.db, audio_id=audio_id, user_id=user.id)
     data = await asyncio.get_running_loop().run_in_executor(
         None, lambda: acoustics_uc.get_formants(actor.db, row))
+    return envelope(request, data)
+
+
+class VoiceQualityBody(BaseModel):
+    """发声质量测量区间（秒）；缺省整段。"""
+    startSec: Optional[float] = None
+    endSec: Optional[float] = None
+
+
+@router.post("/audio/{audio_id}/voice-quality", response_model=Envelope[VoiceQualityResponse])
+async def audio_voice_quality(request: Request, audio_id: str,
+                              body: VoiceQualityBody | None = None,
+                              actor: Actor = Depends(get_actor)):
+    """发声质量五指标测量（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜）。
+
+    整段或指定区间；共振峰校正用实测 Burg 共振峰（source=measured）。
+    """
+    user = require_user(actor)
+    actor.rate_limit("feature_read")
+    row = acoustics_uc.get_audio_for_read(actor.db, audio_id=audio_id, user_id=user.id)
+    start_sec = body.startSec if body else None
+    end_sec = body.endSec if body else None
+    if (start_sec is not None and start_sec < 0) or (end_sec is not None and end_sec < 0):
+        raise ApiError(422, "VALIDATION_ERROR", "测量区间必须是 0 以上的秒数")
+    if start_sec is not None and end_sec is not None and start_sec >= end_sec:
+        raise ApiError(422, "VALIDATION_ERROR", "测量区间无效（startSec 须小于 endSec）")
+    data = await asyncio.get_running_loop().run_in_executor(
+        None, lambda: acoustics_uc.get_voice_quality(actor.db, row,
+                                                     start_sec=start_sec, end_sec=end_sec))
     return envelope(request, data)
 
 
