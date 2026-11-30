@@ -6,6 +6,7 @@ import type {
   ArticleCategory,
   ArticleDetail,
   ArticleSummary,
+  ArticulationMedia,
   LevelDetail,
   LevelSkeleton,
   LevelSummary,
@@ -28,6 +29,44 @@ interface LevelSeed {
 
 /** ma 四声拼读关：构形内容走真实形态（2D 交互动画 + 三维模型），与后端种子同口径 */
 const MA_LEVEL_IDS = new Set(['L30', 'L31', 'L32', 'L33'])
+
+/**
+ * VTL 声道演示条目（component = 'vtl-profile' / 'vtl-sequence'）：
+ * 构型键与音节键取自任务 02/03 烘焙数据的索引口径（mandarin-vtl-jd2-index.json /
+ * animations/index.json），经 mediaId 前缀载荷（vtl-pose: / vtl-syllable:）传给组件。
+ * ma 四声共用同一构音动作（声调不改变构型）；声母关演示该声母的成阻构型与含除阻的音节序列。
+ */
+const VTL_DEMO_BY_LEVEL: Record<string, { poseKey: string; syllable: string }> = {
+  L01: { poseKey: 'final:a:1', syllable: 'a' },
+  L07: { poseKey: 'initial:b:closure', syllable: 'ba' },
+  L08: { poseKey: 'initial:p:closure', syllable: 'pa' },
+  L13: { poseKey: 'initial:n', syllable: 'na' },
+  L14: { poseKey: 'initial:l', syllable: 'la' },
+  L30: { poseKey: 'initial:m', syllable: 'ma' },
+  L31: { poseKey: 'initial:m', syllable: 'ma' },
+  L32: { poseKey: 'initial:m', syllable: 'ma' },
+  L33: { poseKey: 'initial:m', syllable: 'ma' },
+}
+
+function vtlMediaEntries(levelId: string): ArticulationMedia[] {
+  const demo = VTL_DEMO_BY_LEVEL[levelId]
+  if (!demo) return []
+  const poseSuffix = demo.poseKey.endsWith(':closure') ? '（闭塞持阻构型）' : ''
+  return [
+    {
+      mediaId: `vtl-pose:${demo.poseKey}`,
+      kind: 'animation' as const,
+      component: 'vtl-profile',
+      altText: `声道矢状面剖面：${demo.poseKey}${poseSuffix}，含最小截面积与共振峰读数（VTL 引擎几何）`,
+    },
+    {
+      mediaId: `vtl-syllable:${demo.syllable}`,
+      kind: 'animation' as const,
+      component: 'vtl-sequence',
+      altText: `${demo.syllable} 构音动画：VTL 声道逐帧几何，可变速播放与逐帧检视`,
+    },
+  ]
+}
 
 const SEEDS: LevelSeed[] = [
   {
@@ -187,7 +226,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
         },
         articulation: MA_LEVEL_IDS.has(seed.id)
           ? {
-              // ma 四声关：真实内容形态 —— 2D 正中矢状面交互动画 + 参数化矢状面剖面 + 3D 声带振动（内置组件渲染）+ 三维模型
+              // ma 四声关：真实内容形态 —— 2D 正中矢状面交互动画 + VTL 声道剖面与构音动画 + 3D 声带振动（内置组件渲染）+ 三维模型
               media: [
                 {
                   mediaId: `anim-${seed.id}-ma-sagittal`,
@@ -195,12 +234,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
                   component: 'ma-sagittal',
                   altText: 'ma 正中矢状面发音动画（可播放、可调速）',
                 },
-                {
-                  mediaId: `anim-${seed.id}-sagittal-profile`,
-                  kind: 'animation' as const,
-                  component: 'sagittal-profile',
-                  altText: '参数化矢状面声道剖面（元音 a 基线构型，可切换 a/i/u/ü/m 基线）',
-                },
+                ...vtlMediaEntries(seed.id),
                 {
                   mediaId: `anim-${seed.id}-vocal-folds`,
                   kind: 'animation' as const,
@@ -217,6 +251,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
                   kind: 'image' as const,
                   altText: `${seed.title}：口型正视图示意`,
                 },
+                ...vtlMediaEntries(seed.id),
               ],
               model3dMediaId: `model3d-${seed.id}-mouth`,
             },

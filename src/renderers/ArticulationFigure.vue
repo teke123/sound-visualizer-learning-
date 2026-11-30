@@ -22,7 +22,9 @@ const props = defineProps<{
 const INTERACTIVE_COMPONENTS: Record<string, Component> = {
   'ma-sagittal': defineAsyncComponent(() => import('./MaSagittalAnimation.vue')),
   'vocal-folds': defineAsyncComponent(() => import('./VocalFoldsView.vue')),
-  'sagittal-profile': defineAsyncComponent(() => import('./SagittalProfileView.vue')),
+  // VTL 声道剖面与构音动画（数据载荷经媒体条目 mediaId 前缀携带，见 vocalTractData.ts 模块头）
+  'vtl-profile': defineAsyncComponent(() => import('./VocalTractProfileView.vue')),
+  'vtl-sequence': defineAsyncComponent(() => import('./VocalTractSequencePlayer.vue')),
 }
 
 function interactiveComponent(component: string | null | undefined): Component | null {
@@ -92,6 +94,7 @@ watch(
           :is="interactiveComponent(item.component)"
           v-if="interactiveComponent(item.component)"
           :label="item.altText"
+          :media-id="item.mediaId"
         />
         <video v-else-if="item.kind === 'video'" controls :src="mediaResolver(item.mediaId)" preload="none"></video>
         <img v-else :src="mediaResolver(item.mediaId)" :alt="item.altText" loading="lazy" />
