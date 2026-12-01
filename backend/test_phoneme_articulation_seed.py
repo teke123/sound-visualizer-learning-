@@ -46,33 +46,40 @@ def _collect_media(entry: dict) -> list[dict]:
     return entry.get("articulation", {}).get("media", [])
 
 
+# 配构音动画的关卡：ma 拼读四关（经 MA_ARTICULATION）与鼻韵母六关（经 _VTL_LEVEL_DEMO）
+_LEVELS_WITH_SEQUENCE = ("L30", "L31", "L32", "L33", "L34", "L35", "L36", "L37", "L38", "L39")
+
+
 @pytest.mark.parametrize("level", LEVELS, ids=lambda lv: lv["id"])
 def test_level_vtl_media(level: dict) -> None:
-    """每个关卡都具备声道剖面（vtl-profile）与构音动画（vtl-sequence）条目，
-    载荷构型键登记在静态索引、载荷音节在动画索引且有文件。"""
+    """每个关卡都具备声道剖面（vtl-profile）条目，载荷构型键登记在静态索引；
+    拼读关与鼻韵母关另配构音动画（vtl-sequence），载荷音节在动画索引且有文件；
+    单韵母/声母关只保留音素本体的静态剖面，不配构音动画。"""
     media = _collect_media(level)
     profiles = [m for m in media if m.get("component") == "vtl-profile"]
     sequences = [m for m in media if m.get("component") == "vtl-sequence"]
     assert len(profiles) == 1, f"{level['id']} 应恰有一条声道剖面条目"
-    assert len(sequences) == 1, f"{level['id']} 应恰有一条构音动画条目"
+    if level["id"] in _LEVELS_WITH_SEQUENCE:
+        assert len(sequences) == 1, f"{level['id']} 应恰有一条构音动画条目"
+    else:
+        assert len(sequences) == 0, f"{level['id']} 不应配构音动画"
     for m in media:
         assert m["kind"] == "animation"
         assert m.get("altText"), f"{level['id']} 媒体条目缺少替代文本"
     pose_key = profiles[0]["mediaId"].removeprefix("vtl-pose:")
-    syllable = sequences[0]["mediaId"].removeprefix("vtl-syllable:")
     assert _pose_registered(pose_key), f"{level['id']} 构型键 {pose_key} 未登记在静态索引"
-    assert _syllable_exists(syllable), f"{level['id']} 音节 {syllable} 不在动画索引"
+    if sequences:
+        syllable = sequences[0]["mediaId"].removeprefix("vtl-syllable:")
+        assert _syllable_exists(syllable), f"{level['id']} 音节 {syllable} 不在动画索引"
 
 
-def test_ma_levels_keep_sagittal_and_model3d() -> None:
-    """ma 四关保留既有 ma-sagittal 动画与三维模型引用，VTL 条目追加其后。"""
+def test_ma_levels_keep_model3d() -> None:
+    """ma 四关保留三维模型引用，媒体恰为 VTL 剖面 + 构音动画（不再有 ma-sagittal 旧动画）。"""
     for level in LEVELS:
         if level.get("articulation") is not None and level["articulation"].get("model3dRef"):
             media = _collect_media(level)
-            assert media[0]["component"] == "ma-sagittal"
-            assert media[0].get("ref") == "ma_sagittal_2d"
             assert level["articulation"]["model3dRef"] == "ma_articulation_model"
-            assert [m["component"] for m in media[1:]] == ["vtl-profile", "vtl-sequence"]
+            assert [m["component"] for m in media] == ["vtl-profile", "vtl-sequence"]
 
 
 def test_phoneme_coverage_matches_bake_index() -> None:

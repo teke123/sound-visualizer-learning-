@@ -150,7 +150,6 @@ def seed_calibration_text(db) -> None:
 
 # (引用键, backend/assets/ma 下文件名, 资产 kind, mime)
 MA_ARTICULATION_ASSETS: list[tuple[str, str, str, str]] = [
-    ("ma_sagittal_2d", "ma-sagittal.html", "animation", "text/html"),
     ("ma_articulation_model", "ma-articulation.glb", "model", "model/gltf-binary"),
 ]
 
@@ -193,9 +192,8 @@ def seed_articulation_media(db) -> None:
     """按内容种子的 articulation 模板写回全部关卡的构形段（新建与老库同一条路径，
     已存在的关卡也覆盖）。
 
-    - 带 ref 的媒体条目（ma 三维资产）解析成登记资产的 mediaId；
-    - VTL 发音媒体条目（mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键，
-      不指向媒体资产）与 model3dRef 原样解析透传。
+    - 媒体条目的 mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（不指向媒体资产），原样透传；
+    - model3dRef 解析成登记资产（ma 三维模型）的 mediaId。
     """
     from app.content_seed_data import LEVELS
 
@@ -207,13 +205,7 @@ def seed_articulation_media(db) -> None:
         if level is None:
             continue
         template = item.get("articulation") or {}
-        media = []
-        for m in template.get("media", []):
-            entry = {k: v for k, v in m.items() if k != "ref"}
-            ref = m.get("ref")
-            if ref:
-                entry["mediaId"] = refs[ref]
-            media.append(entry)
+        media = [dict(m) for m in template.get("media", [])]
         art: dict = {"media": media}
         model_ref = template.get("model3dRef")
         if model_ref:

@@ -3,7 +3,7 @@
  * VocalTractScene：VTL 声道正中矢状面 SVG 场景（VocalTractProfileView / VocalTractSequencePlayer 共用）。
  * 接收 vocalTractRenderer.buildVocalTractPaths 的路径集合并声明式绑定（路径计算在纯 TS 模块内，
  * 本组件只负责 SVG 结构、裁剪/遮罩 id 作用域与主题配色）。
- * 配色全部经项目主题 CSS 变量（--vs-*，映射约定参照 MaSagittalAnimation.vue）。
+ * 配色全部经项目主题 CSS 变量（--vs-*）。
  * viewBox 与发射坐标约定：源厘米坐标 (-x, -y) 镜像，嘴唇朝左、咽后壁在右。
  */
 import { computed } from 'vue'
@@ -14,10 +14,8 @@ const props = defineProps<{
   paths: VocalTractPaths
   /** 头部鼻腔参考轮廓静态路径（prepareHead 产出，随头部一次计算） */
   nasalPath: string
-  /** 画布内叠加标题（如序列标题 · 当前阶段） */
+  /** 画布内叠加标题（如构型名 / 序列标题 · 当前阶段） */
   title: string
-  /** 画布内叠加读数行 */
-  sub: string
   /** 无障碍说明 */
   label?: string
 }>()
@@ -129,17 +127,16 @@ const ariaLabel = computed(() => props.label ?? props.title)
       <!-- 气道中心参考线 -->
       <path v-for="(seg, i) in paths.airwaySegs" :key="`airway-${i}`" class="airway-guide" :d="seg" />
 
-      <!-- 左上角正向叠加读数框 -->
-      <rect class="caption-box" x="-9.05" y="-3.41" width="10.20" height="1.18" rx="0.18" />
-      <text class="caption-title" x="-8.85" y="-2.93">{{ title }}</text>
-      <text class="caption-sub" x="-8.85" y="-2.47">{{ sub }}</text>
+      <!-- 左上角叠加标题框 -->
+      <rect class="caption-box" x="-9.05" y="-3.41" width="10.20" height="0.70" rx="0.18" />
+      <text class="caption-title" x="-8.85" y="-2.90">{{ title }}</text>
       <text class="provenance" x="5.50" y="9.05" text-anchor="end">VocalTractLab / m10-r21 / JD2 · 嘴唇朝左</text>
     </g>
   </svg>
 </template>
 
 <style scoped lang="sass">
-/* 主题映射（参照 MaSagittalAnimation.vue 的 --vs-* 映射约定） */
+/* 主题映射（--vs-* 项目主题变量） */
 .vt-scene
   --vt-canvas: var(--vs-card)
   --vt-head-fill: var(--vs-line)
@@ -270,11 +267,6 @@ const ariaLabel = computed(() => props.label ?? props.title)
   font-family: var(--vs-font)
   font-size: 0.46px
   font-weight: 600
-
-.caption-sub
-  fill: var(--vt-caption-sub)
-  font-family: Consolas, 'Microsoft YaHei', monospace
-  font-size: 0.27px
 
 .provenance
   fill: var(--vt-caption-sub)

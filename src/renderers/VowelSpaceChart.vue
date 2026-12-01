@@ -206,14 +206,6 @@ onBeforeUnmount(() => {
     <div ref="wrapEl" class="canvas-wrap">
       <canvas ref="canvasEl" role="img" aria-label="F1-F2 元音空间图：普通话参考元音与本关目标元音" />
     </div>
-    <figcaption class="caption">
-      <template v-if="target">
-        本关目标元音 <span class="target-ipa">[{{ target.ipa }}]</span>（{{ target.label }}）已高亮：
-        <span v-if="target.rounded">圆唇</span><span v-else>展唇</span>，
-        F1 ≈ {{ target.f1Hz }} Hz、F2 ≈ {{ target.f2Hz }} Hz（参考点与三维构形同源于声道几何模型，教学示意）。
-      </template>
-      <template v-else>参考点为声道几何模型（与三维构形同源）的单元音共振峰值（教学示意）。</template>
-    </figcaption>
   </figure>
 </template>
 
@@ -230,15 +222,4 @@ onBeforeUnmount(() => {
 canvas
   display: block
   width: 100%
-
-.caption
-  margin: 8px 0 0
-  font-size: 12.5px
-  color: var(--vs-sub)
-  line-height: 1.6
-
-.target-ipa
-  font-family: var(--font-ipa)
-  font-weight: 600
-  color: var(--vs-coffee)
 </style>

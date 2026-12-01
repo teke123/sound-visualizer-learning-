@@ -2155,7 +2155,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "vowel" | "initial" | "syllable";
+            layer: "vowel" | "final" | "initial" | "syllable";
             /** Type */
             type: string;
             /** Targetsound */
@@ -2227,7 +2227,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "vowel" | "initial" | "syllable";
+            layer: "vowel" | "final" | "initial" | "syllable";
             /** Targetsound */
             targetSound: string;
             /**
@@ -2246,7 +2246,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "vowel" | "initial" | "syllable";
+            layer: "vowel" | "final" | "initial" | "syllable";
             /** Type */
             type: string;
             /** Targetsound */

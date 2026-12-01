@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * LayerMap：P03 三层闯关定位图（FR-401/402/404，FD-13）。
- * 固定三层：单韵母 → 声母 → 拼读；已开放可点进；骨架仅身份 + 「未开放」；
+ * LayerMap：P03 闯关定位图（FR-401/402/404，FD-13）。
+ * 固定四层：单韵母 → 鼻韵母 → 声母 → 拼读；已开放可点进；骨架仅身份 + 「未开放」；
  * 不承载专业说明与 IPA；完成标记来自进度门面。
  */
 import { computed } from 'vue'
@@ -27,6 +27,7 @@ interface MapNode {
 
 const LAYERS: Array<{ key: LevelSummary['layer']; name: string; desc: string }> = [
   { key: 'vowel', name: '单韵母', desc: '先把嘴巴和舌头的固定姿势练稳' },
+  { key: 'final', name: '鼻韵母', desc: '再练带鼻音收尾的韵母' },
   { key: 'initial', name: '声母', desc: '再看气从哪里出、舌头挡在哪儿' },
   { key: 'syllable', name: '拼读', desc: '最后把声母和韵母连起来读' },
 ]

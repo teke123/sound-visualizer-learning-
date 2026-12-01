@@ -18,7 +18,7 @@ from app.pinyin_utils import annotated_syllables, main_vowel, split_pinyin
 
 logger = logging.getLogger("svs.content")
 
-LAYER_LABEL = {"vowel": "单韵母", "initial": "声母", "syllable": "拼读"}
+LAYER_LABEL = {"vowel": "单韵母", "final": "鼻韵母", "initial": "声母", "syllable": "拼读"}
 
 # VTL 发音媒体的 mediaId 载荷前缀（与 src/renderers/vocalTractData.ts 同口径）：
 # 交互组件按 mediaId 载荷取烘焙数据，不经媒体解析器取流，

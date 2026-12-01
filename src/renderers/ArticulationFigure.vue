@@ -20,7 +20,6 @@ const props = defineProps<{
 
 /** 交互动画内置组件注册表：component 键 → 懒加载组件（按需代码分割） */
 const INTERACTIVE_COMPONENTS: Record<string, Component> = {
-  'ma-sagittal': defineAsyncComponent(() => import('./MaSagittalAnimation.vue')),
   'vocal-folds': defineAsyncComponent(() => import('./VocalFoldsView.vue')),
   // VTL 声道剖面与构音动画（数据载荷经媒体条目 mediaId 前缀携带，见 vocalTractData.ts 模块头）
   'vtl-profile': defineAsyncComponent(() => import('./VocalTractProfileView.vue')),

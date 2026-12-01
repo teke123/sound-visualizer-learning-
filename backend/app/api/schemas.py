@@ -48,7 +48,7 @@ class MeContext(BaseModel):
 class LevelSummary(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     type: str
     targetSound: str
     pinyin: str
@@ -62,7 +62,7 @@ class LevelSummary(BaseModel):
 class LevelSkeleton(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     targetSound: str
     availability: Literal["closed"]
 
@@ -89,7 +89,7 @@ class ArticulationMedia(BaseModel):
     mediaId: str
     kind: Literal["image", "animation", "video"]
     altText: str
-    # 交互动画由前端内置组件渲染（如 ma-sagittal 正中矢状面动画）；
+    # 交互动画由前端内置组件渲染（如 vtl-sequence 构音动画序列）；
     # 缺省时按静态图/视频直出。媒体资产本身仍是该动画的规范存档。
     component: Optional[str] = None
 
@@ -162,7 +162,7 @@ class DetectionTask(BaseModel):
 class LevelDetail(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     type: str
     targetSound: str
     pinyin: str

@@ -183,17 +183,18 @@ def main() -> int:
               str(practice)[:200])
         check("  L01 无 misconceptions（字段已删除）",
               "misconceptions" not in body["data"])
-        # 任务 05：关卡构形接入 VTL 声道剖面与构音动画（mediaId 为前端载荷键）
+        # 任务 05：关卡构形接入 VTL 声道剖面（mediaId 为前端载荷键）；
+        # 单韵母/声母关只保留本体构型剖面，拼读关另配构音动画
         l01_art = (body["data"].get("articulation") or {}).get("media") or []
-        check("  L01 构形含声道剖面与构音动画组件",
-              [m.get("component") for m in l01_art] == ["vtl-profile", "vtl-sequence"]
-              and all(m["mediaId"].startswith(("vtl-pose:", "vtl-syllable:")) for m in l01_art),
+        check("  L01 构形仅含声道剖面（本体构型）",
+              [m.get("component") for m in l01_art] == ["vtl-profile"]
+              and l01_art[0]["mediaId"].startswith("vtl-pose:"),
               str(l01_art)[:200])
         r = c.get("/api/levels/L30")
         body = expect("levels/L30 → LevelDetail", r, LevelDetail)
         l30_art = (body["data"].get("articulation") or {}).get("media") or []
-        check("  L30 构形含 ma 动画 + 声道剖面 + 构音动画",
-              [m.get("component") for m in l30_art] == ["ma-sagittal", "vtl-profile", "vtl-sequence"],
+        check("  L30 构形含声道剖面 + 构音动画",
+              [m.get("component") for m in l30_art] == ["vtl-profile", "vtl-sequence"],
               str(l30_art)[:200])
 
         # 任务 05：全音素发音媒体库（发音库详情侧栏数据源）

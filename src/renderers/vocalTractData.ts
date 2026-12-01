@@ -84,7 +84,7 @@ export interface VtlAnimationIndex {
   restTransitions: Record<string, unknown>
 }
 
-/** 序列关键帧（快捷跳转） */
+/** 序列关键帧标注（烘焙数据自带） */
 export interface VtlSequenceKeyframe {
   pose: string
   label: string

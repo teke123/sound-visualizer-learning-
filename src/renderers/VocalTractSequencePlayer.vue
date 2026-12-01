@@ -2,7 +2,7 @@
 /**
  * VocalTractSequencePlayer：VTL 声道构音动画序列播放器（FR-603 构形内容媒体，component = 'vtl-sequence'）。
  * 播放全音节构音动画（public/articulation/animations，任务 03 离线逐帧烘焙，20 帧/秒）：
- * 播放/暂停、循环、0.25×/0.5×/1× 变速、进度拖动、逐帧步进、关键帧快捷跳转。
+ * 播放/暂停、循环、0.25×/0.5×/1× 变速、进度拖动、逐帧步进。
  *
  * 数据来源：音节键 → 动画索引校验 → 单序列 JSON 懒加载（进程级缓存，索引先行）。
  * 音节键来源：props.syllable（外部驱动）或经 ArticulationFigure 注册表挂载时媒体条目的
@@ -111,7 +111,7 @@ function togglePlay() {
   setPlaying(!playing.value)
 }
 
-/** 定位到帧（暂停状态下拖动进度 / 步进 / 关键帧跳转） */
+/** 定位到帧（暂停状态下拖动进度 / 步进） */
 function seek(index: number) {
   const seq = sequence.value
   if (!seq) return
@@ -192,33 +192,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(rafHandle)
 })
 
-/* ------------------------------ 读数 ------------------------------ */
-
-const aminNote = computed(() => {
-  const amin = currentFrame.value?.amin_cm2 ?? 0
-  if (amin <= 0.01) return { text: '口腔完全成阻闭合', closed: true }
-  if (amin < 0.35) return { text: '口腔较窄（近闭或高元音）', closed: false }
-  return { text: '口腔通道畅通', closed: false }
-})
-
-const nasalNote = computed(() => {
-  const nasal = currentFrame.value?.nasal_cm2 ?? 0
-  return nasal > 0.02
-    ? { text: '软腭下降，鼻咽通道开放', open: true }
-    : { text: '软腭抬升，鼻咽通道闭合', open: false }
-})
-
-const formantsText = computed(() => {
-  const formants = currentFrame.value?.formants_hz ?? []
-  return formants.length ? formants.map((v, idx) => `F${idx + 1} ${Math.round(v)}`).join(' · ') + ' Hz' : '-'
-})
-
-const captionSub = computed(() => {
-  const frame = currentFrame.value
-  if (!frame) return ''
-  const fStr = frame.formants_hz.length ? frame.formants_hz.map((v) => Math.round(v)).join('/') : '-'
-  return `Amin=${frame.amin_cm2.toFixed(3)} cm² | Nasal=${frame.nasal_cm2.toFixed(3)} cm² | F1/F2/F3=${fStr} Hz`
-})
+/* ------------------------------ 状态栏 ------------------------------ */
 
 const frameCounter = computed(() => {
   const seq = sequence.value
@@ -236,7 +210,6 @@ const frameCounter = computed(() => {
         :paths="paths"
         :nasal-path="headCtx!.nasalPath"
         :title="sequence.title"
-        :sub="captionSub"
         :label="label"
       />
 
@@ -279,41 +252,6 @@ const frameCounter = computed(() => {
         />
         <QCheckbox v-model="looping" label="循环" dense color="primary" class="loop-check" />
       </div>
-
-      <div v-if="sequence.keyframes.length" class="keyframe-bar">
-        <span class="keyframe-label">关键帧：</span>
-        <button
-          v-for="kf in sequence.keyframes"
-          :key="kf.pose"
-          type="button"
-          class="kf-chip"
-          :aria-label="`跳转到关键帧 ${kf.label}`"
-          @click="onScrub(kf.frame)"
-        >
-          {{ kf.label }}（第 {{ kf.frame + 1 }} 帧）
-        </button>
-      </div>
-
-      <figcaption class="readouts">
-        <div class="readout">
-          <span class="readout-label">最小口腔截面积</span>
-          <span class="readout-value">{{ (currentFrame?.amin_cm2 ?? 0).toFixed(3) }} cm²</span>
-          <span class="readout-note" :class="{ closed: aminNote.closed, open: !aminNote.closed }">{{ aminNote.text }}</span>
-        </div>
-        <div class="readout">
-          <span class="readout-label">鼻咽口面积</span>
-          <span class="readout-value">{{ (currentFrame?.nasal_cm2 ?? 0).toFixed(3) }} cm²</span>
-          <span class="readout-note" :class="{ open: nasalNote.open }">{{ nasalNote.text }}</span>
-        </div>
-        <div class="readout">
-          <span class="readout-label">理论共振峰</span>
-          <span class="readout-value">{{ formantsText }}</span>
-        </div>
-        <div class="readout">
-          <span class="readout-label">下颌开合角 / 前伸</span>
-          <span class="readout-value">{{ (currentFrame?.ja ?? 0).toFixed(2) }}° / {{ (currentFrame?.jx ?? 0).toFixed(2) }} cm</span>
-        </div>
-      </figcaption>
     </template>
   </figure>
 </template>
@@ -385,66 +323,6 @@ const frameCounter = computed(() => {
 
 .loop-check
   margin-left: auto
-
-.keyframe-bar
-  display: flex
-  flex-wrap: wrap
-  align-items: center
-  gap: 6px
-  margin-top: 8px
-  font-size: 12px
-  color: var(--vs-sub)
-
-.kf-chip
-  appearance: none
-  border: 1px solid var(--vs-line)
-  background: var(--vs-soft-2)
-  color: var(--vs-ink2)
-  padding: 2px 9px
-  border-radius: 999px
-  font-size: 12px
-  font-family: inherit
-  cursor: pointer
-  transition: border-color 0.16s ease, color 0.16s ease
-  &:hover
-    border-color: var(--vs-brand)
-    color: var(--vs-brand-d)
-
-.readouts
-  display: grid
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr))
-  gap: 8px
-  margin: 10px 0 4px
-
-.readout
-  display: flex
-  flex-direction: column
-  gap: 1px
-  background: var(--vs-soft-2)
-  border: 1px solid var(--vs-line)
-  border-radius: 8px
-  padding: 7px 10px
-
-.readout-label
-  font-size: 11.5px
-  color: var(--vs-sub)
-
-.readout-value
-  font-family: Consolas, 'Courier New', monospace
-  font-size: 13px
-  font-weight: 600
-  color: var(--vs-ink)
-  overflow-wrap: anywhere
-
-.readout-note
-  font-size: 11.5px
-  color: var(--vs-sub)
-  &.closed
-    color: var(--vs-danger-ink)
-    font-weight: 600
-  &.open
-    color: var(--vs-green-d)
-    font-weight: 600
 
 @media (max-width: 440px)
   .transport

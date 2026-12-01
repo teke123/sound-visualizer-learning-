@@ -819,7 +819,7 @@ export function matchLevel(level: LevelLike): PhonologyMatch {
     }
   }
 
-  if (level.layer === 'vowel' && FINAL_BY_KEY.has(target)) {
+  if ((level.layer === 'vowel' || level.layer === 'final') && FINAL_BY_KEY.has(target)) {
     const final = FINAL_BY_KEY.get(target)!
     return {
       kind: 'final',

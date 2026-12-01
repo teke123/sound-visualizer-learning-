@@ -1,5 +1,5 @@
 /**
- * MSW 固定样例数据（用固定样例关卡 L01、L07、L30–L33（ma 四声）
+ * MSW 固定样例数据（用固定样例关卡 L01、L07、L30–L33（ma 四声）、L34–L39（鼻韵母）
  * —— 外加 L08/L13/L14 支撑易混对 —— 开发与验收结构）。
  */
 import type {
@@ -28,46 +28,58 @@ interface LevelSeed {
   promptText: string
 }
 
-/** ma 四声拼读关：构形内容走真实形态（2D 交互动画 + 三维模型），与后端种子同口径 */
+/** ma 四声拼读关：构形内容走真实形态（VTL 剖面与构音动画 + 三维模型），与后端种子同口径 */
 const MA_LEVEL_IDS = new Set(['L30', 'L31', 'L32', 'L33'])
 
 /**
- * VTL 声道演示条目（component = 'vtl-profile' / 'vtl-sequence'）：
- * 构型键与音节键取自任务 02/03 烘焙数据的索引口径（mandarin-vtl-jd2-index.json /
- * animations/index.json），经 mediaId 前缀载荷（vtl-pose: / vtl-syllable:）传给组件。
- * ma 四声共用同一构音动作（声调不改变构型）；声母关演示该声母的成阻构型与含除阻的音节序列。
+ * 关卡演示媒体条目构造（与后端 _vtl_media 同口径）：声道剖面（vtl-profile 单帧静态构型），
+ * 音节拼读关另配构音动画（vtl-sequence）。构型键与音节键取自任务 02/03 烘焙数据的索引口径
+ * （mandarin-vtl-jd2-index.json / animations/index.json），经 mediaId 前缀载荷传给组件。
  */
-const VTL_DEMO_BY_LEVEL: Record<string, { poseKey: string; syllable: string }> = {
-  L01: { poseKey: 'final:a:1', syllable: 'a' },
-  L07: { poseKey: 'initial:b:closure', syllable: 'ba' },
-  L08: { poseKey: 'initial:p:closure', syllable: 'pa' },
-  L13: { poseKey: 'initial:n', syllable: 'na' },
-  L14: { poseKey: 'initial:l', syllable: 'la' },
-  L30: { poseKey: 'initial:m', syllable: 'ma' },
-  L31: { poseKey: 'initial:m', syllable: 'ma' },
-  L32: { poseKey: 'initial:m', syllable: 'ma' },
-  L33: { poseKey: 'initial:m', syllable: 'ma' },
+function vtlMedia(poseKey: string, syllable?: string): ArticulationMedia[] {
+  const poseSuffix = poseKey.endsWith(':closure') ? '（闭塞持阻构型）' : ''
+  const media: ArticulationMedia[] = [
+    {
+      mediaId: `vtl-pose:${poseKey}`,
+      kind: 'animation' as const,
+      component: 'vtl-profile',
+      altText: `声道矢状面剖面：${poseKey}${poseSuffix}（VTL 引擎几何）`,
+    },
+  ]
+  if (syllable) {
+    media.push({
+      mediaId: `vtl-syllable:${syllable}`,
+      kind: 'animation' as const,
+      component: 'vtl-sequence',
+      altText: `${syllable} 构音动画：VTL 声道逐帧几何，可变速播放与逐帧检视`,
+    })
+  }
+  return media
+}
+
+/** 关卡 →（本体构型键, 演示音节或缺省）。单韵母/声母关只保留静态构型剖面；
+ * 鼻韵母关配韵腹剖面与整音节构音动画（与后端 _VTL_LEVEL_DEMO 同口径） */
+const VTL_DEMO_BY_LEVEL: Record<string, { poseKey: string; syllable?: string }> = {
+  L01: { poseKey: 'final:a:1' },
+  L07: { poseKey: 'initial:b:closure' },
+  L08: { poseKey: 'initial:p:closure' },
+  L13: { poseKey: 'initial:n' },
+  L14: { poseKey: 'initial:l' },
+  L34: { poseKey: 'final:an:1', syllable: 'an' },
+  L35: { poseKey: 'final:ang:1', syllable: 'ang' },
+  L36: { poseKey: 'final:en:1', syllable: 'en' },
+  L37: { poseKey: 'final:eng:1', syllable: 'eng' },
+  L38: { poseKey: 'final:in:1', syllable: 'yin' },
+  L39: { poseKey: 'final:ing:1', syllable: 'ying' },
 }
 
 function vtlMediaEntries(levelId: string): ArticulationMedia[] {
   const demo = VTL_DEMO_BY_LEVEL[levelId]
-  if (!demo) return []
-  const poseSuffix = demo.poseKey.endsWith(':closure') ? '（闭塞持阻构型）' : ''
-  return [
-    {
-      mediaId: `vtl-pose:${demo.poseKey}`,
-      kind: 'animation' as const,
-      component: 'vtl-profile',
-      altText: `声道矢状面剖面：${demo.poseKey}${poseSuffix}，含最小截面积与共振峰读数（VTL 引擎几何）`,
-    },
-    {
-      mediaId: `vtl-syllable:${demo.syllable}`,
-      kind: 'animation' as const,
-      component: 'vtl-sequence',
-      altText: `${demo.syllable} 构音动画：VTL 声道逐帧几何，可变速播放与逐帧检视`,
-    },
-  ]
+  return demo ? vtlMedia(demo.poseKey, demo.syllable) : []
 }
+
+/** ma 拼读四关共用（声调不改变构型）：声母 m 构型 + ma 构音动画 */
+const MA_VTL_MEDIA = vtlMedia('initial:m', 'ma')
 
 const SEEDS: LevelSeed[] = [
   {
@@ -169,6 +181,72 @@ const SEEDS: LevelSeed[] = [
     title: '拼读「骂」：去声从高处落下来',
     promptText: '请朗读：「骂」',
   },
+  {
+    id: 'L34',
+    order: 34,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'an',
+    pinyin: 'an',
+    representativeChar: '安',
+    title: '鼻韵母 an',
+    promptText: '请朗读：「安」',
+  },
+  {
+    id: 'L35',
+    order: 35,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'ang',
+    pinyin: 'ang',
+    representativeChar: '昂',
+    title: '鼻韵母 ang',
+    promptText: '请朗读：「昂」',
+  },
+  {
+    id: 'L36',
+    order: 36,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'en',
+    pinyin: 'en',
+    representativeChar: '恩',
+    title: '鼻韵母 en',
+    promptText: '请朗读：「恩」',
+  },
+  {
+    id: 'L37',
+    order: 37,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'eng',
+    pinyin: 'eng',
+    representativeChar: '鞥',
+    title: '鼻韵母 eng',
+    promptText: '请朗读：「鞥」',
+  },
+  {
+    id: 'L38',
+    order: 38,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'in',
+    pinyin: 'in',
+    representativeChar: '音',
+    title: '鼻韵母 in',
+    promptText: '请朗读：「音」',
+  },
+  {
+    id: 'L39',
+    order: 39,
+    layer: 'final',
+    type: '鼻韵母',
+    targetSound: 'ing',
+    pinyin: 'ing',
+    representativeChar: '英',
+    title: '鼻韵母 ing',
+    promptText: '请朗读：「英」',
+  },
 ]
 
 export const PUBLISHED_IDS = SEEDS.map((seed) => seed.id)
@@ -227,15 +305,9 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
         },
         articulation: MA_LEVEL_IDS.has(seed.id)
           ? {
-              // ma 四声关：真实内容形态 —— 2D 正中矢状面交互动画 + VTL 声道剖面与构音动画 + 3D 声带振动（内置组件渲染）+ 三维模型
+              // ma 四声关：真实内容形态 —— VTL 声道剖面与构音动画 + 3D 声带振动（内置组件渲染）+ 三维模型
               media: [
-                {
-                  mediaId: `anim-${seed.id}-ma-sagittal`,
-                  kind: 'animation' as const,
-                  component: 'ma-sagittal',
-                  altText: 'ma 正中矢状面发音动画（可播放、可调速）',
-                },
-                ...vtlMediaEntries(seed.id),
+                ...MA_VTL_MEDIA,
                 {
                   mediaId: `anim-${seed.id}-vocal-folds`,
                   kind: 'animation' as const,
