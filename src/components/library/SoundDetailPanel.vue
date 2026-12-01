@@ -4,11 +4,12 @@
  * 三种选中源三选一非空：initial / final / tone / syllable。
  * 命中已开放关时拉取 LevelDetail（contentApi.level），
  * 展示范例试听（DemoPlayer）、构形（ArticulationFigure，限高 260px）与说明；
- * 未命中显示「暂无专属关卡 · 后续开放」。
+ * 未命中时回退展示全音素发音媒体库（contentApi.phonemeArticulation，任务 05）中
+ * 该声母/韵母的声道剖面与构音动画条目，并保留「暂无专属关卡 · 后续开放」。
  */
 import { computed, ref, watch } from 'vue'
 import { QBtn, QCard, QCardSection } from 'quasar'
-import { contentApi, mediaUrl, type LevelDetail, type LevelSummary } from '@/api'
+import { contentApi, mediaUrl, type ArticulationMedia, type LevelDetail, type LevelSummary } from '@/api'
 import DemoPlayer from '@/components/DemoPlayer.vue'
 import ArticulationFigure from '@/renderers/ArticulationFigure.vue'
 import {
@@ -128,6 +129,66 @@ watch(
   },
   { immediate: true },
 )
+
+/* ------------------- 全音素发音媒体回退（未命中专属关卡时） ------------------- */
+
+type PhonemeMediaMap = Map<string, ArticulationMedia[]>
+let phonemeMapPromise: Promise<PhonemeMediaMap> | null = null
+
+/** 全音素发音媒体库（进程级缓存，一次加载） */
+function loadPhonemeArticulation(): Promise<PhonemeMediaMap> {
+  if (!phonemeMapPromise) {
+    phonemeMapPromise = contentApi.phonemeArticulation().then((res) => {
+      const map: PhonemeMediaMap = new Map()
+      for (const entry of res.data.entries) {
+        map.set(`${entry.soundType}:${entry.soundKey}`, entry.media)
+      }
+      return map
+    })
+  }
+  return phonemeMapPromise
+}
+
+/** 回退媒体键：声母 / 韵母（舌尖 -i 的后变体独立成键），音节按韵母；命中关卡或声调无回退 */
+const phonemeKey = computed<string | null>(() => {
+  if (matchedLevel.value) return null
+  if (props.initial) return `initial:${props.initial.key}`
+  if (props.final) {
+    return `final:${props.final.apicalVariant === 'back' ? '-i-back' : props.final.key}`
+  }
+  if (props.syllable) return `final:${props.syllable.final}`
+  return null
+})
+
+const phonemeMedia = ref<ArticulationMedia[] | null>(null)
+const phonemeLoading = ref(false)
+const phonemeError = ref(false)
+let phonemeSeq = 0
+
+watch(
+  phonemeKey,
+  async (key) => {
+    const seq = ++phonemeSeq
+    phonemeMedia.value = null
+    phonemeError.value = false
+    if (!key) {
+      phonemeLoading.value = false
+      return
+    }
+    phonemeLoading.value = true
+    try {
+      const map = await loadPhonemeArticulation()
+      if (seq !== phonemeSeq) return
+      phonemeMedia.value = map.get(key) ?? null
+    } catch {
+      if (seq !== phonemeSeq) return
+      phonemeError.value = true
+    } finally {
+      if (seq === phonemeSeq) phonemeLoading.value = false
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -178,7 +239,17 @@ watch(
             </QBtn>
           </div>
         </template>
-        <p v-else class="sdp-none">暂无专属关卡 · 后续开放</p>
+        <template v-else>
+          <div v-if="phonemeMedia" class="sdp-figure">
+            <ArticulationFigure
+              :articulation="{ media: phonemeMedia }"
+              :media-resolver="mediaUrl"
+            />
+          </div>
+          <p v-else-if="phonemeLoading" class="sdp-hint">正在加载构形媒体…</p>
+          <p v-else-if="phonemeError" class="sdp-hint error">构形媒体加载失败，稍后再试。</p>
+          <p class="sdp-none">暂无专属关卡 · 后续开放</p>
+        </template>
       </section>
     </QCardSection>
   </QCard>

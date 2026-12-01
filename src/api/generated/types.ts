@@ -46,6 +46,10 @@ export type Professional = Schemas['Professional']
 export type LevelPhonology = Schemas['LevelPhonology']
 export type LevelDetail = Schemas['LevelDetail']
 
+/** 全音素发音媒体库（发音库详情侧栏）：单声母/韵母的构形媒体条目 */
+export type PhonemeArticulationEntry = Schemas['PhonemeArticulationEntry']
+export type PhonemeArticulationResponse = Schemas['PhonemeArticulationResponse']
+
 /* --------------------------------- 搜索 ----------------------------------- */
 
 export type SearchResponse = Schemas['SearchResponse']

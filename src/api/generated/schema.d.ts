@@ -72,6 +72,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/phoneme-articulation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phoneme Articulation
+         * @description 全音素发音媒体库：全部声母/韵母键的声道剖面与构音动画媒体条目。
+         *
+         *     内容直接取自内容种子（静态参考内容，随烘焙数据与音系表演进，不经数据库），
+         *     供发音库详情侧栏在未命中专属关卡时展示构形。
+         */
+        get: operations["phoneme_articulation_api_phoneme_articulation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -1782,6 +1805,24 @@ export interface components {
             /** Nextstep */
             nextStep?: string | null;
         };
+        /** Envelope[PhonemeArticulationResponse] */
+        Envelope_PhonemeArticulationResponse_: {
+            /**
+             * Code
+             * @default OK
+             */
+            code: string;
+            /**
+             * Message
+             * @default ok
+             */
+            message: string;
+            data: components["schemas"]["PhonemeArticulationResponse"];
+            /** Requestid */
+            requestId?: string | null;
+            /** Nextstep */
+            nextStep?: string | null;
+        };
         /** Envelope[PitchCalibrationInfo] */
         Envelope_PitchCalibrationInfo_: {
             /**
@@ -2312,6 +2353,29 @@ export interface components {
             syllableIndex?: number | null;
             /** Part */
             part: string;
+        };
+        /**
+         * PhonemeArticulationEntry
+         * @description 全音素发音媒体条目（发音库详情侧栏）：单声母/韵母的构形媒体列表。
+         *
+         *     mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（前端交互组件按载荷取烘焙数据），
+         *     不指向媒体资产；soundKey 与前端音系表（mandarin.ts）键名一致。
+         */
+        PhonemeArticulationEntry: {
+            /**
+             * Soundtype
+             * @enum {string}
+             */
+            soundType: "initial" | "final";
+            /** Soundkey */
+            soundKey: string;
+            /** Media */
+            media: components["schemas"]["ArticulationMedia"][];
+        };
+        /** PhonemeArticulationResponse */
+        PhonemeArticulationResponse: {
+            /** Entries */
+            entries: components["schemas"]["PhonemeArticulationEntry"][];
         };
         /** PitchCalibrationInfo */
         PitchCalibrationInfo: {
@@ -2949,6 +3013,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    phoneme_articulation_api_phoneme_articulation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PhonemeArticulationResponse_"];
                 };
             };
         };

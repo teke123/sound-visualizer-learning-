@@ -10,6 +10,7 @@ import type {
   LevelDetail,
   LevelSkeleton,
   LevelSummary,
+  PhonemeArticulationEntry,
 } from '@/api'
 
 
@@ -288,6 +289,118 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
     ]
   }),
 )
+
+/* ------------------------- 全音素发音媒体（任务 05） ------------------------- */
+
+/**
+ * 全音素发音媒体库（GET /api/phoneme-articulation 的 mock 数据源）：
+ * 25 声母键（21 声母 + ŋ 韵尾 + y/w/ɥ 零声母拼写）+ 39 韵母键（含舌尖 -i 前后两变体），
+ * 键名与 src/phonology/mandarin.ts 及烘焙索引一致；元组 =（构型键, 演示音节或 null）。
+ * 与后端 content_seed_data.py 的 _PHONEME_INITIAL_DEMO / _PHONEME_FINAL_DEMO 同表。
+ */
+const PHONEME_INITIAL_DEMO: Record<string, [string, string | null]> = {
+  b: ['initial:b:closure', 'ba'],
+  p: ['initial:p:closure', 'pa'],
+  d: ['initial:d:closure', 'da'],
+  t: ['initial:t:closure', 'ta'],
+  g: ['initial:g:closure', 'ga'],
+  k: ['initial:k:closure', 'ka'],
+  z: ['initial:z:closure', 'zi'],
+  c: ['initial:c:closure', 'ci'],
+  zh: ['initial:zh:closure', 'zhi'],
+  ch: ['initial:ch:closure', 'chi'],
+  j: ['initial:j:closure', 'ji'],
+  q: ['initial:q:closure', 'qi'],
+  f: ['initial:f', 'fa'],
+  s: ['initial:s', 'si'],
+  sh: ['initial:sh', 'shi'],
+  x: ['initial:x', 'xi'],
+  h: ['initial:h', 'ha'],
+  m: ['initial:m', 'ma'],
+  n: ['initial:n', 'na'],
+  'ŋ': ['final:ang:2', null],
+  r: ['initial:r', 'ri'],
+  y: ['initial:y', 'yi'],
+  'ɥ': ['initial:yu', 'yu'],
+  w: ['initial:w', 'wu'],
+  l: ['initial:l', 'la'],
+}
+
+const PHONEME_FINAL_DEMO: Record<string, [string, string | null]> = {
+  a: ['final:a:1', 'a'],
+  o: ['final:o:1', 'o'],
+  e: ['final:e:1', 'e'],
+  'ê': ['final:ê:1', null],
+  er: ['final:er:1', null],
+  '-i': ['final:ii:1', 'zi'],
+  '-i-back': ['final:iii:1', 'zhi'],
+  i: ['final:i:1', 'yi'],
+  u: ['final:u:1', 'wu'],
+  'ü': ['final:v:1', 'yu'],
+  ai: ['final:ai:1', 'ai'],
+  ei: ['final:ei:1', 'ei'],
+  ao: ['final:ao:1', 'ao'],
+  ou: ['final:ou:1', 'ou'],
+  an: ['final:an:1', 'an'],
+  en: ['final:en:1', 'en'],
+  ang: ['final:ang:1', 'ang'],
+  eng: ['final:eng:1', 'eng'],
+  ong: ['final:ong:1', 'hong'],
+  ia: ['final:ia:2', 'ya'],
+  ie: ['final:ie:2', 'ye'],
+  iao: ['final:iao:2', 'yao'],
+  iou: ['final:iou:2', 'you'],
+  ian: ['final:ian:2', 'yan'],
+  in: ['final:in:1', 'yin'],
+  iang: ['final:iang:2', 'yang'],
+  ing: ['final:ing:1', 'ying'],
+  ua: ['final:ua:2', 'wa'],
+  uo: ['final:uo:2', 'wo'],
+  uai: ['final:uai:2', 'wai'],
+  uei: ['final:uei:2', 'wei'],
+  uan: ['final:uan:2', 'wan'],
+  uen: ['final:uen:2', 'wen'],
+  uang: ['final:uang:2', 'wang'],
+  ueng: ['final:ueng:2', 'weng'],
+  'üe': ['final:ve:2', 'yue'],
+  'üan': ['final:van:2', 'yuan'],
+  'ün': ['final:vn:1', 'yun'],
+  iong: ['final:iong:2', 'yong'],
+}
+
+function phonemeMedia(kindLabel: string, key: string, poseKey: string, syllable: string | null): ArticulationMedia[] {
+  const poseSuffix = poseKey.endsWith(':closure') ? '（闭塞持阻构型）' : ''
+  const media: ArticulationMedia[] = [
+    {
+      mediaId: `vtl-pose:${poseKey}`,
+      kind: 'animation',
+      component: 'vtl-profile',
+      altText: `${kindLabel} ${key} 声道矢状面剖面：${poseKey}${poseSuffix}，含最小截面积与共振峰读数（VTL 引擎几何）`,
+    },
+  ]
+  if (syllable !== null) {
+    media.push({
+      mediaId: `vtl-syllable:${syllable}`,
+      kind: 'animation',
+      component: 'vtl-sequence',
+      altText: `${kindLabel} ${key} 构音动画（${syllable}）：VTL 声道逐帧几何，可变速播放与逐帧检视`,
+    })
+  }
+  return media
+}
+
+export const PHONEME_ARTICULATION_ENTRIES: PhonemeArticulationEntry[] = [
+  ...Object.entries(PHONEME_INITIAL_DEMO).map(([soundKey, [poseKey, syllable]]) => ({
+    soundType: 'initial' as const,
+    soundKey,
+    media: phonemeMedia('声母', soundKey, poseKey, syllable),
+  })),
+  ...Object.entries(PHONEME_FINAL_DEMO).map(([soundKey, [poseKey, syllable]]) => ({
+    soundType: 'final' as const,
+    soundKey,
+    media: phonemeMedia('韵母', soundKey, poseKey, syllable),
+  })),
+]
 
 /* --------------------------------- 文章 ---------------------------------- */
 

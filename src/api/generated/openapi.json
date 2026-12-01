@@ -111,6 +111,28 @@
     }
    }
   },
+  "/api/phoneme-articulation": {
+   "get": {
+    "tags": [
+     "platform-content"
+    ],
+    "summary": "Phoneme Articulation",
+    "description": "全音素发音媒体库：全部声母/韵母键的声道剖面与构音动画媒体条目。\n\n内容直接取自内容种子（静态参考内容，随烘焙数据与音系表演进，不经数据库），\n供发音库详情侧栏在未命中专属关卡时展示构形。",
+    "operationId": "phoneme_articulation_api_phoneme_articulation_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Envelope_PhonemeArticulationResponse_"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/search": {
    "get": {
     "tags": [
@@ -4954,6 +4976,50 @@
     ],
     "title": "Envelope[MeProgress]"
    },
+   "Envelope_PhonemeArticulationResponse_": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code",
+      "default": "OK"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message",
+      "default": "ok"
+     },
+     "data": {
+      "$ref": "#/components/schemas/PhonemeArticulationResponse"
+     },
+     "requestId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requestid"
+     },
+     "nextStep": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nextstep"
+     }
+    },
+    "type": "object",
+    "required": [
+     "data"
+    ],
+    "title": "Envelope[PhonemeArticulationResponse]"
+   },
    "Envelope_PitchCalibrationInfo_": {
     "properties": {
      "code": {
@@ -6722,6 +6788,53 @@
      "part"
     ],
     "title": "PhenomenonPosition"
+   },
+   "PhonemeArticulationEntry": {
+    "properties": {
+     "soundType": {
+      "type": "string",
+      "enum": [
+       "initial",
+       "final"
+      ],
+      "title": "Soundtype"
+     },
+     "soundKey": {
+      "type": "string",
+      "title": "Soundkey"
+     },
+     "media": {
+      "items": {
+       "$ref": "#/components/schemas/ArticulationMedia"
+      },
+      "type": "array",
+      "title": "Media"
+     }
+    },
+    "type": "object",
+    "required": [
+     "soundType",
+     "soundKey",
+     "media"
+    ],
+    "title": "PhonemeArticulationEntry",
+    "description": "全音素发音媒体条目（发音库详情侧栏）：单声母/韵母的构形媒体列表。\n\nmediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（前端交互组件按载荷取烘焙数据），\n不指向媒体资产；soundKey 与前端音系表（mandarin.ts）键名一致。"
+   },
+   "PhonemeArticulationResponse": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/PhonemeArticulationEntry"
+      },
+      "type": "array",
+      "title": "Entries"
+     }
+    },
+    "type": "object",
+    "required": [
+     "entries"
+    ],
+    "title": "PhonemeArticulationResponse"
    },
    "PitchCalibrationInfo": {
     "properties": {

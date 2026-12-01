@@ -1,0 +1,114 @@
+"""内容种子全音素发音媒体与烘焙数据的一致性回归（任务 05）。
+
+关卡 articulation.media 与 PHONEME_ARTICULATION_MEDIA 的 VTL 条目
+（mediaId 为 vtl-pose:/vtl-syllable: 载荷键）必须指向真实存在的
+任务 02 静态构型与任务 03 音节动画（public/articulation/ 下的烘焙索引），
+防止种子数据与烘焙索引漂移。
+
+运行：backend/ 目录下 `py -3 -m pytest test_phoneme_articulation_seed.py -q`。
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.content_seed_data import (
+    LEVELS,
+    MA_ARTICULATION,
+    PHONEME_ARTICULATION_MEDIA,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ARTICULATION_DIR = REPO_ROOT / "public" / "articulation"
+
+STATIC_INDEX = json.loads((ARTICULATION_DIR / "mandarin-vtl-jd2-index.json").read_text(encoding="utf-8"))
+ANIMATION_INDEX = json.loads((ARTICULATION_DIR / "animations" / "index.json").read_text(encoding="utf-8"))
+
+_REGISTERED_POSES = {pose
+                     for group in (STATIC_INDEX["initials"], STATIC_INDEX["finals"])
+                     for entry in group.values()
+                     for pose in entry["poses"]}
+_ANIMATION_SYLLABLES = ANIMATION_INDEX["syllables"]
+
+
+def _pose_registered(pose_key: str) -> bool:
+    return pose_key in _REGISTERED_POSES
+
+
+def _syllable_exists(syllable: str) -> bool:
+    entry = _ANIMATION_SYLLABLES.get(syllable)
+    return entry is not None and (ARTICULATION_DIR / "animations" / entry["file"]).is_file()
+
+
+def _collect_media(entry: dict) -> list[dict]:
+    return entry.get("articulation", {}).get("media", [])
+
+
+@pytest.mark.parametrize("level", LEVELS, ids=lambda lv: lv["id"])
+def test_level_vtl_media(level: dict) -> None:
+    """每个关卡都具备声道剖面（vtl-profile）与构音动画（vtl-sequence）条目，
+    载荷构型键登记在静态索引、载荷音节在动画索引且有文件。"""
+    media = _collect_media(level)
+    profiles = [m for m in media if m.get("component") == "vtl-profile"]
+    sequences = [m for m in media if m.get("component") == "vtl-sequence"]
+    assert len(profiles) == 1, f"{level['id']} 应恰有一条声道剖面条目"
+    assert len(sequences) == 1, f"{level['id']} 应恰有一条构音动画条目"
+    for m in media:
+        assert m["kind"] == "animation"
+        assert m.get("altText"), f"{level['id']} 媒体条目缺少替代文本"
+    pose_key = profiles[0]["mediaId"].removeprefix("vtl-pose:")
+    syllable = sequences[0]["mediaId"].removeprefix("vtl-syllable:")
+    assert _pose_registered(pose_key), f"{level['id']} 构型键 {pose_key} 未登记在静态索引"
+    assert _syllable_exists(syllable), f"{level['id']} 音节 {syllable} 不在动画索引"
+
+
+def test_ma_levels_keep_sagittal_and_model3d() -> None:
+    """ma 四关保留既有 ma-sagittal 动画与三维模型引用，VTL 条目追加其后。"""
+    for level in LEVELS:
+        if level.get("articulation") is not None and level["articulation"].get("model3dRef"):
+            media = _collect_media(level)
+            assert media[0]["component"] == "ma-sagittal"
+            assert media[0].get("ref") == "ma_sagittal_2d"
+            assert level["articulation"]["model3dRef"] == "ma_articulation_model"
+            assert [m["component"] for m in media[1:]] == ["vtl-profile", "vtl-sequence"]
+
+
+def test_phoneme_coverage_matches_bake_index() -> None:
+    """全音素库键覆盖与静态烘焙索引完全一致：25 声母键 + 39 韵母键。"""
+    assert set(PHONEME_ARTICULATION_MEDIA["initials"]) == set(STATIC_INDEX["initials"])
+    assert set(PHONEME_ARTICULATION_MEDIA["finals"]) == set(STATIC_INDEX["finals"])
+
+
+@pytest.mark.parametrize("group", ["initials", "finals"])
+def test_phoneme_media_payloads_valid(group: str) -> None:
+    """全音素库每键恰一条剖面 + 至多一条动画，载荷全部指向真实烘焙数据。"""
+    for sound_key, media in PHONEME_ARTICULATION_MEDIA[group].items():
+        profiles = [m for m in media if m.get("component") == "vtl-profile"]
+        sequences = [m for m in media if m.get("component") == "vtl-sequence"]
+        assert len(profiles) == 1, f"{group}/{sound_key} 应恰有一条声道剖面条目"
+        assert len(sequences) <= 1, f"{group}/{sound_key} 至多一条构音动画条目"
+        for m in media:
+            assert m["kind"] == "animation"
+            assert m["mediaId"].startswith(("vtl-pose:", "vtl-syllable:"))
+            assert m.get("altText"), f"{group}/{sound_key} 媒体条目缺少替代文本"
+        pose_key = profiles[0]["mediaId"].removeprefix("vtl-pose:")
+        assert _pose_registered(pose_key), f"{group}/{sound_key} 构型键 {pose_key} 未登记在静态索引"
+        if sequences:
+            syllable = sequences[0]["mediaId"].removeprefix("vtl-syllable:")
+            assert _syllable_exists(syllable), f"{group}/{sound_key} 音节 {syllable} 不在动画索引"
+
+
+def test_phoneme_entries_without_syllable_sequence() -> None:
+    """不成音节起始的 ŋ 与无零声母音节的 ê/er 只配剖面不配动画。"""
+    for group, key in (("initials", "ŋ"), ("finals", "ê"), ("finals", "er")):
+        media = PHONEME_ARTICULATION_MEDIA[group][key]
+        assert [m["component"] for m in media] == ["vtl-profile"], f"{group}/{key} 不应配构音动画"
+
+
+def test_ma_articulation_uses_payload_media_for_vtl() -> None:
+    """MA_ARTICULATION 的 VTL 条目载荷键与全音素库 m/ma 条目同口径。"""
+    vtl = [m for m in MA_ARTICULATION["media"] if m.get("mediaId", "").startswith("vtl-")]
+    phoneme_m = PHONEME_ARTICULATION_MEDIA["initials"]["m"]
+    assert [m["mediaId"] for m in vtl] == [m["mediaId"] for m in phoneme_m]

@@ -18,7 +18,7 @@ import {
   type VtlSequence,
   type VtlStaticIndex,
 } from '../vocalTractData'
-import { LEVEL_DETAILS } from '@/mocks/fixtures'
+import { LEVEL_DETAILS, PHONEME_ARTICULATION_ENTRIES } from '@/mocks/fixtures'
 
 const PUBLIC_ARTICULATION = join(process.cwd(), 'public', 'articulation')
 
@@ -149,6 +149,57 @@ describe('fixtures 的 VTL 演示条目与烘焙索引互相对应', () => {
         const indexEntry = animationIndex.syllables[syllable!]
         expect(indexEntry, `音节 ${syllable} 应在动画索引中`).toBeDefined()
         expect(existsSync(join(PUBLIC_ARTICULATION, 'animations', indexEntry!.file))).toBe(true)
+      }
+    }
+  })
+})
+
+describe('全音素发音媒体库（fixtures mock 数据）与烘焙索引互相对应', () => {
+  it('声母/韵母键覆盖与静态烘焙索引完全一致（25 声母键 + 39 韵母键）', () => {
+    const initialKeys = PHONEME_ARTICULATION_ENTRIES
+      .filter((entry) => entry.soundType === 'initial')
+      .map((entry) => entry.soundKey)
+    const finalKeys = PHONEME_ARTICULATION_ENTRIES
+      .filter((entry) => entry.soundType === 'final')
+      .map((entry) => entry.soundKey)
+    expect(new Set(initialKeys)).toEqual(new Set(Object.keys(staticIndex.initials)))
+    expect(new Set(finalKeys)).toEqual(new Set(Object.keys(staticIndex.finals)))
+  })
+
+  it('每条目具备声道剖面（vtl-profile），载荷构型键登记在静态索引', () => {
+    for (const entry of PHONEME_ARTICULATION_ENTRIES) {
+      const profiles = entry.media.filter((m) => m.component === 'vtl-profile')
+      expect(profiles.length, `${entry.soundType}/${entry.soundKey} 应恰一条剖面`).toBe(1)
+      const poseKey = poseKeyFromMediaId(profiles[0]!.mediaId)
+      expect(poseKey, `${entry.soundType}/${entry.soundKey} 载荷前缀`).toBeTruthy()
+      const registered =
+        [...Object.values(staticIndex.initials), ...Object.values(staticIndex.finals)].some((e) =>
+          e.poses.includes(poseKey!),
+        )
+      expect(registered, `构型 ${poseKey} 应登记在静态索引`).toBe(true)
+    }
+  })
+
+  it('带构音动画的条目载荷音节在动画索引且有文件；ŋ/ê/er 只配剖面', () => {
+    for (const entry of PHONEME_ARTICULATION_ENTRIES) {
+      const sequences = entry.media.filter((m) => m.component === 'vtl-sequence')
+      if (entry.soundKey === 'ŋ' || entry.soundKey === 'ê' || entry.soundKey === 'er') {
+        expect(sequences.length, `${entry.soundType}/${entry.soundKey} 不配动画`).toBe(0)
+        continue
+      }
+      expect(sequences.length, `${entry.soundType}/${entry.soundKey} 应配构音动画`).toBe(1)
+      const syllable = syllableFromMediaId(sequences[0]!.mediaId)
+      const indexEntry = animationIndex.syllables[syllable!]
+      expect(indexEntry, `音节 ${syllable} 应在动画索引中`).toBeDefined()
+      expect(existsSync(join(PUBLIC_ARTICULATION, 'animations', indexEntry!.file))).toBe(true)
+    }
+  })
+
+  it('全部媒体条目 kind=animation 且 altText 非空', () => {
+    for (const entry of PHONEME_ARTICULATION_ENTRIES) {
+      for (const media of entry.media) {
+        expect(media.kind).toBe('animation')
+        expect(media.altText.length).toBeGreaterThan(0)
       }
     }
   })

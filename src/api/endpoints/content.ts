@@ -1,4 +1,4 @@
-/** content 模块端点：关卡、搜索、文章 */
+/** content 模块端点：关卡、搜索、全音素发音媒体、文章 */
 import { apiRequest } from '../client'
 import type {
   ArticleCategoriesResponse,
@@ -6,6 +6,7 @@ import type {
   ArticlesResponse,
   LevelDetail,
   LevelsResponse,
+  PhonemeArticulationResponse,
   SearchResponse,
 } from '../generated/types'
 
@@ -18,6 +19,10 @@ export const contentApi = {
   },
   search(q: string, options: { signal?: AbortSignal } = {}) {
     return apiRequest<SearchResponse>(`/search?q=${encodeURIComponent(q)}`, { signal: options.signal })
+  },
+  /** 全音素发音媒体库：全部声母/韵母键的声道剖面与构音动画条目（发音库详情侧栏用） */
+  phonemeArticulation(options: { signal?: AbortSignal } = {}) {
+    return apiRequest<PhonemeArticulationResponse>('/phoneme-articulation', { signal: options.signal })
   },
   articleCategories() {
     return apiRequest<ArticleCategoriesResponse>('/article-categories')

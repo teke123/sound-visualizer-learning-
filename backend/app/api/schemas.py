@@ -99,6 +99,21 @@ class Articulation(BaseModel):
     model3dMediaId: Optional[str] = None
 
 
+class PhonemeArticulationEntry(BaseModel):
+    """全音素发音媒体条目（发音库详情侧栏）：单声母/韵母的构形媒体列表。
+
+    mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（前端交互组件按载荷取烘焙数据），
+    不指向媒体资产；soundKey 与前端音系表（mandarin.ts）键名一致。
+    """
+    soundType: Literal["initial", "final"]
+    soundKey: str
+    media: List[ArticulationMedia]
+
+
+class PhonemeArticulationResponse(BaseModel):
+    entries: List[PhonemeArticulationEntry]
+
+
 class DemoItem(BaseModel):
     mediaId: str
     speed: Literal["normal", "slow"]

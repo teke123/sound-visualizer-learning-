@@ -23,6 +23,7 @@ import {
   CONFUSABLE_PAIRS,
   LEVEL_DETAILS,
   LEVEL_SUMMARIES,
+  PHONEME_ARTICULATION_ENTRIES,
   PUBLISHED_IDS,
   SKELETONS,
   VOWEL_TASKS,
@@ -149,6 +150,9 @@ export const handlers = [
     }
     return envelope(detail)
   }),
+
+  // 全音素发音媒体库（任务 05）：发音库详情侧栏在未命中专属关卡时取用
+  http.get('/api/phoneme-articulation', () => envelope({ entries: PHONEME_ARTICULATION_ENTRIES })),
 
   http.get('/api/search', ({ request }) => {
     const q = stripToneMarks((new URL(request.url).searchParams.get('q') ?? '').trim().toLowerCase())

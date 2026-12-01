@@ -11,7 +11,7 @@ from app.archive import usecases as archive_uc
 from app.content import usecases as content_uc
 from app.api.schemas import (ArticleCategoriesResponse, ArticleDetail, ArticlesResponse,
                              Envelope, HealthData, LevelsResponse, LevelDetail, MeContext,
-                             SearchResponse)
+                             PhonemeArticulationResponse, SearchResponse)
 from app.platform.envelope import envelope
 from app.scoring import usecases as scoring_uc
 
@@ -60,6 +60,16 @@ async def levels(request: Request, db: Session = Depends(db_session)):
 async def level_detail(request: Request, level_id: str,
                        db: Session = Depends(db_session)):
     return envelope(request, content_uc.level_detail(db, level_id))
+
+
+@router.get("/phoneme-articulation", response_model=Envelope[PhonemeArticulationResponse])
+async def phoneme_articulation(request: Request):
+    """全音素发音媒体库：全部声母/韵母键的声道剖面与构音动画媒体条目。
+
+    内容直接取自内容种子（静态参考内容，随烘焙数据与音系表演进，不经数据库），
+    供发音库详情侧栏在未命中专属关卡时展示构形。
+    """
+    return envelope(request, {"entries": content_uc.phoneme_articulation_entries()})
 
 
 @router.get("/search", response_model=Envelope[SearchResponse])

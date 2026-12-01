@@ -1,25 +1,50 @@
 # -*- coding: utf-8 -*-
-"""“看得见的声音”内容种子数据（示例种子，纯字面量）。
+"""“看得见的声音”内容种子数据（示例种子）。
 
-本文件只包含 Python 字面量（dict/list/str/int/float/bool/None），
-不 import 任何模块、不做任何文件读写，供后端 seed 脚本直接导入。
+本文件以 Python 字面量表为源，模块级少量纯函数派生（无 import、无文件读写），
+供后端 seed 脚本与发音媒体接口直接导入。
 
 包含：
 - LEVELS：全部关卡（L01 起按顺序编号，随内容制作逐步追加；
   拼读层以 ma 四声为例：L30 妈 mā / L31 麻 má / L32 马 mǎ / L33 骂 mà）
+- PHONEME_ARTICULATION_MEDIA：全音素发音媒体库（25 声母键 + 39 韵母键，
+  由 routes_platform 经 /api/phoneme-articulation 下发，供发音库详情侧栏取用）
 - GLOBAL_FOUR_STEP_FALLBACKS：四步反馈全局兜底模板
 - CALIBRATION_TEXT：录音校准文本
 
 数据约定：
 - practice：纯文本字符串列表，每个元素为一句“跟着练”步骤文本。
+- VTL 发音媒体：mediaId 为前端载荷键（vtl-pose:<构型键> / vtl-syllable:<拼写拼音>），
+  不指向媒体资产（交互组件不从媒体解析器取流）；构型键与音节键为任务 02/03
+  烘焙索引口径（public/articulation/mandarin-vtl-jd2-index.json 与
+  public/articulation/animations/index.json），键名与 src/phonology/mandarin.ts 对齐。
 """
 
-# ma 拼读关（L30–L33）共用的构形内容：2D 正中矢状面交互动画 + 三维模型。
-# media/model3dRef 为引用键，由 seed.py 导入资产后解析成 mediaId。
+# 全音素关卡演示的媒体条目构造：声道剖面（vtl-profile 单帧静态）+
+# 构音动画（vtl-sequence 音节序列）。塞音/塞擦音用成阻闭塞帧（pose_key 以 :closure 结尾），
+# 其余声母用稳态主构型。
+def _vtl_media(pose_key: str, syllable: str | None) -> list[dict]:
+    pose_suffix = "（闭塞持阻构型）" if pose_key.endswith(":closure") else ""
+    media = [
+        {"mediaId": f"vtl-pose:{pose_key}", "kind": "animation", "component": "vtl-profile",
+         "altText": f"声道矢状面剖面：{pose_key}{pose_suffix}，含最小截面积与共振峰读数（VTL 引擎几何）"},
+    ]
+    if syllable is not None:
+        media.append(
+            {"mediaId": f"vtl-syllable:{syllable}", "kind": "animation", "component": "vtl-sequence",
+             "altText": f"{syllable} 构音动画：VTL 声道逐帧几何，可变速播放与逐帧检视"})
+    return media
+
+
+# ma 拼读关（L30–L33）共用的构形内容：2D 正中矢状面交互动画 + VTL 声道剖面
+# 与构音动画 + 三维模型（声调不改变构型，四关共用同一构音动作）。
+# media/model3dRef 为引用键，由 seed.py 导入资产后解析成 mediaId；
+# VTL 条目的 mediaId 为载荷键，直接透传。
 MA_ARTICULATION = {
     "media": [
         {"ref": "ma_sagittal_2d", "kind": "animation", "component": "ma-sagittal",
          "altText": "ma 正中矢状面发音动画（可播放、可调速）"},
+        *_vtl_media("initial:m", "ma"),
     ],
     "model3dRef": "ma_articulation_model",
 }
@@ -1989,6 +2014,154 @@ LEVELS = [
         "changeNote": "初版",
     },
 ]
+
+# ---------------- 关卡 VTL 发音媒体注入（任务 05） ----------------
+
+# 关卡 →（构型键, 演示音节）。声母关演示该声母的成阻/稳态构型与含除阻的最小音节
+# （如 b“双唇一抿就放开”→ ba 序列的闭塞-释放-过渡）；单韵母关演示韵腹稳态帧与
+# 零声母音节序列；L30–L33 的同类条目已并入上方 MA_ARTICULATION，不在此表。
+_VTL_LEVEL_DEMO = {
+    "L01": ("final:a:1", "a"),
+    "L02": ("final:o:1", "o"),
+    "L03": ("final:e:1", "e"),
+    "L04": ("final:i:1", "yi"),
+    "L05": ("final:u:1", "wu"),
+    "L06": ("final:v:1", "yu"),
+    "L07": ("initial:b:closure", "ba"),
+    "L08": ("initial:p:closure", "pa"),
+    "L09": ("initial:m", "ma"),
+    "L10": ("initial:f", "fa"),
+    "L11": ("initial:d:closure", "da"),
+    "L12": ("initial:t:closure", "ta"),
+    "L13": ("initial:n", "na"),
+    "L14": ("initial:l", "la"),
+    "L15": ("initial:g:closure", "ga"),
+    "L16": ("initial:k:closure", "ka"),
+    "L17": ("initial:h", "ha"),
+    "L18": ("initial:j:closure", "ji"),
+    "L19": ("initial:q:closure", "qi"),
+    "L20": ("initial:x", "xi"),
+    "L21": ("initial:zh:closure", "zhi"),
+    "L22": ("initial:ch:closure", "chi"),
+    "L23": ("initial:sh", "shi"),
+    "L24": ("initial:r", "ri"),
+    "L25": ("initial:z:closure", "zi"),
+    "L26": ("initial:c:closure", "ci"),
+    "L27": ("initial:s", "si"),
+    "L28": ("initial:y", "yi"),
+    "L29": ("initial:w", "wu"),
+}
+
+for _item in LEVELS:
+    # VTL 条目已并入模板的关卡（ma 四关经 MA_ARTICULATION）不重复注入；
+    # 其余关卡一律查表，漏配即报错。
+    if any(m.get("component") in ("vtl-profile", "vtl-sequence")
+           for m in _item["articulation"]["media"]):
+        continue
+    _pose_key, _syllable = _VTL_LEVEL_DEMO[_item["id"]]
+    _item["articulation"]["media"].extend(_vtl_media(_pose_key, _syllable))
+
+# ---------------- 全音素发音媒体库（任务 05） ----------------
+
+# 全部声母键（21 声母 + 仅作韵尾的 ŋ + y/w/ɥ 零声母拼写）→（构型键, 演示音节或 None）。
+# 键名与 src/phonology/mandarin.ts INITIALS 及静态烘焙索引对齐；塞音/塞擦音取成阻闭塞帧，
+# 其余取稳态主构型；ŋ 仅作韵尾、不成音节起始，只配剖面不配动画。
+_PHONEME_INITIAL_DEMO = {
+    "b": ("initial:b:closure", "ba"),
+    "p": ("initial:p:closure", "pa"),
+    "d": ("initial:d:closure", "da"),
+    "t": ("initial:t:closure", "ta"),
+    "g": ("initial:g:closure", "ga"),
+    "k": ("initial:k:closure", "ka"),
+    "z": ("initial:z:closure", "zi"),
+    "c": ("initial:c:closure", "ci"),
+    "zh": ("initial:zh:closure", "zhi"),
+    "ch": ("initial:ch:closure", "chi"),
+    "j": ("initial:j:closure", "ji"),
+    "q": ("initial:q:closure", "qi"),
+    "f": ("initial:f", "fa"),
+    "s": ("initial:s", "si"),
+    "sh": ("initial:sh", "shi"),
+    "x": ("initial:x", "xi"),
+    "h": ("initial:h", "ha"),
+    "m": ("initial:m", "ma"),
+    "n": ("initial:n", "na"),
+    "ŋ": ("final:ang:2", None),
+    "r": ("initial:r", "ri"),
+    "y": ("initial:y", "yi"),
+    "ɥ": ("initial:yu", "yu"),
+    "w": ("initial:w", "wu"),
+    "l": ("initial:l", "la"),
+}
+
+# 全部韵母键（39 条，含单韵母、复韵母、鼻韵母；舌尖 -i 按前后两变体分列）→（韵腹构型键, 演示音节或 None）。
+# 复韵母/鼻韵母取韵腹稳态帧（带介音者为主元音阶段，如 ian 取第 2 阶段 ɛ）；
+# 演示音节用零声母拼写（ia→ya、üe→yue……），无零声母音节的韵母（ê/er）不配动画，
+# ong 无零声母音节、用含该韵腹的最小音节 hong；舌尖 -i 用 zi/zhi。
+_PHONEME_FINAL_DEMO = {
+    "a": ("final:a:1", "a"),
+    "o": ("final:o:1", "o"),
+    "e": ("final:e:1", "e"),
+    "ê": ("final:ê:1", None),
+    "er": ("final:er:1", None),
+    "-i": ("final:ii:1", "zi"),
+    "-i-back": ("final:iii:1", "zhi"),
+    "i": ("final:i:1", "yi"),
+    "u": ("final:u:1", "wu"),
+    "ü": ("final:v:1", "yu"),
+    "ai": ("final:ai:1", "ai"),
+    "ei": ("final:ei:1", "ei"),
+    "ao": ("final:ao:1", "ao"),
+    "ou": ("final:ou:1", "ou"),
+    "an": ("final:an:1", "an"),
+    "en": ("final:en:1", "en"),
+    "ang": ("final:ang:1", "ang"),
+    "eng": ("final:eng:1", "eng"),
+    "ong": ("final:ong:1", "hong"),
+    "ia": ("final:ia:2", "ya"),
+    "ie": ("final:ie:2", "ye"),
+    "iao": ("final:iao:2", "yao"),
+    "iou": ("final:iou:2", "you"),
+    "ian": ("final:ian:2", "yan"),
+    "in": ("final:in:1", "yin"),
+    "iang": ("final:iang:2", "yang"),
+    "ing": ("final:ing:1", "ying"),
+    "ua": ("final:ua:2", "wa"),
+    "uo": ("final:uo:2", "wo"),
+    "uai": ("final:uai:2", "wai"),
+    "uei": ("final:uei:2", "wei"),
+    "uan": ("final:uan:2", "wan"),
+    "uen": ("final:uen:2", "wen"),
+    "uang": ("final:uang:2", "wang"),
+    "ueng": ("final:ueng:2", "weng"),
+    "üe": ("final:ve:2", "yue"),
+    "üan": ("final:van:2", "yuan"),
+    "ün": ("final:vn:1", "yun"),
+    "iong": ("final:iong:2", "yong"),
+}
+
+
+def _phoneme_media(kind_label: str, key: str, pose_key: str, syllable: str | None) -> list[dict]:
+    """全音素库单键的媒体条目（component 键与载荷口径同 _vtl_media，altText 带音素定位）。"""
+    pose_suffix = "（闭塞持阻构型）" if pose_key.endswith(":closure") else ""
+    media = [
+        {"mediaId": f"vtl-pose:{pose_key}", "kind": "animation", "component": "vtl-profile",
+         "altText": f"{kind_label} {key} 声道矢状面剖面：{pose_key}{pose_suffix}，"
+                    f"含最小截面积与共振峰读数（VTL 引擎几何）"},
+    ]
+    if syllable is not None:
+        media.append(
+            {"mediaId": f"vtl-syllable:{syllable}", "kind": "animation", "component": "vtl-sequence",
+             "altText": f"{kind_label} {key} 构音动画（{syllable}）：VTL 声道逐帧几何，可变速播放与逐帧检视"})
+    return media
+
+
+PHONEME_ARTICULATION_MEDIA = {
+    "initials": {key: _phoneme_media("声母", key, pose, syllable)
+                 for key, (pose, syllable) in _PHONEME_INITIAL_DEMO.items()},
+    "finals": {key: _phoneme_media("韵母", key, pose, syllable)
+               for key, (pose, syllable) in _PHONEME_FINAL_DEMO.items()},
+}
 
 # 四步反馈全局兜底模板：关卡未覆盖某标签时回退使用，practice 为兜底模板自带的短练习文本。
 GLOBAL_FOUR_STEP_FALLBACKS = [

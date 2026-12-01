@@ -146,7 +146,7 @@ def seed_calibration_text(db) -> None:
     print(f"[seed] 标定文本：{CALIBRATION_TEXT['text']}")
 
 
-# ---------------- ma 构形媒体（2D 正中矢状动画 / 三维模型） ----------------
+# ---------------- 构形媒体（ma 三维资产 + 全部关卡 VTL 发音媒体） ----------------
 
 # (引用键, backend/assets/ma 下文件名, 资产 kind, mime)
 MA_ARTICULATION_ASSETS: list[tuple[str, str, str, str]] = [
@@ -154,15 +154,10 @@ MA_ARTICULATION_ASSETS: list[tuple[str, str, str, str]] = [
     ("ma_articulation_model", "ma-articulation.glb", "model", "model/gltf-binary"),
 ]
 
-MA_LEVEL_IDS = ("L30", "L31", "L32", "L33")
 
-
-def seed_ma_articulation_media(db) -> dict[str, str]:
+def _register_articulation_assets(db) -> dict[str, str]:
     """导入 backend/assets/ma 的 ma 发音动作媒体并登记资产（按文件名幂等），
-    返回引用键 → mediaId。随后把解析结果写进 L30–L33 的 articulation 段，
-    已存在的关卡也覆盖（新建与老库同一条路径）。"""
-    from app.content_seed_data import LEVELS
-
+    返回引用键 → mediaId。"""
     assets_dir = Path(__file__).parent / "assets" / "ma"
     refs: dict[str, str] = {}
     for ref, filename, kind, mime in MA_ARTICULATION_ASSETS:
@@ -191,20 +186,35 @@ def seed_ma_articulation_media(db) -> dict[str, str]:
             db.commit()
             print(f"[seed] ma 构形媒体登记：ma_{filename} → {row.id}")
         refs[ref] = row.id
+    return refs
+
+
+def seed_articulation_media(db) -> None:
+    """按内容种子的 articulation 模板写回全部关卡的构形段（新建与老库同一条路径，
+    已存在的关卡也覆盖）。
+
+    - 带 ref 的媒体条目（ma 三维资产）解析成登记资产的 mediaId；
+    - VTL 发音媒体条目（mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键，
+      不指向媒体资产）与 model3dRef 原样解析透传。
+    """
+    from app.content_seed_data import LEVELS
+
+    refs = _register_articulation_assets(db)
 
     for item in LEVELS:
         level_id = item["id"]
-        if level_id not in MA_LEVEL_IDS:
-            continue
         level = db.get(LevelRow, level_id)
         if level is None:
             continue
         template = item.get("articulation") or {}
-        art = {
-            "media": [{k: v for k, v in m.items() if k != "ref"}
-                      | {"mediaId": refs[m["ref"]]}
-                      for m in template.get("media", [])]
-        }
+        media = []
+        for m in template.get("media", []):
+            entry = {k: v for k, v in m.items() if k != "ref"}
+            ref = m.get("ref")
+            if ref:
+                entry["mediaId"] = refs[ref]
+            media.append(entry)
+        art: dict = {"media": media}
         model_ref = template.get("model3dRef")
         if model_ref:
             art["model3dMediaId"] = refs[model_ref]
@@ -213,8 +223,8 @@ def seed_ma_articulation_media(db) -> dict[str, str]:
         level.content = JSONText.dump(content)
         level.updated_at = now()
         db.commit()
-        print(f"[seed] {level_id} 构形接入 ma 发音动作（2D 动画 / 三维模型）")
-    return refs
+        print(f"[seed] {level_id} 构形媒体就绪"
+              f"（{', '.join(m.get('component', m.get('kind', 'media')) for m in media)}）")
 
 
 def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, float, dict]:
@@ -395,7 +405,7 @@ def main() -> None:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
         seed_levels(db, corpus, speakers, open_count)
-        seed_ma_articulation_media(db)
+        seed_articulation_media(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:
         db.close()

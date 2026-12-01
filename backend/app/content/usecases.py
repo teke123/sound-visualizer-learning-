@@ -20,6 +20,13 @@ logger = logging.getLogger("svs.content")
 
 LAYER_LABEL = {"vowel": "单韵母", "initial": "声母", "syllable": "拼读"}
 
+# VTL 发音媒体的 mediaId 载荷前缀（与 src/renderers/vocalTractData.ts 同口径）：
+# 交互组件按 mediaId 载荷取烘焙数据，不经媒体解析器取流，
+# 因此这类 mediaId 不是媒体资产引用，媒体存在性检查应跳过。
+VTL_POSE_MEDIA_PREFIX = "vtl-pose:"
+VTL_SYLLABLE_MEDIA_PREFIX = "vtl-syllable:"
+_PAYLOAD_MEDIA_PREFIXES = (VTL_POSE_MEDIA_PREFIX, VTL_SYLLABLE_MEDIA_PREFIX)
+
 
 # ---------------- 内容文档与列的拆分/拼装 ----------------
 
@@ -142,6 +149,24 @@ def levels_response(db: Session) -> dict:
         and row.level_id in open_ids and row.confusable_level_id in open_ids
     ]
     return {"levels": summaries, "skeleton": skeleton, "confusablePairs": pairs}
+
+
+def phoneme_articulation_entries() -> list[dict]:
+    """全音素发音媒体库条目（内容种子 → 发音库详情侧栏）。
+
+    声母键含 y/w/ɥ 零声母拼写与仅作韵尾的 ŋ，韵母键含舌尖 -i 前后两变体，
+    与 src/phonology/mandarin.ts 及静态烘焙索引同口径；mediaId 为
+    vtl-pose:/vtl-syllable: 载荷键，不指向媒体资产。
+    """
+    from app.content_seed_data import PHONEME_ARTICULATION_MEDIA
+
+    entries: list[dict] = []
+    for sound_type, group in (("initial", PHONEME_ARTICULATION_MEDIA["initials"]),
+                              ("final", PHONEME_ARTICULATION_MEDIA["finals"])):
+        for sound_key, media in group.items():
+            entries.append({"soundType": sound_type, "soundKey": sound_key,
+                            "media": [dict(m) for m in media]})
+    return entries
 
 
 def _nav(db: Session, level: LevelRow, content: dict) -> dict:
@@ -440,10 +465,10 @@ def precheck_level(db: Session, content: dict) -> list[str]:
     prof = content.get("professional") or {}
     if not prof.get("description"):
         missing.append("缺少专业与声学说明")
-    # 引用的媒体必须存在且未删除
+    # 引用的媒体必须存在且未删除（vtl-pose:/vtl-syllable: 载荷键不是媒体引用，跳过）
     all_media = _collect_media_ids(content)
     for mid in all_media:
-        if mid:
+        if mid and not mid.startswith(_PAYLOAD_MEDIA_PREFIXES):
             asset = db.get(MediaAssetRow, mid)
             if asset is None or asset.deleted_at is not None:
                 missing.append(f"媒体不存在：{mid}")
