@@ -194,7 +194,8 @@ def generate_feedback_llm(diagnosis: dict) -> dict:
     # ① 规则引擎先定结论（不调用 LLM，保证结论权威）
     rule_fb = generate_feedback(diagnosis)
     rule_items = rule_fb.get("steps", [])
-    key_facts = _build_key_facts(diagnosis, rule_items)
+    # key_fact 直接复用规则引擎的现象描述（含基频/偏差/轻微偏差/优秀等准确关键词）
+    key_facts = [str(it.get("phenomenon", "")).strip() or "发音与标准存在偏差" for it in rule_items]
 
     conclusion_list = json.dumps([
         {
