@@ -28,8 +28,8 @@ const props = defineProps<{
   recorderError: string | null
   /** 是否已登录：录音与结果都要落账号，未登录时入口直接改为「登录后录音」 */
   authenticated: boolean
-  /** 实时反馈主视图：声母关看包络，其余看音高轨迹（FR-907 按关卡聚焦） */
-  focus?: 'pitch' | 'onset'
+  /** 实时反馈主视图：声母关看包络，单韵母关看元音空间，其余看音高轨迹（FR-907 按关卡聚焦） */
+  focus?: 'pitch' | 'onset' | 'vowel'
   /** 本关目标调型（可推导时），画五度刻度 */
   targetTone?: ToneValue | null
   /** 个人音域（前置标定）：实时纵轴按音域锚定五度（docs §6.1） */

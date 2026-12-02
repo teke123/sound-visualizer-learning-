@@ -54,8 +54,12 @@ const calibrating = computed(() => flow.state.value === 'calibrating')
  */
 const canRecord = computed(() => !contextStore.loaded || contextStore.isAuthenticated)
 
-/** 实时反馈主视图按关卡层聚焦：声母关看送气/摩擦包络，其余看音高轨迹（FR-907） */
-const realtimeFocus = computed<'pitch' | 'onset'>(() => (props.level.layer === 'initial' ? 'onset' : 'pitch'))
+/** 实时反馈主视图按关卡层聚焦：声母关看送气/摩擦包络，单韵母关看元音空间，其余看音高轨迹（FR-907） */
+const realtimeFocus = computed<'pitch' | 'onset' | 'vowel'>(() => {
+  if (props.level.layer === 'initial') return 'onset'
+  if (props.level.layer === 'vowel') return 'vowel'
+  return 'pitch'
+})
 /** 目标调型：从关卡 pinyin 声调符号推导，推不出则不画五度刻度 */
 const realtimeTargetTone = computed(() => toneOfPinyin(props.level.pinyin))
 
