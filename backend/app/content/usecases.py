@@ -515,6 +515,34 @@ def _split_voiced_equal(voiced: list[list[float]], n: int) -> list[tuple[float, 
     return segments
 
 
+def _reference_region(vowel_space: dict, vowel: str) -> dict | None:
+    """参考元音在参考发音人 overall 统计下的 z 空间置信区（67% 覆盖率椭圆顶点）。
+
+    参考值须含每元音标准差与样本数（v2，见 seed._compute_speaker_baseline）；
+    否则返回 None，不下发替代参考区。
+    """
+    from app.acoustics import vowel_stats
+
+    overall = vowel_space.get("overall") or {}
+    ref_v = vowel_space.get(vowel) or {}
+    o1, o2 = overall.get("f1Std"), overall.get("f2Std")
+    f1_std, f2_std = ref_v.get("f1Std"), ref_v.get("f2Std")
+    n = ref_v.get("nSamples") or 0
+    if not (overall.get("f1Mean") is not None and overall.get("f2Mean") is not None
+            and o1 and o2 and f1_std and f2_std
+            and n >= vowel_stats.MIN_ELLIPSE_SAMPLES):
+        return None
+    center = [
+        round((ref_v["f1Mean"] - overall["f1Mean"]) / o1, 3),
+        round((ref_v["f2Mean"] - overall["f2Mean"]) / o2, 3),
+    ]
+    # 每元音标准差换到 z 空间（除以 overall 同名标准差），协方差为对角阵
+    covariance = [[(f1_std / o1) ** 2, 0.0], [0.0, (f2_std / o2) ** 2]]
+    vertices = vowel_stats.confidence_ellipse(center, covariance, n)
+    return {"vowel": vowel, "center": center,
+            "points": [[round(float(x), 3), round(float(y), 3)] for x, y in vertices]}
+
+
 def compute_standard_curve(db: Session, content: dict) -> dict | None:
     """标准示范曲线：与用户录音同一条 F0 管线（filtered AC + 四步清洗 +
     degree 1-5 五度坐标），音域用参考
@@ -561,18 +589,14 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考元音区（单韵母关共振峰参考）
+    # 参考元音区（单韵母关共振峰参考）：参考值一律 v2（含每元音标准差），
+    # 下发 67% 覆盖率的 z 空间置信椭圆顶点；缺标准差或样本不足时不下发参考区
+    # （结果侧共振峰对比按不可用处理，不用固定圆替代）。
     reference_region = None
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
-    if vowel_space and target_vowel in vowel_space:
-        ref_v = vowel_space[target_vowel]
-        overall = vowel_space.get("overall") or {"f1Std": 100, "f2Std": 200}
-        center = [
-            round((ref_v["f1Mean"] - overall.get("f1Mean", ref_v["f1Mean"])) / max(overall.get("f1Std", 100), 1), 3),
-            round((ref_v["f2Mean"] - overall.get("f2Mean", ref_v["f2Mean"])) / max(overall.get("f2Std", 200), 1), 3),
-        ]
-        reference_region = {"vowel": target_vowel, "center": center, "radius": 1.5}
+    if vowel_space:
+        reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
         "algorithmVersion": acx.ALGORITHM_VERSION,

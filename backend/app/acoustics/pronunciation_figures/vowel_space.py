@@ -165,7 +165,7 @@ def calibrate_personal_vowel_space(takes: dict[str, list[dict]]) -> dict:
             if finite.size:
                 stats[f"{name}Mean"] = round(float(finite.mean()), 1)
                 stats[f"{name}Std"] = round(float(finite.std()), 1)
-        stats["sampleCount"] = len(samples)
+        stats["nSamples"] = len(samples)
         anchors[vowel] = stats
     centers = np.asarray([[anchors[v]["f1Mean"], anchors[v]["f2Mean"]] for v in ANCHORS])
     anchors["overall"] = {"f1Mean": round(float(centers[:, 0].mean()), 1),

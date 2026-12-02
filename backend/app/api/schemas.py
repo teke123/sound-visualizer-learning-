@@ -589,9 +589,9 @@ class FormantUser(BaseModel):
 
 
 class FormantRegion(BaseModel):
-    center: Optional[List[float]] = None
-    radius: Optional[float] = None
     vowel: Optional[str] = None
+    center: Optional[List[float]] = None
+    points: Optional[List[List[float]]] = None   # 参考区置信椭圆顶点（67% 覆盖率，z 空间）
 
 
 class ResultFormants(BaseModel):

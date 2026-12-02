@@ -220,7 +220,8 @@ def seed_articulation_media(db) -> None:
 
 
 def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, float, dict]:
-    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space。"""
+    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space
+    （v2：每元音 F1/F2 均值与标准差 + 样本数，overall 统计，algorithmVersion）。"""
     hz_all: list[float] = []
     for stem in _PITCH_POOL_STEMS:
         wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
@@ -245,11 +246,15 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
                 v_f1s.append(stats["f1Mean"])
                 v_f2s.append(stats["f2Mean"])
         if v_f1s:
-            f1_m = round(float(np.mean(v_f1s)), 1)
-            f2_m = round(float(np.mean(v_f2s)), 1)
-            vowel_space[vowel] = {"f1Mean": f1_m, "f2Mean": f2_m}
-            f1_all.append(f1_m)
-            f2_all.append(f2_m)
+            vowel_space[vowel] = {
+                "f1Mean": round(float(np.mean(v_f1s)), 1),
+                "f2Mean": round(float(np.mean(v_f2s)), 1),
+                "f1Std": round(float(np.std(v_f1s)), 1),
+                "f2Std": round(float(np.std(v_f2s)), 1),
+                "nSamples": len(v_f1s),
+            }
+            f1_all.append(vowel_space[vowel]["f1Mean"])
+            f2_all.append(vowel_space[vowel]["f2Mean"])
 
     vowel_space["overall"] = {
         "f1Mean": round(float(np.mean(f1_all)), 1),
@@ -257,6 +262,7 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         "f1Std": round(float(np.std(f1_all)), 1) or 1.0,
         "f2Std": round(float(np.std(f2_all)), 1) or 1.0,
     }
+    vowel_space["algorithmVersion"] = config.ALGORITHM_VERSION
     return f_lo, f_hi, vowel_space
 
 
