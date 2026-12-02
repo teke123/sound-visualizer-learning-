@@ -5777,6 +5777,17 @@
       },
       "FormantRegion": {
         "properties": {
+          "vowel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vowel"
+          },
           "center": {
             "anyOf": [
               {
@@ -5791,27 +5802,22 @@
             ],
             "title": "Center"
           },
-          "radius": {
+          "points": {
             "anyOf": [
               {
-                "type": "number"
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Radius"
-          },
-          "vowel": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vowel"
+            "title": "Points"
           }
         },
         "type": "object",

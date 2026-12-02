@@ -10,14 +10,16 @@ import asyncio
 import datetime
 import hashlib
 import logging
+from typing import TYPE_CHECKING
 
+import numpy as np
 from sqlalchemy.orm import Session
 
 from app import config
-from app.acoustics import analysis, f0_pipeline
+from app.acoustics import analysis, f0_pipeline, vowel_stats
 from app.acoustics.models import AudioRow
 from app.acoustics.usecases import audio_path
-from app.content.models import LevelRow
+from app.content.models import LevelRow, ReferenceSpeakerRow
 from app.content_seed_data import GLOBAL_FOUR_STEP_FALLBACKS
 from app.db import JSONText, get_session, now
 from app.detection import pronunciation_advice
@@ -28,6 +30,9 @@ from app.scoring.models import PitchRangeRow
 from app.scoring.provider import ProviderError
 from app.scoring import rules as scoring_rules
 from app.scoring import usecases as scoring_uc
+
+if TYPE_CHECKING:
+    from app.acoustics.pronunciation_figures import Analysis
 
 logger = logging.getLogger("svs.detection")
 
@@ -287,7 +292,7 @@ def run_pipeline(recording_id: str) -> None:
                 "estimated_from_this_recording", "recording_adaptive", "default_adult_range"}:
             curve_tags = [tag for tag in curve_tags if tag["tag"] not in {
                 "tone_start_high", "tone_start_low"}]
-        formant_dev = None
+        formants_report, formant_dev = _formants_report(db, level, content, measured)
 
         phenomena, four_steps, score = scoring_rules.build_phenomena_and_four_steps(
             provider=prov, curve_phenomena_items=curve_tags,
@@ -318,6 +323,7 @@ def run_pipeline(recording_id: str) -> None:
             "phenomena": phenomena,
             "fourSteps": four_steps,
             "curve": curve,
+            "formants": formants_report,
             "pronunciationEvidence": evidence,
         }
         advice = pronunciation_advice.plan_request(
@@ -337,6 +343,66 @@ def run_pipeline(recording_id: str) -> None:
         _fail_after_pipeline_error(db, recording_id, "INTERNAL_ERROR", retryable=True)
     finally:
         db.close()
+
+
+def _formants_report(db: Session, level: LevelRow | None, content: dict,
+                     measured: "Analysis | None") -> tuple[dict, float | None]:
+    """单韵母关共振峰对比（FR-1005）：学习者元音中点 z 值 vs 参考发音人置信区。
+
+    条件齐备（单韵母关且 allowedMetrics 含 formants、关卡预计算了参考元音区、
+    测量可靠且已完成个人元音空间标定）时返回 ok 报告与偏差值；否则返回
+    not_available 并注明原因，偏差为 None 不激活偏差现象。比较发生在个人元音
+    空间 z 空间：参考侧有协方差时为马氏距离，否则为欧氏距离。
+    """
+    det = content.get("detection") or {}
+    region = None
+    if (level is not None and level.layer == "vowel"
+            and "formants" in set(det.get("allowedMetrics", ["score"]))):
+        region = (content.get("standardCurve") or {}).get("referenceRegion")
+    if region is None:
+        return {"status": "not_available",
+                "note": "本关没有参考元音区，共振峰对比不适用"}, None
+    syllable = measured.syllables[0] if measured is not None and measured.syllables else None
+    if syllable is None or not syllable["reliability"]["vowel"]:
+        return {"status": "not_available",
+                "note": "本次录音的共振峰测量不可靠，无法与参考区对比"}, None
+    mid_z = syllable["vowel"].get("mid_z")
+    if mid_z is None:
+        return {"status": "not_available",
+                "note": "尚未完成元音空间标定，共振峰对比需要先完成个人标定"}, None
+
+    user_z = np.asarray(mid_z, dtype=float)
+    center = np.asarray(region.get("center") or [0.0, 0.0], dtype=float)
+    covariance = _reference_covariance_z(db, det, region.get("vowel"))
+    if covariance is not None:
+        deviation = vowel_stats.mahalanobis_distance(user_z, center, covariance)
+    else:
+        deviation = float(np.linalg.norm(user_z - center))
+    mid_hz = syllable["vowel"]["mid_hz"]
+    report = {
+        "status": "ok",
+        "space": "personal_z",
+        "user": {"f1": float(mid_z[0]), "f2": float(mid_z[1]),
+                 "raw": {"f1Mean": mid_hz[0], "f2Mean": mid_hz[1]}},
+        "referenceRegion": region,
+        "deviation": round(deviation, 3),
+        "note": None,
+    }
+    return report, report["deviation"]
+
+
+def _reference_covariance_z(db: Session, det: dict, vowel: str | None) -> np.ndarray | None:
+    """参考发音人目标元音在 z 空间的协方差（对角阵）；无标准差时返回 None（用欧氏距离）。"""
+    speaker_id = det.get("referenceSpeakerId")
+    speaker = db.get(ReferenceSpeakerRow, speaker_id) if speaker_id else None
+    space = JSONText.load(speaker.vowel_space, {}) if speaker is not None and speaker.vowel_space else {}
+    ref_v = space.get(vowel) or {}
+    overall = space.get("overall") or {}
+    o1, o2 = overall.get("f1Std"), overall.get("f2Std")
+    f1_std, f2_std = ref_v.get("f1Std"), ref_v.get("f2Std")
+    if not (o1 and o2 and f1_std and f2_std):
+        return None
+    return np.diag([(f1_std / o1) ** 2, (f2_std / o2) ** 2])
 
 
 def user_dialect(db: Session, user_id: str) -> str | None:

@@ -2082,12 +2082,12 @@ export interface components {
         };
         /** FormantRegion */
         FormantRegion: {
-            /** Center */
-            center?: number[] | null;
-            /** Radius */
-            radius?: number | null;
             /** Vowel */
             vowel?: string | null;
+            /** Center */
+            center?: number[] | null;
+            /** Points */
+            points?: number[][] | null;
         };
         /** FormantUser */
         FormantUser: {

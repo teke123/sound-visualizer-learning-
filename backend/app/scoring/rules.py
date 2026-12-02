@@ -1,5 +1,6 @@
-"""规则引擎：现象标签与四步反馈、五度曲线分析、共振峰对比、朗读检错报告
+"""规则引擎：现象标签与四步反馈（含共振峰偏差现象）、五度曲线分析、朗读检错报告
 （FR-1004/1005/1006/1007；四步文字来自人工审定模板，同一分析结果输出一致）。
+共振峰对比的数值计算在 detection.usecases（z 空间偏差），本模块只按阈值出现象。
 """
 from __future__ import annotations
 
@@ -8,9 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app.acoustics import analysis
-from app.acoustics.analysis import (
-    F0Result, detect_onset_span, extract_formants, formant_stats_in_segments,
-)
+from app.acoustics.analysis import F0Result, detect_onset_span
 from app.scoring.provider import ProviderResult
 
 # 现象标签全集（与内容组约定，模板按 tag 匹配）
@@ -270,39 +269,6 @@ def curve_phenomena(curve: dict) -> list[dict]:
                 add("tone_fall_insufficient",
                     f"「{syl}」第四声只降了约 {max(0.0, v20 - v80):.1f} 度，标准要降 2 度左右")
     return out
-
-
-def analyze_formants(wav_path: str, provider: ProviderResult, snapshot: dict,
-                     reference_region: dict | None) -> dict:
-    """单韵母关共振峰对比：按本人元音空间归一化（FR-1005）。"""
-    space = snapshot.get("vowelSpace") or {}
-    overall = space.get("overall") if isinstance(space, dict) else None
-    if not overall or not reference_region:
-        return {"status": "not_available", "reason": "尚未标定元音空间，暂不能对比共振峰"}
-
-    formants = extract_formants(wav_path)
-    stats = formant_stats_in_segments(formants, [(s.t0, s.t1) for s in provider.syllables])
-    if not stats:
-        return {"status": "not_available", "reason": "未能提取有效共振峰"}
-
-    def normalize(f1: float, f2: float) -> list[float]:
-        s1, s2 = max(overall["f1Std"], 1.0), max(overall["f2Std"], 1.0)
-        return [round((f1 - overall["f1Mean"]) / s1, 3), round((f2 - overall["f2Mean"]) / s2, 3)]
-
-    user = normalize(stats["f1Mean"], stats["f2Mean"])
-    ref = reference_region.get("center") or [0.0, 0.0]
-    dev = float(np.linalg.norm(np.array(user) - np.array(ref)))
-    return {
-        "status": "ok",
-        "space": "normalized",
-        "user": {"f1": user[0], "f2": user[1], "raw": {"f1Mean": stats["f1Mean"], "f2Mean": stats["f2Mean"]}},
-        "referenceRegion": {
-            "center": ref,
-            "radius": reference_region.get("radius", 1.5),
-            "vowel": reference_region.get("vowel"),
-        },
-        "deviation": round(dev, 3),
-    }
 
 
 # 声母送气分类（FR-1005 送气对比；哪些关出该视图由 layer 控制，见 detection 管线）
