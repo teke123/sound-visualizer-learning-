@@ -492,20 +492,20 @@ def generate(x: np.ndarray, sr: int, aln: common.Alignment, out_dir: str | Path,
 
     # 每个韵母自动选择 formant ceiling：通过 vowel_formants 取所选值，
     # 保证与本模块对外提供的结果（发声态模块等）完全是同一份计算
-    choices: list[tuple[_FinalSpan, float, dict[float, float | None]]] = []
+    choices: list[tuple[_FinalSpan, float, dict[float, float | None], str]] = []
     for span in spans:
         in_span = (times >= span.t0) & (times <= span.t1)
         chosen = formant_core.vowel_formants(x, sr, aln, span.syll_index, profile).ceiling_hz
         # 打分详情再算一遍（同一 select_ceiling，结果一致），供 params 记录
-        _, scores, score_warning = formant_core.select_ceiling(burg, times, in_span & ~low_level,
-                                                               default_ceiling, span.final.label)
+        _, scores, score_warning, criteria = formant_core.select_ceiling(
+            burg, times, in_span & ~low_level, default_ceiling, span.final.label)
         if score_warning:
             warns.append(score_warning)
         freqs[:, in_span] = burg(chosen)[0][:, in_span]   # 拼接覆盖区间内全部帧
         bands[:, in_span] = burg(chosen)[1][:, in_span]
         freqs_low[:, in_span] = burg(chosen - SENSITIVITY_DELTA)[0][:3, in_span]
         freqs_high[:, in_span] = burg(chosen + SENSITIVITY_DELTA)[0][:3, in_span]
-        choices.append((span, chosen, scores))
+        choices.append((span, chosen, scores, criteria))
 
     # 离群点与低能量帧（规则见模块 docstring）。共振峰值不再按 F0 置 NaN：
     # 嘎裂/气声段 F0 常漏检但仍有共振峰结构，表中保留数值，由标志列区分。
@@ -524,7 +524,7 @@ def generate(x: np.ndarray, sr: int, aln: common.Alignment, out_dir: str | Path,
     for k, name in enumerate(("F1", "F2", "F3")):
         base_parts: list[np.ndarray] = []
         delta_parts: list[np.ndarray] = []
-        for span, _chosen, _scores in choices:
+        for span, _chosen, _scores, _criteria in choices:
             m = (times >= span.t0) & (times <= span.t1) & ~low_level
             frames_in_finals = frames_in_finals or bool(m.any())
             m = m & ~outliers[k]            # 中位数等派生量排除离群点
@@ -558,7 +558,7 @@ def generate(x: np.ndarray, sr: int, aln: common.Alignment, out_dir: str | Path,
         if final is None:
             continue
         span = next(q for q in spans if q.final is final)
-        chosen = next((c for q, c, _ in choices if q.final is final), default_ceiling)
+        chosen = next((c for q, c, _, _ in choices if q.final is final), default_ceiling)
         positions = span.t0 + VOWEL_POSITIONS * (span.t1 - span.t0)
         f0_at = formant_core.f0_nearest(f0_times, f0, positions)
         frame_index = np.abs(times[:, None] - positions[None, :]).argmin(axis=0)
@@ -625,13 +625,13 @@ def generate(x: np.ndarray, sr: int, aln: common.Alignment, out_dir: str | Path,
                              f"跳过 H1–H4 与 A1–A3 标记")
             slices.append(entry)
 
-    chosen_values = [c for _, c, _ in choices]
+    chosen_values = [c for _, c, _, _ in choices]
     display_ceiling = max(chosen_values + [default_ceiling])
     if len(set(chosen_values)) == 1:
         ceiling_note = f"ceiling {chosen_values[0]:.0f} Hz（自动）"
     else:
         ceiling_note = "ceiling " + ", ".join(f"{span.final.label}={c:.0f}"
-                                              for span, c, _ in choices) + "（自动）"
+                                              for span, c, _, _ in choices) + "（自动）"
     spectrogram = common.spectrogram(snd, "broadband", display_ceiling)
     in_finals = tracks.in_vowel
 
@@ -678,19 +678,19 @@ def generate(x: np.ndarray, sr: int, aln: common.Alignment, out_dir: str | Path,
                                "07/07b/07c/08/08b 的绘制范围均按此区间",
         "valid_frame_rule": "有效帧 = 元音区间内 且 非低能量 且 非离群点；不再逐帧要求 F0"
                             "（嘎裂/气声段 F0 漏检时共振峰值保留），区间外的帧不画",
-        "chosen_ceilings": {span.final.label: c for span, c, _ in choices},
+        "chosen_ceilings": {span.final.label: c for span, c, _, _ in choices},
         "ceiling_selection": {
             "search_range_hz": formant_core.CEILING_SEARCH_RANGE, "step_hz": formant_core.CEILING_STEP,
             "min_valid_frames": formant_core.MIN_VALID_FRAMES,
             "note": "打分只用来在默认值 ±500 Hz 的窄范围内修正换轨，不能用于大范围搜索："
                     "轨迹平滑度无法排除峰合并或伪峰（本语料 yi1_FV1 在 4500 Hz 时 "
                     "F2 落到约 1490 Hz 的伪峰上，得分反而最低）",
-            "per_final": [{"final": span.final.label, "ceiling_hz": c,
+            "per_final": [{"final": span.final.label, "ceiling_hz": c, "ceiling_criteria": criteria,
                            "vowel_t0": round(span.t0, 4), "start_source": span.start_source,
                            "vowel_t1": round(span.t1, 4), "end_source": span.end_source,
                            "scores": {f"{k:.0f}": (round(s, 5) if s is not None else None)
                                       for k, s in scores.items()}}
-                          for span, c, scores in choices]},
+                          for span, c, scores, criteria in choices]},
         "outlier_rules": {
             "median_filter_frames": formant_core.OUTLIER_FILTER_FRAMES,
             "relative_deviation": formant_core.OUTLIER_DEVIATION,

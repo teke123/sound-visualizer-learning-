@@ -19,17 +19,13 @@ from pathlib import Path
 import numpy as np
 
 from app.acoustics import analysis as product_analysis
-from app.acoustics import f0_pipeline, formants as formant_core, transcode
+from app.acoustics import f0_pipeline, formants as formant_core, transcode, vowel_stats
 from app.acoustics.imagery.common import (PHONE_IPA, Alignment, PhoneSeg, final_type,
                                           initial_class, nasal_coda, read_mono)
+from app.acoustics.vowel_stats import hz_to_bark
 
 SR = transcode.SAMPLE_RATE
 DISPLAY_MARGIN_SEC = 0.100
-
-
-def hz_to_bark(frequency):
-    hz = np.asarray(frequency, dtype=float)
-    return 13 * np.arctan(.00076 * hz) + 3.5 * np.arctan((hz / 7500) ** 2)
 
 
 ANALYSIS_TOP_HZ = 12000.0
@@ -798,8 +794,10 @@ def _measure_syllable(a: Analysis, i: int) -> dict:
     vowel["F2_minus_F1_bark"] = [_rnd(v, 2) for v in plotted_distance]
     norm = (a.rec.vowel_norm or {}).get("overall", a.rec.vowel_norm or {})
     if norm and norm.get("f1Std", 0) > 0 and norm.get("f2Std", 0) > 0 and np.isfinite(samples[:2, 5]).all():
-        vowel["mid_z"] = [_rnd((samples[0, 5] - norm["f1Mean"]) / norm["f1Std"], 2),
-                          _rnd((samples[1, 5] - norm["f2Mean"]) / norm["f2Std"], 2)]
+        mid_z = vowel_stats.z_score(samples[:2, 5],
+                                    [norm["f1Mean"], norm["f2Mean"]],
+                                    [norm["f1Std"], norm["f2Std"]])
+        vowel["mid_z"] = [_rnd(v, 2) for v in mid_z]
     out["vowel"] = vowel
 
     # 声调：音节起点到有声终点（覆盖对齐截掉的尾部）

@@ -69,6 +69,31 @@ def test_only_the_core_module_calls_praat_for_formants():
     assert callers == {}
 
 
+def test_f3f4_score_prefers_stable_f3_f4_tracking():
+    steady = np.vstack([np.full(20, 300.0), np.full(20, 1200.0),
+                        np.full(20, 2500.0), np.full(20, 3400.0)])
+    drifting = np.vstack([np.full(20, 300.0), np.full(20, 1200.0),
+                          np.linspace(2300.0, 2900.0, 20), np.linspace(3100.0, 3900.0, 20)])
+    assert formants.f3f4_score(steady) == pytest.approx(0.0, abs=1e-12)
+    assert formants.f3f4_score(drifting) > formants.f3f4_score(steady)
+
+
+def test_select_ceiling_returns_second_criterion_annotation():
+    name = 'a1_FV1.wav'
+    aln = common.load_alignment(CORPUS / '对齐结果' / 'alignment.json')[name]
+    x, sr = common.read_mono(CORPUS / '样本' / 'FV1' / name)
+    snd = common.to_sound(x, sr)
+    burg = formants.burg_cache(snd)
+    times = np.asarray(formants.to_formant_burg(snd, formants.CEILING_FEMALE_HZ).xs(), dtype=float)
+    final = aln.syllables[0].final
+    frames = (times >= final.t0 + .3 * final.duration) & (times <= final.t0 + .7 * final.duration)
+    chosen, scores, warning, criteria = formants.select_ceiling(
+        burg, times, frames, formants.CEILING_FEMALE_HZ, final.label)
+    assert warning is None and scores
+    assert criteria in {'f3f4_agree', 'topology'}
+    assert any(score is not None for score in scores.values())
+
+
 @pytest.mark.parametrize(('name', 'modules'), [
     ('ca1_FV1.wav', ('formants', 'obstruents', 'phonation')),   # 塞擦音：辅音过渡用 15 ms 窗提取
     ('an1_FV1.wav', ('formants', 'sonorants', 'phonation')),    # 鼻韵尾：鼻音段 B1 取自核心轨迹

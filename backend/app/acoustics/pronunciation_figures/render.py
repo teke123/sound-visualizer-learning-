@@ -9,7 +9,8 @@ from matplotlib.patches import Ellipse
 
 from app.acoustics.imagery.common import setup_matplotlib, vowel_nucleus_type
 from app.acoustics.f0_pipeline import hz_to_degree
-from .measure import Analysis, SR, hz_to_bark
+from app.acoustics.vowel_stats import hz_to_bark
+from .measure import Analysis, SR
 
 _LOCK = RLock()
 FORMANT_COLORS = ("#0066cc", "#cc0000", "#008844")

@@ -124,6 +124,16 @@ def trajectory_score(t: np.ndarray, formants: np.ndarray) -> float:
     return total
 
 
+def f3f4_score(formants: np.ndarray) -> float:
+    """候选打分（第二标准）：各帧 20·log10(F3) 与 20·log10(F4) 的方差和。
+
+    得分越低 F3/F4 追踪越稳定（Feinberg 2019）；与轨迹平滑度独立，
+    用于交叉校验 ceiling 选择。
+    """
+    decibels = 20.0 * np.log10(formants[2:4])
+    return float(np.var(decibels, axis=1).sum())
+
+
 def burg_cache(snd):
     """按 ceiling 缓存 Burg 的 (F1–F4, B1–B4)；帧网格与 ceiling 无关，各候选完全对齐。"""
     cache: dict[float, tuple[np.ndarray, np.ndarray]] = {}
@@ -138,32 +148,42 @@ def burg_cache(snd):
 
 
 def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
-                   label: str) -> tuple[float, dict[float, float | None], str | None]:
-    """在默认 ceiling ±500 Hz 的候选中打分选值；返回 (所选 ceiling, 各候选得分, 告警文字或 None)。
+                   label: str) -> tuple[float, dict[float, float | None], str | None, str]:
+    """在默认 ceiling ±500 Hz 的候选中打分选值。
 
+    返回 (所选 ceiling, 各候选轨迹平滑度得分, 告警文字或 None, ceilingCriteria)。
     打分帧由 frames 给出（元音区间内且非低能量）；无合格候选时回退默认值并给出告警。
+    ceilingCriteria 记录 f3f4 稳定性第二标准（f3f4_score）与轨迹平滑度是否选中同一候选：
+    一致为 "f3f4_agree"，不一致保留平滑度结果并标注 "topology"，回退默认值为 "default"。
     """
     candidates = [default + k * CEILING_STEP
                   for k in range(int(-CEILING_SEARCH_RANGE / CEILING_STEP),
                                  int(CEILING_SEARCH_RANGE / CEILING_STEP) + 1)]
     scores: dict[float, float | None] = {}
+    f3f4_scores: dict[float, float | None] = {}
     for candidate in candidates:
-        formant3 = burg(candidate)[0][:3, frames]
-        valid = np.isfinite(formant3).all(axis=0)
+        formant4 = burg(candidate)[0][:4, frames]
+        valid = np.isfinite(formant4[:3]).all(axis=0)
         if int(valid.sum()) < MIN_VALID_FRAMES:
             scores[candidate] = None
+            f3f4_scores[candidate] = None
             continue
-        values = formant3[:, valid]
+        values = formant4[:, valid]
         if not np.all((values[0] < values[1]) & (values[1] < values[2])):
             scores[candidate] = None
+            f3f4_scores[candidate] = None
             continue
-        scores[candidate] = trajectory_score(times[frames][valid], values)
+        scores[candidate] = trajectory_score(times[frames][valid], values[:3])
+        f3f4_scores[candidate] = f3f4_score(values) if np.isfinite(values[2:]).all() else None
     qualified = {c: s for c, s in scores.items() if s is not None}
     if qualified:
-        return min(qualified, key=qualified.get), scores, None
+        chosen = min(qualified, key=qualified.get)
+        f3f4_qualified = {c: s for c, s in f3f4_scores.items() if s is not None}
+        agree = bool(f3f4_qualified) and min(f3f4_qualified, key=f3f4_qualified.get) == chosen
+        return chosen, scores, None, ("f3f4_agree" if agree else "topology")
     warning = (f"韵母 {label} 没有满足 F1<F2<F3 且有效帧 ≥ {MIN_VALID_FRAMES} 的 "
                f"ceiling 候选，回退默认 {default:.0f} Hz")
-    return default, scores, warning
+    return default, scores, warning, "default"
 
 
 def low_level_frames(x: np.ndarray, sr: int, aln: common.Alignment,
@@ -226,8 +246,8 @@ def vowel_formants(x: np.ndarray, sr: int, aln: common.Alignment, syll_index: in
     low_level = low_level_frames(x, sr, aln, times)
     label = final.label if final else syllable.symbol
     in_span = (times >= interval.t0) & (times <= interval.t1)
-    chosen, _, _ = select_ceiling(burg, times, in_span & ~low_level,
-                                  profile.formant_ceiling, label)
+    chosen, _, _, _ = select_ceiling(burg, times, in_span & ~low_level,
+                                     profile.formant_ceiling, label)
     freqs, bands = (a[:, in_span].copy() for a in burg(chosen))
     outliers = np.vstack([outlier_mask(freqs[k]) for k in range(3)])
     valid = ~low_level[in_span] & ~outliers.any(axis=0)
