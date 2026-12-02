@@ -5,7 +5,8 @@
  * 横轴 F2 反向（前元音在左）、纵轴 F1 反向（闭/高元音在上）。
  * 内容：普通话单元音参考点（./vowelSpace，任务 02 烘焙的声道几何静态共振峰，
  * 柔光斑 + IPA 标签）与本关目标元音高亮。
- * 首版为静态参考系展示；实时共振峰尾迹为后续可选扩展。
+ * 可选叠加学习者数据（Hz 空间）：散点 points 与置信椭圆 ellipse（mean/points
+ * 均为 [f1Hz, f2Hz] 序），有数据时视野按 viewFor 自动外扩，无数据保持纯参考图。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -17,10 +18,24 @@ import {
   isInView,
   linearTicks,
   logTicks,
+  viewFor,
   vowelRefOfFinal,
   type VowelAxisScale,
   type VowelViewRange,
 } from './vowelSpace'
+
+/** 学习者数据散点（Hz 空间） */
+export interface VowelScatterPoint {
+  f1Hz: number
+  f2Hz: number
+  label?: string
+}
+
+/** 学习者置信椭圆（Hz 空间；mean 与 points 均为 [f1Hz, f2Hz]，points 首尾不闭合） */
+export interface VowelEllipse {
+  mean: [number, number]
+  points: ReadonlyArray<[number, number]>
+}
 
 const props = withDefaults(
   defineProps<{
@@ -28,6 +43,10 @@ const props = withDefaults(
     targetFinal?: string | null
     /** 坐标轴刻度：线性（默认）或对数 */
     scale?: VowelAxisScale
+    /** 学习者数据散点（Hz 空间），提供时叠加绘制并自动扩展视野 */
+    points?: ReadonlyArray<VowelScatterPoint>
+    /** 学习者置信椭圆（Hz 空间），提供时以半透明区域叠加绘制 */
+    ellipse?: VowelEllipse | null
   }>(),
   { targetFinal: null, scale: 'linear' },
 )
@@ -38,7 +57,7 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 const target = ref(vowelRefOfFinal(props.targetFinal))
 
 watch(
-  [() => props.targetFinal, () => props.scale],
+  [() => props.targetFinal, () => props.scale, () => props.points, () => props.ellipse],
   ([key]) => {
     target.value = vowelRefOfFinal(key)
     draw()
@@ -58,6 +77,10 @@ const COLOR = {
   refEdge: 'rgba(30, 147, 232, 0.55)',
   target: '#cb3a2e',
   targetSoft: 'rgba(203, 58, 46, 0.16)',
+  /** 学习者叠加层：红色「我的数据」语义（与结果页我的位置同族），克制半透明 */
+  dataFill: 'rgba(203, 58, 46, 0.10)',
+  dataEdge: 'rgba(203, 58, 46, 0.55)',
+  dataDotHalo: 'rgba(255, 255, 255, 0.85)',
 }
 
 const MARGIN = { left: 40, right: 16, top: 26, bottom: 40 }
@@ -86,7 +109,12 @@ function draw(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, cssW, cssH)
 
-  const range: VowelViewRange = DEFAULT_VOWEL_VIEW
+  // 有学习者数据时视野 = 参考系 ∪ 数据点并集外扩 10%，否则保持固定参考视野
+  const overlayPoints: Array<{ f1Hz: number; f2Hz: number }> = [
+    ...(props.points ?? []),
+    ...(props.ellipse?.points ?? []).map(([f1Hz, f2Hz]) => ({ f1Hz, f2Hz })),
+  ]
+  const range: VowelViewRange = viewFor(overlayPoints)
   const scale = props.scale
   const plot = {
     left: MARGIN.left,
@@ -172,6 +200,53 @@ function draw(): void {
     drawRef(ref, false)
   }
   if (target.value) drawRef(target.value, true)
+
+  // 学习者数据叠加：半透明置信椭圆 + 散点（画在参考系上层，红色「我的数据」语义）
+  if (props.ellipse && props.ellipse.points.length > 0) {
+    ctx.beginPath()
+    props.ellipse.points.forEach(([f1Hz, f2Hz], index) => {
+      const x = xOf(f2Hz)
+      const y = yOf(f1Hz)
+      if (index === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    })
+    ctx.closePath()
+    ctx.fillStyle = COLOR.dataFill
+    ctx.fill()
+    ctx.strokeStyle = COLOR.dataEdge
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+
+    // 均值中心：小空心点标记区域中心
+    const [meanF1, meanF2] = props.ellipse.mean
+    const mx = xOf(meanF2)
+    const my = yOf(meanF1)
+    ctx.fillStyle = '#ffffff'
+    ctx.strokeStyle = COLOR.dataEdge
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.arc(mx, my, 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  for (const point of props.points ?? []) {
+    const x = xOf(point.f2Hz)
+    const y = yOf(point.f1Hz)
+    ctx.fillStyle = COLOR.dataDotHalo
+    ctx.beginPath()
+    ctx.arc(x, y, 5.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = COLOR.target
+    ctx.beginPath()
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2)
+    ctx.fill()
+    if (point.label) {
+      ctx.fillStyle = COLOR.ink
+      ctx.font = '11px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(point.label, x, y - 10)
+    }
+  }
 
   // 无目标元音时的提示
   if (!target.value) {

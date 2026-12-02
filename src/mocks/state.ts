@@ -7,6 +7,7 @@ import type {
   RecordingDTO,
   VotSpan,
 } from '@/api'
+import { ellipsePoints } from '@/renderers/vowelSpace'
 import { LEVEL_DETAILS, LEVEL_SUMMARIES } from './fixtures'
 
 export interface MockUser {
@@ -161,11 +162,19 @@ function buildCurve(levelId: string, audioId: string): AssessmentResult['curve']
 }
 
 function buildFormants(): AssessmentResult['formants'] {
+  // 参考区置信椭圆（与后端同口径：67% 覆盖率、z 空间、[f1, f2] 序、100 顶点首尾不闭合）。
+  // 每元音 z 空间标准差取 0.4 / 0.5（对角协方差），椭圆半轴 ≈ 0.60 / 0.75。
+  const center: [number, number] = [0.55, -0.3]
+  const points = ellipsePoints(center[0], center[1], [[0.16, 0], [0, 0.25]])
   return {
     status: 'ok',
-    space: 'normalized',
+    space: 'personal_z',
     user: { f1: 0.4, f2: -0.2, raw: { f1Mean: 830, f2Mean: 1250 } },
-    referenceRegion: { center: [0.55, -0.3], radius: 0.9, vowel: 'a' },
+    referenceRegion: {
+      vowel: 'a',
+      center,
+      points: points.map(([f1, f2]) => [Number(f1.toFixed(3)), Number(f2.toFixed(3))]),
+    },
     deviation: 0.42,
   }
 }

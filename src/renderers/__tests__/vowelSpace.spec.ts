@@ -9,13 +9,16 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   DEFAULT_VOWEL_VIEW,
+  ELLIPSE_COVERAGE,
   MANDARIN_VOWEL_REFS,
+  ellipsePoints,
   f1ToFraction,
   f2ToFraction,
   fractionToCanvas,
   isInView,
   linearTicks,
   logTicks,
+  viewFor,
   vowelRefOfFinal,
 } from '../vowelSpace'
 
@@ -147,5 +150,94 @@ describe('fractionToCanvas（分数 → 画布坐标）', () => {
     expect(fractionToCanvas(0, 0, plot)).toEqual({ x: 40, y: 26 })
     expect(fractionToCanvas(1, 1, plot)).toEqual({ x: 240, y: 126 })
     expect(fractionToCanvas(0.25, 0.5, plot)).toEqual({ x: 90, y: 76 })
+  })
+})
+
+describe('ellipsePoints（协方差置信椭圆顶点）', () => {
+  /** χ²(coverage, df=2) 分位数开方：自由度 2 卡方即指数分布，闭式 −2·ln(1−p) */
+  const radiusAt = (coverage: number) => Math.sqrt(-2 * Math.log(1 - coverage))
+
+  it('单位协方差：100 个顶点全部落在缩放半径圆上，首尾不闭合', () => {
+    const points = ellipsePoints(0, 0, [[1, 0], [0, 1]])
+    expect(points).toHaveLength(100)
+    for (const [x, y] of points) {
+      expect(Math.hypot(x, y)).toBeCloseTo(radiusAt(ELLIPSE_COVERAGE), 9)
+    }
+    expect(points[0]).not.toEqual(points[points.length - 1])
+  })
+
+  it('轴对齐协方差：半轴 = sqrt(方差) × 缩放半径，中心平移正确', () => {
+    const radius = radiusAt(ELLIPSE_COVERAGE)
+    const points = ellipsePoints(10, 20, [[4, 0], [0, 1]])
+    const xs = points.map(([x]) => x - 10)
+    const ys = points.map(([, y]) => y - 20)
+    expect(Math.max(...xs.map(Math.abs))).toBeCloseTo(2 * radius, 9)
+    expect(Math.max(...ys.map(Math.abs))).toBeCloseTo(radius, 9)
+    expect(Math.min(...xs.map(Math.abs))).toBeCloseTo(0, 9)
+  })
+
+  it('旋转协方差 [[2,1],[1,2]]：主轴沿 (1,1)/√2 方向，长短半轴比 √3', () => {
+    const radius = radiusAt(ELLIPSE_COVERAGE)
+    const points = ellipsePoints(0, 0, [[2, 1], [1, 2]])
+    const main = points.map(([x, y]) => Math.abs((x + y) / Math.SQRT2))
+    const minor = points.map(([x, y]) => Math.abs((x - y) / Math.SQRT2))
+    expect(Math.max(...main)).toBeCloseTo(radius * Math.sqrt(3), 9)
+    expect(Math.max(...minor)).toBeCloseTo(radius, 9)
+  })
+
+  it('覆盖率扩大椭圆：0.9 与 0.67 的半径比为 sqrt(ln0.1 / ln0.33)', () => {
+    const points67 = ellipsePoints(0, 0, [[1, 0], [0, 1]], 0.67)
+    const points90 = ellipsePoints(0, 0, [[1, 0], [0, 1]], 0.9)
+    const maxAbs = (pts: Array<[number, number]>) => Math.max(...pts.map(([x, y]) => Math.hypot(x, y)))
+    expect(maxAbs(points90) / maxAbs(points67)).toBeCloseTo(
+      Math.sqrt(Math.log(0.1) / Math.log(0.33)),
+      9,
+    )
+  })
+
+  it('退化协方差（全零）退为中心点列，不抛异常', () => {
+    const points = ellipsePoints(5, 6, [[0, 0], [0, 0]])
+    expect(points).toHaveLength(100)
+    for (const [x, y] of points) {
+      expect(x).toBeCloseTo(5, 12)
+      expect(y).toBeCloseTo(6, 12)
+    }
+  })
+})
+
+describe('viewFor（数据叠加视野）', () => {
+  it('无数据点回落 DEFAULT_VOWEL_VIEW', () => {
+    expect(viewFor([])).toEqual(DEFAULT_VOWEL_VIEW)
+  })
+
+  it('数据在基础视野内：并集即基础视野，四周外扩 10%', () => {
+    const view = viewFor([{ f1Hz: 609, f2Hz: 1195 }])
+    expect(view.f1Min).toBeCloseTo(140, 9)
+    expect(view.f1Max).toBeCloseTo(860, 9)
+    expect(view.f2Min).toBeCloseTo(300, 9)
+    expect(view.f2Max).toBeCloseTo(2700, 9)
+  })
+
+  it('数据越界：包围盒并入数据点后外扩，数据点全部可见', () => {
+    const outside = { f1Hz: 1200, f2Hz: 400 }
+    const view = viewFor([outside])
+    // F1 并集 200–1200（跨度 1000）→ 100–1300；F2 并集 400–2500（跨度 2100）→ 190–2710
+    expect(view.f1Min).toBeCloseTo(100, 9)
+    expect(view.f1Max).toBeCloseTo(1300, 9)
+    expect(view.f2Min).toBeCloseTo(190, 9)
+    expect(view.f2Max).toBeCloseTo(2710, 9)
+    expect(isInView(outside, view)).toBe(true)
+    expect(isInView({ f1Hz: 305, f2Hz: 2250 }, view)).toBe(true)
+  })
+
+  it('base 参数可换：以自定义基础视野为并集下界', () => {
+    const base = { f1Min: 300, f1Max: 500, f2Min: 800, f2Max: 1200 }
+    expect(viewFor([], base)).toEqual(base)
+    const view = viewFor([{ f1Hz: 400, f2Hz: 1000 }], base)
+    // F1 并集 300–500（跨度 200）→ ±20；F2 并集 800–1200（跨度 400）→ ±40
+    expect(view.f1Min).toBeCloseTo(280, 9)
+    expect(view.f1Max).toBeCloseTo(520, 9)
+    expect(view.f2Min).toBeCloseTo(760, 9)
+    expect(view.f2Max).toBeCloseTo(1240, 9)
   })
 })
