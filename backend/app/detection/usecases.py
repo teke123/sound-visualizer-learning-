@@ -21,7 +21,7 @@ from app.content.models import LevelRow
 from app.content_seed_data import GLOBAL_FOUR_STEP_FALLBACKS
 from app.db import JSONText, get_session, now
 from app.detection import pronunciation_advice
-from app.detection.models import PronunciationAdviceRow, RecordingRow
+from app.detection.models import RecordingRow
 from app.ids import new_id
 from app.platform.envelope import ApiError
 from app.scoring.models import PitchRangeRow
@@ -435,7 +435,7 @@ def _finalize_completed(db: Session, rec: RecordingRow, result: dict,
     rec.result_payload = JSONText.dump(result)
     rec.result_created_at = now()
     if result.get("hasPronunciationAdvice"):
-        db.add(PronunciationAdviceRow(recording_id=rec.id, status="pending"))
+        rec.advice_status = "pending"
     if cacheable is not None:
         audio = db.get(AudioRow, rec.audio_id)
         if audio is not None:

@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.acoustics import analysis, f0_pipeline
-from app.acoustics.models import AudioRow
+from app.acoustics.models import AudioRow, CacheRow
 from app.acoustics.usecases import audio_path, mark_deleted as mark_audio_deleted
 from app.db import JSONText, get_session, now
 from app.ids import new_id
 from app.pinyin_utils import annotated_syllables, main_vowel
-from app.scoring.models import PitchRangeRow, ScoreCacheRow
+from app.scoring.models import PitchRangeRow
 from app.scoring.provider import ProviderError
 from app.scoring.provider_mock import MockProvider
 
@@ -159,11 +159,12 @@ def _signal_advice(signal) -> str:  # noqa: ANN001
 def read_score_cache(db: Session, *, user_id: str, audio: AudioRow,
                      level_id: str) -> dict | None:
     row = (
-        db.query(ScoreCacheRow)
+        db.query(CacheRow)
         .filter(
-            ScoreCacheRow.user_id == user_id,
-            ScoreCacheRow.pcm_sha256 == audio.pcm_sha256, ScoreCacheRow.level_id == level_id,
-            ScoreCacheRow.provider_version == config.PROVIDER_VERSION,
+            CacheRow.kind == "score",
+            CacheRow.user_id == user_id,
+            CacheRow.pcm_sha256 == audio.pcm_sha256, CacheRow.level_id == level_id,
+            CacheRow.provider_version == config.PROVIDER_VERSION,
         )
         .one_or_none()
     )
@@ -175,11 +176,12 @@ def read_score_cache(db: Session, *, user_id: str, audio: AudioRow,
 def write_score_cache(db: Session, *, user_id: str, audio_id: str,
                       pcm_sha256: str, level_id: str, payload: dict) -> None:
     row = (
-        db.query(ScoreCacheRow)
+        db.query(CacheRow)
         .filter(
-            ScoreCacheRow.user_id == user_id,
-            ScoreCacheRow.pcm_sha256 == pcm_sha256, ScoreCacheRow.level_id == level_id,
-            ScoreCacheRow.provider_version == config.PROVIDER_VERSION,
+            CacheRow.kind == "score",
+            CacheRow.user_id == user_id,
+            CacheRow.pcm_sha256 == pcm_sha256, CacheRow.level_id == level_id,
+            CacheRow.provider_version == config.PROVIDER_VERSION,
         )
         .one_or_none()
     )
@@ -188,8 +190,8 @@ def write_score_cache(db: Session, *, user_id: str, audio_id: str,
         row.payload = JSONText.dump(payload)
         row.created_at = now()
     else:
-        db.add(ScoreCacheRow(
-            user_id=user_id, audio_id=audio_id,
+        db.add(CacheRow(
+            kind="score", user_id=user_id, audio_id=audio_id,
             pcm_sha256=pcm_sha256, level_id=level_id,
             provider_version=config.PROVIDER_VERSION,
             payload=JSONText.dump(payload), created_at=now(),

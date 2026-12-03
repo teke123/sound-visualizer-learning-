@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy import update
 
 from app.db import JSONText, get_session
-from app.detection.models import PronunciationAdviceRow, RecordingRow
+from app.detection.models import RecordingRow
 from app.llm.gemini import generate_json
 from app.pinyin_utils import annotated_syllables
 from app.platform.executor import BoundedExecutor
@@ -127,18 +127,18 @@ def configured() -> bool:
 
 
 def _pending_update(recording_id: str):
-    return update(PronunciationAdviceRow).where(
-        PronunciationAdviceRow.recording_id == recording_id,
-        PronunciationAdviceRow.status == "pending",
-        RecordingRow.__table__.select().where(
-            RecordingRow.id == recording_id, RecordingRow.deleted_at.is_(None)).exists(),
+    return update(RecordingRow).where(
+        RecordingRow.id == recording_id,
+        RecordingRow.advice_status == "pending",
+        RecordingRow.deleted_at.is_(None),
     )
 
 
 def _finish(recording_id: str, status: str, items: list[dict] | None = None) -> None:
     with get_session() as db:
         db.execute(_pending_update(recording_id).values(
-            status=status, items=JSONText.dump(items) if items is not None else None))
+            advice_status=status,
+            advice_items=JSONText.dump(items) if items is not None else None))
         db.commit()
 
 
@@ -163,6 +163,6 @@ def enqueue(recording_id: str, request: AdviceRequest, path: Path, measured) -> 
 
 
 def recover_pending(db) -> None:
-    db.execute(update(PronunciationAdviceRow).where(
-        PronunciationAdviceRow.status == "pending").values(status="unavailable"))
+    db.execute(update(RecordingRow).where(
+        RecordingRow.advice_status == "pending").values(advice_status="unavailable"))
     db.commit()

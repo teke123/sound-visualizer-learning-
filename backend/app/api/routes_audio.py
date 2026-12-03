@@ -278,16 +278,17 @@ async def get_recording(request: Request, recording_id: str,
 async def get_pronunciation_advice(request: Request, recording_id: str,
                                   actor: Actor = Depends(get_actor)):
     from app.db import JSONText
-    from app.detection.models import PronunciationAdviceRow, RecordingRow
+    from app.detection.models import RecordingRow
 
     user = require_user(actor)
-    row = actor.db.query(PronunciationAdviceRow).join(RecordingRow).filter(
-        PronunciationAdviceRow.recording_id == recording_id,
+    rec = actor.db.query(RecordingRow).filter(
+        RecordingRow.id == recording_id,
         RecordingRow.user_id == user.id, RecordingRow.deleted_at.is_(None),
     ).one_or_none()
-    if row is None:
+    if rec is None or rec.advice_status is None:
         raise ApiError(404, "NOT_FOUND", "发音建议不存在或不可见")
-    return envelope(request, {"status": row.status, "items": JSONText.load(row.items, [])})
+    return envelope(request, {"status": rec.advice_status,
+                              "items": JSONText.load(rec.advice_items, [])})
 
 
 @router.delete("/recordings/{recording_id}", response_model=Envelope[RecordingDeleted])

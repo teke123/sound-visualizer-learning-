@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.acoustics import analysis, transcode
-from app.acoustics.models import AudioRow, FeatureCacheRow
+from app.acoustics.models import AudioRow, CacheRow
 from app.db import JSONText, now
 from app.ids import new_id
 from app.platform.deletion_log import deletion_log
@@ -89,8 +89,10 @@ def mark_deleted(db: Session, row: AudioRow) -> None:
         return
     row.deleted_at = now()
     deletion_log.append(kind="file", key=row.storage_path)
-    for fc in db.query(FeatureCacheRow).filter(FeatureCacheRow.audio_id == row.id).all():
-        deletion_log.append(kind="feature_cache", key=f"{fc.audio_id}:{fc.kind}:{fc.algorithm_version}")
+    for fc in db.query(CacheRow).filter(
+            CacheRow.audio_id == row.id, CacheRow.kind == "feature").all():
+        deletion_log.append(kind="feature_cache",
+                            key=f"{fc.audio_id}:{fc.subkind}:{fc.algorithm_version}")
     db.flush()
 
 
@@ -98,9 +100,10 @@ def mark_deleted(db: Session, row: AudioRow) -> None:
 
 def _load_or_compute(db: Session, row: AudioRow, kind: str, compute) -> dict:
     cached = (
-        db.query(FeatureCacheRow)
-        .filter(FeatureCacheRow.audio_id == row.id, FeatureCacheRow.kind == kind,
-                FeatureCacheRow.algorithm_version == analysis.ALGORITHM_VERSION)
+        db.query(CacheRow)
+        .filter(CacheRow.kind == "feature",
+                CacheRow.audio_id == row.id, CacheRow.subkind == kind,
+                CacheRow.algorithm_version == analysis.ALGORITHM_VERSION)
         .one_or_none()
     )
     if cached is not None:
@@ -113,9 +116,9 @@ def _load_or_compute(db: Session, row: AudioRow, kind: str, compute) -> dict:
     if cached is not None:
         db.delete(cached)
         db.flush()
-    db.add(FeatureCacheRow(audio_id=row.id, kind=kind,
-                           algorithm_version=analysis.ALGORITHM_VERSION,
-                           payload=JSONText.dump(payload), created_at=now()))
+    db.add(CacheRow(kind="feature", subkind=kind, audio_id=row.id,
+                    algorithm_version=analysis.ALGORITHM_VERSION,
+                    payload=JSONText.dump(payload), created_at=now()))
     db.commit()
     return payload
 

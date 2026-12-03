@@ -28,13 +28,14 @@ SR = 44100
 
 
 def take_row(vowel: str, ordinal: int, f1: float, f2: float, status: str = "accepted"):
-    """构造会话单条录音的鸭子类型替身（_next_task/_vowel_outcome 只读这些字段）。"""
-    return types.SimpleNamespace(
-        kind="vowel", vowel=vowel, status=status, ordinal=ordinal, audio_id=f"au_{vowel}{ordinal}",
-        result=JSONText.dump({"ok": True, "f1": f1, "f2": f2, "f3": 3000.0,
-                              "nFrames": 40, "voicedSec": 0.8,
-                              "steady": [0.2, 0.6], "ceiling": 5500.0}),
-    )
+    """构造会话单条录音的字典替身（_next_task/_vowel_outcome 只读这些字段）。"""
+    return {
+        "kind": "vowel", "vowel": vowel, "status": status, "ordinal": ordinal,
+        "audio_id": f"au_{vowel}{ordinal}",
+        "result": {"ok": True, "f1": f1, "f2": f2, "f3": 3000.0,
+                   "nFrames": 40, "voicedSec": 0.8,
+                   "steady": [0.2, 0.6], "ceiling": 5500.0},
+    }
 
 
 # ---------------- 一致性判定 ----------------
@@ -80,9 +81,9 @@ def test_next_task_order():
 
     takes = [*_done_vowel("i"), *_done_vowel("u"), *_done_vowel("a"), *_done_vowel("ü")]
     assert cs._next_task(takes) == {"kind": "pitch"}
-    pitch = types.SimpleNamespace(kind="pitch", vowel=None, status="accepted",
-                                  ordinal=1, audio_id="au_p",
-                                  result=JSONText.dump({"fLo": 100.0, "fHi": 300.0}))
+    pitch = {"kind": "pitch", "vowel": None, "status": "accepted",
+             "ordinal": 1, "audio_id": "au_p",
+             "result": {"fLo": 100.0, "fHi": 300.0}}
     assert cs._next_task(takes + [pitch]) is None
 
 
@@ -128,29 +129,38 @@ def test_vowel_outcome_retires_outlier(db):
     db.commit()
     rows = [take_row("i", 1, 300.0, 2300.0), take_row("i", 2, 800.0, 1200.0),
             take_row("i", 3, 320.0, 2330.0)]
-    db.add_all([_real_take(db, session.id, r) for r in rows])
+    stored = [_real_take(db, session.id, r) for r in rows]
     db.commit()
 
-    outcome = cs._vowel_outcome(db, session, rows[2])
+    outcome = cs._vowel_outcome(db, session, stored[2])
     assert outcome == "accepted"
-    statuses = {r.audio_id: r.status for r in db.query(cs.CalibrationTakeRow).all()}
+    db.commit()
+    db.expire_all()
+    takes = cs._session_takes(db.get(CalibrationSessionRow, "cal_test"))
+    statuses = {t["audio_id"]: t["status"] for t in takes}
     assert statuses["au_i1"] == "accepted"   # 一致对 (i1, i3) 保留
     assert statuses["au_i2"] == "replaced"   # 未参与锚点的离群条退场
     assert statuses["au_i3"] == "accepted"
 
 
-def _real_take(db, session_id: str, stub) -> object:
-    from app.scoring.models import CalibrationTakeRow
+def _real_take(db, session_id: str, stub) -> dict:
+    from app.scoring.models import CalibrationSessionRow
     from app.acoustics.models import AudioRow
     from app.db import now as db_now
 
-    db.add(AudioRow(id=stub.audio_id, user_id="u1", purpose="calibration",
+    db.add(AudioRow(id=stub["audio_id"], user_id="u1", purpose="calibration",
                     storage_path="unused", duration_sec=1.0,
-                    pcm_sha256=stub.audio_id, created_at=db_now()))
-    return CalibrationTakeRow(session_id=session_id, audio_id=stub.audio_id,
-                              kind=stub.kind, vowel=stub.vowel,
-                              ordinal=stub.ordinal, status="accepted",
-                              result=stub.result, created_at=db_now())
+                    pcm_sha256=stub["audio_id"], created_at=db_now()))
+    session = db.get(CalibrationSessionRow, session_id)
+    take = {
+        "ordinal": stub["ordinal"], "audio_id": stub["audio_id"],
+        "kind": stub["kind"], "vowel": stub["vowel"], "status": "accepted",
+        "result": stub["result"], "created_at": db_now().isoformat(),
+    }
+    takes = cs._session_takes(session)
+    takes.append(take)
+    session.takes_payload = JSONText.dump(takes)
+    return take
 
 
 def test_vowel_outcome_dispersed_replaces_worst(db):
@@ -164,11 +174,14 @@ def test_vowel_outcome_dispersed_replaces_worst(db):
     db.add(session)
     rows = [take_row("a", 1, 800.0, 1200.0), take_row("a", 2, 1000.0, 950.0),
             take_row("a", 3, 3000.0, 300.0)]
-    db.add_all([_real_take(db, session.id, r) for r in rows])
+    stored = [_real_take(db, session.id, r) for r in rows]
     db.commit()
-    outcome = cs._vowel_outcome(db, session, rows[2])
+    outcome = cs._vowel_outcome(db, session, stored[2])
     assert outcome == "vowel_dispersed"
-    statuses = {r.audio_id: r.status for r in db.query(cs.CalibrationTakeRow).all()}
+    db.commit()
+    db.expire_all()
+    takes = cs._session_takes(db.get(CalibrationSessionRow, "cal_test2"))
+    statuses = {t["audio_id"]: t["status"] for t in takes}
     assert statuses["au_a3"] == "replaced"   # 与其它录音差异总和最大
     assert statuses["au_a1"] == "accepted"
     assert statuses["au_a2"] == "accepted"

@@ -21,9 +21,7 @@ from app.acoustics.pronunciation_figures.vowel_space import (
 from app.acoustics.usecases import audio_path, get_audio_for_read, mark_deleted as mark_audio_deleted
 from app.db import JSONText, get_session, now
 from app.ids import new_id
-from app.scoring.models import (
-    CalibrationSessionRow, CalibrationTakeRow, PitchRangeRow,
-)
+from app.scoring.models import CalibrationSessionRow, PitchRangeRow
 from app.scoring.usecases import _signal_advice, create_range_row, get_provider
 from app.platform.executor import executor
 from app.platform.envelope import ApiError
@@ -80,8 +78,8 @@ def _most_dispersed(measurements: list[dict]) -> int:
     return max(range(len(measurements)), key=lambda i: totals[i])
 
 
-def _measurements(takes: list[CalibrationTakeRow]) -> list[dict]:
-    return [JSONText.load(t.result) for t in takes]
+def _measurements(takes: list[dict]) -> list[dict]:
+    return [t["result"] for t in takes]
 
 
 # ---------------- 会话与任务状态 ----------------
@@ -93,37 +91,40 @@ def _owned_session(db: Session, *, user_id: str, session_id: str) -> Calibration
     return session
 
 
-def _session_takes(db: Session, session_id: str) -> list[CalibrationTakeRow]:
-    return (db.query(CalibrationTakeRow)
-            .filter(CalibrationTakeRow.session_id == session_id)
-            .order_by(CalibrationTakeRow.id).all())
+def _session_takes(session: CalibrationSessionRow) -> list[dict]:
+    """会话内标定录音条目（takes_payload，提交顺序即原记录 id 升序）。"""
+    return JSONText.load(session.takes_payload, [])
 
 
-def _takes_by_vowel(takes: list[CalibrationTakeRow], vowel: str) -> list[CalibrationTakeRow]:
-    return [t for t in takes if t.kind == "vowel" and t.vowel == vowel]
+def _persist_takes(session: CalibrationSessionRow, takes: list[dict]) -> None:
+    session.takes_payload = JSONText.dump(takes) if takes else None
 
 
-def _pitch_take(takes: list[CalibrationTakeRow]) -> CalibrationTakeRow | None:
+def _takes_by_vowel(takes: list[dict], vowel: str) -> list[dict]:
+    return [t for t in takes if t["kind"] == "vowel" and t["vowel"] == vowel]
+
+
+def _pitch_take(takes: list[dict]) -> dict | None:
     for t in takes:
-        if t.kind == "pitch":
+        if t["kind"] == "pitch":
             return t
     return None
 
 
-def _vowel_progress(db: Session, takes: list[CalibrationTakeRow]) -> list[dict]:
+def _vowel_progress(db: Session, takes: list[dict]) -> list[dict]:
     progress = []
     for cfg in VOWEL_TASKS:
-        accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t.status == "accepted"]
+        accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t["status"] == "accepted"]
         measurements = _measurements(accepted)
         done = len(accepted) >= 2 and _consistent_pair(measurements) is not None
         progress.append({**cfg, "acceptedTakes": len(accepted), "done": done})
     return progress
 
 
-def _next_task(takes: list[CalibrationTakeRow]) -> dict | None:
+def _next_task(takes: list[dict]) -> dict | None:
     """当前待办任务：按 元音 i→u→a→ü→短文 顺序推进。"""
     for cfg in VOWEL_TASKS:
-        accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t.status == "accepted"]
+        accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t["status"] == "accepted"]
         measurements = _measurements(accepted)
         pair = _consistent_pair(measurements) if len(accepted) >= 2 else None
         if pair is not None:
@@ -133,26 +134,26 @@ def _next_task(takes: list[CalibrationTakeRow]) -> dict | None:
         # 条数达标但一致性未过：两条超差 → 补第三条；三条仍分散 → 重录（替换差异最大一条）
         return {"kind": "vowel", "vowel": cfg["key"], "ordinal": len(accepted) + 1,
                 "additionalTake": len(accepted) == cfg["targetTakes"]}
-    if _pitch_take([t for t in takes if t.status == "accepted"]) is None:
+    if _pitch_take([t for t in takes if t["status"] == "accepted"]) is None:
         return {"kind": "pitch"}
     return None
 
 
-def _take_view(row: CalibrationTakeRow) -> dict:
+def _take_view(take: dict) -> dict:
     return {
-        "audioId": row.audio_id,
-        "kind": row.kind,
-        "vowel": row.vowel,
-        "ordinal": row.ordinal,
-        "status": row.status,
-        "measurements": JSONText.load(row.result),
-        "createdAt": row.created_at.isoformat() if row.created_at else None,
+        "audioId": take["audio_id"],
+        "kind": take["kind"],
+        "vowel": take["vowel"],
+        "ordinal": take["ordinal"],
+        "status": take["status"],
+        "measurements": take["result"],
+        "createdAt": take.get("created_at"),
     }
 
 
 def session_view(db: Session, session: CalibrationSessionRow) -> dict:
-    takes = _session_takes(db, session.id)
-    accepted_pitch = _pitch_take([t for t in takes if t.status == "accepted"])
+    takes = _session_takes(session)
+    accepted_pitch = _pitch_take([t for t in takes if t["status"] == "accepted"])
     completed = session.status == "completed"
     result = None
     if completed and session.snapshot_id:
@@ -211,39 +212,43 @@ def _reject_take(db: Session, audio: AudioRow, reason: str, signal: dict | None)
 
 
 def _store_take(db: Session, *, session: CalibrationSessionRow, audio: AudioRow,
-                kind: str, vowel: str | None, ordinal: int, measurements: dict) -> CalibrationTakeRow:
-    row = CalibrationTakeRow(
-        session_id=session.id, audio_id=audio.id, kind=kind, vowel=vowel,
-        ordinal=ordinal, status="accepted",
-        result=JSONText.dump(measurements), created_at=now(),
-    )
-    db.add(row)
+                kind: str, vowel: str | None, ordinal: int, measurements: dict) -> dict:
+    takes = _session_takes(session)
+    take = {
+        "ordinal": ordinal, "audio_id": audio.id, "kind": kind, "vowel": vowel,
+        "status": "accepted", "result": measurements,
+        "created_at": now().isoformat(),
+    }
+    takes.append(take)
+    _persist_takes(session, takes)
     db.flush()
-    return row
+    return take
 
 
-def _retire_take(db: Session, row: CalibrationTakeRow) -> None:
+def _retire_take(db: Session, session: CalibrationSessionRow, takes: list[dict],
+                 take: dict) -> None:
     """录音被替换/不再参与计算：标记 replaced 并按私有音频清理机制失效。"""
-    row.status = "replaced"
-    audio = db.get(AudioRow, row.audio_id)
+    take["status"] = "replaced"
+    _persist_takes(session, takes)
+    audio = db.get(AudioRow, take["audio_id"])
     if audio is not None:
         mark_audio_deleted(db, audio)
 
 
-def _vowel_outcome(db: Session, session: CalibrationSessionRow, take: CalibrationTakeRow) -> str:
+def _vowel_outcome(db: Session, session: CalibrationSessionRow, take: dict) -> str:
     """元音一致性判定：通过（多余的条退场）/ 补第三条 / 仍分散（替换差异最大一条）。"""
-    cfg = next(c for c in VOWEL_TASKS if c["key"] == take.vowel)
-    accepted = [t for t in _takes_by_vowel(_session_takes(db, session.id), cfg["key"])
-                if t.status == "accepted"]
+    cfg = next(c for c in VOWEL_TASKS if c["key"] == take["vowel"])
+    takes = _session_takes(session)
+    accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t["status"] == "accepted"]
     measurements = _measurements(accepted)
     pair = _consistent_pair(measurements)
     if pair is not None:
         for i, row in enumerate(accepted):
             if i not in pair:
-                _retire_take(db, row)
+                _retire_take(db, session, takes, row)
         return "accepted"
     if len(accepted) > cfg["targetTakes"]:
-        _retire_take(db, accepted[_most_dispersed(measurements)])
+        _retire_take(db, session, takes, accepted[_most_dispersed(measurements)])
         return "vowel_dispersed"
     return "additional_take_required" if len(accepted) >= cfg["targetTakes"] else "accepted"
 
@@ -262,7 +267,7 @@ def accept_vowel_take(db: Session, *, user_id: str, session: CalibrationSessionR
     if not measurements.get("ok"):
         return _reject_take(db, audio, measurements["reason"], signal.to_dict())
 
-    ordinal = max((t.ordinal for t in _takes_by_vowel(_session_takes(db, session.id), vowel)),
+    ordinal = max((t["ordinal"] for t in _takes_by_vowel(_session_takes(session), vowel)),
                   default=0) + 1
     take = _store_take(db, session=session, audio=audio, kind="vowel", vowel=vowel,
                        ordinal=ordinal, measurements=measurements)
@@ -310,10 +315,10 @@ def _take_audio(db: Session, *, user_id: str, audio_id: str) -> AudioRow:
     """会话录音校验：归属、未删除、标定用途、未被其它任务占用。"""
     audio = get_audio_for_read(db, audio_id=audio_id, user_id=user_id,
                                purposes=("calibration",))
-    used = db.query(CalibrationTakeRow).filter(
-        CalibrationTakeRow.audio_id == audio_id).one_or_none()
-    if used is not None:
-        raise ApiError(422, "VALIDATION_ERROR", "这条录音已被其它标定任务占用，请重新录制")
+    for session in db.query(CalibrationSessionRow).filter(
+            CalibrationSessionRow.takes_payload.is_not(None)).all():
+        if any(t["audio_id"] == audio_id for t in _session_takes(session)):
+            raise ApiError(422, "VALIDATION_ERROR", "这条录音已被其它标定任务占用，请重新录制")
     return audio
 
 
@@ -347,7 +352,7 @@ def accept_take(db: Session, *, user_id: str, session_id: str, audio_id: str,
     session = _owned_session(db, user_id=user_id, session_id=session_id)
     if session.status != "active":
         raise ApiError(422, "VALIDATION_ERROR", "标定会话已完成，请重新发起标定")
-    next_task = _next_task(_session_takes(db, session.id))
+    next_task = _next_task(_session_takes(session))
     if kind == "vowel":
         if vowel not in ANCHORS:
             raise ApiError(422, "VALIDATION_ERROR", "vowel 必须是 i、u、a、ü 之一")
@@ -369,9 +374,9 @@ def request_completion(db: Session, *, user_id: str, session_id: str) -> dict:
     session = _owned_session(db, user_id=user_id, session_id=session_id)
     if session.status == "completed" or session.calc_state == "processing":
         return session_view(db, session)
-    takes = _session_takes(db, session.id)
+    takes = _session_takes(session)
     incomplete = [v["key"] for v in _vowel_progress(db, takes) if not v["done"]]
-    if incomplete or _pitch_take([t for t in takes if t.status == "accepted"]) is None:
+    if incomplete or _pitch_take([t for t in takes if t["status"] == "accepted"]) is None:
         missing = "、".join(incomplete) if incomplete else "音域短文"
         raise ApiError(422, "VALIDATION_ERROR", f"标定任务尚未完成（缺 {missing}）")
     claimed = (db.query(CalibrationSessionRow)
@@ -418,27 +423,27 @@ def _compute_session(db: Session, session_id: str) -> dict:
     session = db.get(CalibrationSessionRow, session_id)
     if session is None or session.status == "completed":
         return {"ok": True}
-    takes = [t for t in _session_takes(db, session_id) if t.status == "accepted"]
+    takes = [t for t in _session_takes(session) if t["status"] == "accepted"]
 
     takes_data: dict[str, list[dict]] = {v: [] for v in ANCHORS}
-    for row in takes:
-        if row.kind != "vowel":
+    for t in takes:
+        if t["kind"] != "vowel":
             continue
-        audio = db.get(AudioRow, row.audio_id)
+        audio = db.get(AudioRow, t["audio_id"])
         path = audio_path(audio)
         measurements = measure_vowel_take(path)
         if not measurements.get("ok"):
             raise ValueError(f"元音录音重新测量失败：{measurements.get('reason')}")
         x = transcode.read_pcm_samples(path)
-        takes_data[row.vowel].append({"x": x, "sr": transcode.SAMPLE_RATE,
-                                      "steady": measurements["steady"]})
+        takes_data[t["vowel"]].append({"x": x, "sr": transcode.SAMPLE_RATE,
+                                       "steady": measurements["steady"]})
 
     vowel_space = calibrate_personal_vowel_space(takes_data)
 
     pitch = _pitch_take(takes)
     if pitch is None:
         raise ValueError("会话缺少音域短文录音")
-    pitch_measurements = JSONText.load(pitch.result)
+    pitch_measurements = pitch["result"]
     f_lo, f_hi = float(pitch_measurements["fLo"]), float(pitch_measurements["fHi"])
 
     range_row = create_range_row(db, user_id=session.user_id, kind="calibration",
@@ -450,8 +455,8 @@ def _compute_session(db: Session, session_id: str) -> dict:
     session.snapshot_id = range_row.id
     _touch_session(session)
     # 会话录音按私有音频清理机制处理：完成即失效，物理删除走清理任务
-    for row_take in _session_takes(db, session_id):
-        audio = db.get(AudioRow, row_take.audio_id)
+    for t in takes:
+        audio = db.get(AudioRow, t["audio_id"])
         if audio is not None:
             mark_audio_deleted(db, audio)
     db.commit()
