@@ -47,13 +47,14 @@ def physical_cleanup() -> None:
                     path.unlink()
             elif kind == "feature_cache":
                 audio_id, fkind, algo = key.split(":", 2)
-                from app.acoustics.models import FeatureCacheRow
+                from app.acoustics.models import CacheRow
 
                 db = get_session()
                 try:
-                    for row in db.query(FeatureCacheRow).filter(
-                            FeatureCacheRow.audio_id == audio_id,
-                            FeatureCacheRow.kind.in_(("f0", "formants", "formants_png"))).all():
+                    for row in db.query(CacheRow).filter(
+                            CacheRow.kind == "feature",
+                            CacheRow.audio_id == audio_id,
+                            CacheRow.subkind.in_(("f0", "formants", "formants_png"))).all():
                         db.delete(row)
                     db.commit()
                 finally:

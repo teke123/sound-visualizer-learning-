@@ -1,13 +1,12 @@
 """个人标定会话：中位数比对判定、pending 人工决断、稳态段测量与统计构建。
 
-运行：backend/ 目录下 pytest。会话流程用内存 SQLite + 鸭子类型录音行；
+运行：backend/ 目录下 pytest。会话流程用内存 SQLite + takes_payload 内联条目；
 测量用合成持续元音（声门脉冲串过四组二阶谐振器），不依赖外部语料目录。
 """
 from __future__ import annotations
 
 import datetime as dt
 import sys
-import types
 import wave
 from pathlib import Path
 
@@ -68,11 +67,12 @@ def measurement(f1: float, f2: float, stability: float = 0.8) -> dict:
 
 def take_row(vowel: str, ordinal: int, f1: float, f2: float,
              status: str = "accepted", stability: float = 0.8):
-    """构造会话单条录音的鸭子类型替身（_next_task/_vowel_progress 只读这些字段）。"""
-    return types.SimpleNamespace(
-        kind="vowel", vowel=vowel, status=status, ordinal=ordinal, audio_id=f"au_{vowel}{ordinal}",
-        result=JSONText.dump(measurement(f1, f2, stability)),
-    )
+    """构造 takes_payload 的单条条目（_next_task/_vowel_progress 只读这些键）。"""
+    return {
+        "kind": "vowel", "vowel": vowel, "status": status, "ordinal": ordinal,
+        "audio_id": f"au_{vowel}{ordinal}",
+        "result": measurement(f1, f2, stability),
+    }
 
 
 def _done_vowel(vowel: str):
@@ -86,9 +86,9 @@ def test_next_task_order():
 
     takes = [*_done_vowel("i"), *_done_vowel("u"), *_done_vowel("a"), *_done_vowel("ü")]
     assert cs._next_task(takes) == {"kind": "pitch"}
-    pitch = types.SimpleNamespace(kind="pitch", vowel=None, status="accepted",
-                                  ordinal=1, audio_id="au_p",
-                                  result=JSONText.dump({"fLo": 100.0, "fHi": 300.0}))
+    pitch = {"kind": "pitch", "vowel": None, "status": "accepted",
+             "ordinal": 1, "audio_id": "au_p",
+             "result": {"fLo": 100.0, "fHi": 300.0}}
     assert cs._next_task(takes + [pitch]) is None
 
 
@@ -152,29 +152,36 @@ def _new_session(db, session_id: str):
     return session
 
 
-def _real_take(db, session_id: str, stub) -> object:
-    from app.scoring.models import CalibrationTakeRow
-    from app.acoustics.models import AudioRow
+def _store(db, session, stub) -> dict:
+    """按内联存储流程写入一条 takes_payload 条目，返回重载后的条目。"""
     from app.db import now as db_now
+    from app.acoustics.models import AudioRow
 
-    db.add(AudioRow(id=stub.audio_id, user_id="u1", purpose="calibration",
+    db.add(AudioRow(id=stub["audio_id"], user_id="u1", purpose="calibration",
                     storage_path="unused", duration_sec=1.0,
-                    pcm_sha256=stub.audio_id, created_at=db_now()))
-    return CalibrationTakeRow(session_id=session_id, audio_id=stub.audio_id,
-                              kind=stub.kind, vowel=stub.vowel,
-                              ordinal=stub.ordinal, status="accepted",
-                              result=stub.result, created_at=db_now())
+                    pcm_sha256=stub["audio_id"], created_at=db_now()))
+    takes = cs._session_takes(session)
+    stub["created_at"] = db_now().isoformat()
+    takes.append(stub)
+    cs._persist_takes(session, takes)
+    db.commit()
+    return cs._session_takes(session)[-1]
 
 
 def _submit(db, session, vowel: str, ordinal: int, f1: float, f2: float,
             stability: float = 0.8):
-    """按真实流程逐条入库并做一致性判定，返回该录音行。"""
+    """按真实流程逐条入库并做一致性判定，返回重载后的该条条目。"""
     stub = take_row(vowel, ordinal, f1, f2, stability=stability)
-    row = _real_take(db, session.id, stub)
-    db.add(row)
-    db.commit()
+    row = _store(db, session, stub)
     cs._vowel_outcome(db, session, row)
-    return row
+    db.commit()
+    takes = cs._session_takes(session)
+    return next(t for t in takes if t["audio_id"] == stub["audio_id"])
+
+
+def _reload(db, session, audio_id: str) -> dict:
+    """从 takes_payload 重载指定条目（内联存储每次读写为全新字典）。"""
+    return next(t for t in cs._session_takes(session) if t["audio_id"] == audio_id)
 
 
 def test_vowel_outcome_median_flow(db):
@@ -182,18 +189,18 @@ def test_vowel_outcome_median_flow(db):
     要求补录；预算已用 → 本条转 pending 决断。"""
     session = _new_session(db, "cal_flow")
     row1 = _submit(db, session, "i", 1, 300.0, 2300.0)
-    assert row1.status == "accepted"
+    assert row1["status"] == "accepted"
     row2 = _submit(db, session, "i", 2, 310.0, 2320.0)
-    assert row2.status == "accepted"
+    assert row2["status"] == "accepted"
     # 第 3 条：偏离中位数，预算未用 → 作废本条、记入预算、要求补录
     row3 = _submit(db, session, "i", 3, 800.0, 1200.0)
-    assert row3.status == "replaced"
+    assert row3["status"] == "replaced"
     assert cs._auto_supplement_used(session).get("i") is True
     # 第 4 条：仍偏离，预算已用 → pending 决断（不占已采纳）
     row4 = _submit(db, session, "i", 4, 850.0, 1150.0)
-    assert row4.status == "pending"
-    accepted = [t for t in cs._takes_by_vowel(cs._session_takes(db, session.id), "i")
-                if t.status == "accepted"]
+    assert row4["status"] == "pending"
+    accepted = [t for t in cs._takes_by_vowel(cs._session_takes(session), "i")
+                if t["status"] == "accepted"]
     assert len(accepted) == 2
 
 
@@ -202,35 +209,36 @@ def test_decide_pending_take(db):
     条目并清补录预算。"""
     session = _new_session(db, "cal_decide")
     # 前序元音已各自采纳两条（本测试只推进元音 a）
-    db.add_all([_real_take(db, session.id, r) for v in ("i", "u", "ü")
-                for r in _done_vowel(v)])
+    for v in ("i", "u", "ü"):
+        for r in _done_vowel(v):
+            _store(db, session, r)
     db.commit()
     _submit(db, session, "a", 1, 800.0, 1300.0)
     _submit(db, session, "a", 2, 810.0, 1310.0)
     _submit(db, session, "a", 3, 300.0, 2300.0)   # 未过 → 作废并记预算
     pending = _submit(db, session, "a", 4, 320.0, 2280.0)   # 仍偏离 → pending
-    assert pending.status == "pending"
+    assert pending["status"] == "pending"
 
     # adopt：计入已采纳，决断后无 pending（视图不下发 pendingTake 键）
     view = cs.decide_pending_take(db, user_id="u1", session_id=session.id, action="adopt")
-    assert pending.status == "accepted"
+    assert _reload(db, session, pending["audio_id"])["status"] == "accepted"
     assert view.get("pendingTake") is None
     entry = next(v for v in view["vowels"] if v["key"] == "a")
     assert entry["acceptedTakes"] == 3 and entry["done"] is True
 
     # reject：本条退场
     pending2 = _submit(db, session, "a", 5, 3000.0, 300.0)
-    assert pending2.status == "pending"
+    assert pending2["status"] == "pending"
     cs.decide_pending_take(db, user_id="u1", session_id=session.id, action="reject")
-    assert pending2.status == "replaced"
+    assert _reload(db, session, pending2["audio_id"])["status"] == "replaced"
 
     # 再补一条仍偏离 → pending；discard_vowel 该元音全部退场，补录预算清空，
     # 任务回到第 1 条
     pending3 = _submit(db, session, "a", 6, 310.0, 1290.0)
-    assert pending3.status == "pending"
+    assert pending3["status"] == "pending"
     view = cs.decide_pending_take(db, user_id="u1", session_id=session.id,
                                   action="discard_vowel")
-    statuses = {r.audio_id: r.status for r in db.query(cs.CalibrationTakeRow).all()}
+    statuses = {t["audio_id"]: t["status"] for t in cs._session_takes(session)}
     assert all(statuses[f"au_a{n}"] == "replaced" for n in (1, 2, 4))
     assert cs._auto_supplement_used(session).get("a") is None
     assert view["nextTask"] == {"kind": "vowel", "vowel": "a", "ordinal": 1}
@@ -250,13 +258,14 @@ def test_session_view_pending_take(db):
     """会话视图在有待决断条目时附 pendingTake 与比对数值。"""
     session = _new_session(db, "cal_view")
     # 前序元音已完成，使当前待办停留在元音 u
-    db.add_all([_real_take(db, session.id, r) for r in _done_vowel("i")])
+    for r in _done_vowel("i"):
+        _store(db, session, r)
     db.commit()
     _submit(db, session, "u", 1, 350.0, 900.0)
     _submit(db, session, "u", 2, 360.0, 920.0)
     _submit(db, session, "u", 3, 700.0, 1500.0)   # 未过 → 作废并记预算
     pending = _submit(db, session, "u", 4, 700.0, 1500.0)   # 仍偏离 → pending
-    assert pending.status == "pending"
+    assert pending["status"] == "pending"
     view = cs.session_view(db, session)
     take_info = view["pendingTake"]
     assert take_info is not None

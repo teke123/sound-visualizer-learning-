@@ -1,4 +1,4 @@
-"""detection 模块表：录音状态机记录（评估结果内联在录音行上）。"""
+"""detection 模块表：录音状态机记录（评估结果与发音建议均内联在录音行上）。"""
 from __future__ import annotations
 
 import datetime
@@ -39,15 +39,9 @@ class RecordingRow(Base):
     # 评估结果（服务商返回与四步反馈的快照 JSON），完成时一次写入
     result_payload: Mapped[str | None] = mapped_column(Text)
     result_created_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
-
-
-class PronunciationAdviceRow(Base):
-    __tablename__ = "pronunciation_advice"
-
-    recording_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("recording.id", ondelete="CASCADE"), primary_key=True)
-    status: Mapped[str] = mapped_column(String(16))
-    items: Mapped[str | None] = mapped_column(Text)
-    # 四步话术：与建议同一次大模型调用产出，状态独立（ready/unavailable）
-    script_status: Mapped[str] = mapped_column(String(16))
-    script: Mapped[str | None] = mapped_column(Text)
+    # 发音建议与四步话术（原 pronunciation_advice 表内联）：
+    # 建议状态 pending | ready | unavailable；话术状态独立（ready | unavailable）
+    advice_status: Mapped[str | None] = mapped_column(String(16))
+    advice_items: Mapped[str | None] = mapped_column(Text)   # JSON：建议条目数组
+    script_status: Mapped[str | None] = mapped_column(String(16))
+    script: Mapped[str | None] = mapped_column(Text)         # JSON：四步话术

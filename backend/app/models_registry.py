@@ -4,9 +4,9 @@ from app.content.models import (  # noqa: F401
     ArticleRow, CalibrationTextRow, CategoryRow, LevelConfusableRow, LevelRow,
     MediaAssetRow, ReferenceSpeakerRow,
 )
-from app.acoustics.models import AudioRow, FeatureCacheRow  # noqa: F401
+from app.acoustics.models import AudioRow, CacheRow  # noqa: F401
 from app.scoring.models import (  # noqa: F401
-    CalibrationSessionRow, CalibrationTakeRow, PitchRangeRow, ScoreCacheRow,
+    CalibrationSessionRow, PitchRangeRow,
 )
-from app.detection.models import PronunciationAdviceRow, RecordingRow  # noqa: F401
+from app.detection.models import RecordingRow  # noqa: F401
 from app.feedback.models import FeedbackRow  # noqa: F401

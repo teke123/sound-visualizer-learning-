@@ -13,9 +13,11 @@ from app.content.usecases import _split_voiced_equal
 from app.scoring.rules import curve_phenomena
 from app import config
 from app.acoustics import usecases as acoustics_uc
-from app.acoustics.models import AudioRow, FeatureCacheRow
+from app.acoustics.models import AudioRow, CacheRow
 from app.content.models import LevelRow, MediaAssetRow
 from app.detection.models import RecordingRow
+from app.identity.models import UserRow
+from app.scoring.models import PitchRangeRow
 from app.db import JSONText, now
 from app.platform.envelope import ApiError
 from sqlalchemy import create_engine
@@ -106,7 +108,8 @@ class HumSnapshotRegressions(unittest.TestCase):
         self.data_patch = patch.object(config, "DATA_DIR", Path(self.tmp.name))
         self.data_patch.start()
         self.engine = create_engine("sqlite://")
-        for model in (AudioRow, FeatureCacheRow, LevelRow, MediaAssetRow, RecordingRow):
+        for model in (UserRow, PitchRangeRow, AudioRow, CacheRow, LevelRow,
+                      MediaAssetRow, RecordingRow):
             model.__table__.create(self.engine)
         self.db = Session(self.engine)
         self.audio = AudioRow(id="au_test", user_id="u1", purpose="recording",
@@ -164,7 +167,7 @@ class HumSnapshotRegressions(unittest.TestCase):
         self.assertEqual(synth.call_count, 2)
         self.assertEqual(synth.call_args.args[0], self.frames)
         self.assertEqual(synth.call_args.kwargs["duration"], .8)
-        self.assertEqual(self.db.query(FeatureCacheRow).count(), 1)
+        self.assertEqual(self.db.query(CacheRow).count(), 1)
 
     def test_explicit_recording_must_belong_to_the_audio(self):
         with self.assertRaises(ApiError):

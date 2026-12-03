@@ -328,7 +328,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     from app.acoustics.models import AudioRow
     from app.content.models import LevelRow
     from app.identity.models import UserRow
-    from app.detection.models import PronunciationAdviceRow, RecordingRow
+    from app.detection.models import RecordingRow
     from app.detection import usecases
     from app.scoring.models import PitchRangeRow
     from app.scoring.provider import ProviderResult, SyllableEval
@@ -375,7 +375,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
         usecases.run_pipeline(f'rec{i}')
         with sessions() as db:
             assert db.get(RecordingRow, f'rec{i}').status == 'completed'
-            assert db.get(PronunciationAdviceRow, f'rec{i}').status == 'pending'
+            assert db.get(RecordingRow, f'rec{i}').advice_status == 'pending'
             result = JSONText.load(db.get(RecordingRow, f'rec{i}').result_payload)
             AssessmentResult.model_validate(result)
             assert result['llmStatus'] == 'pending'
@@ -398,12 +398,12 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     advice._run(*waiting.call_args.args)
     assert mock_model.call_args.args[3].startswith(b'\x89PNG')
     with sessions() as db:
-        row = db.get(PronunciationAdviceRow, 'rec1')
-        assert row.status == 'ready'
+        row = db.get(RecordingRow, 'rec1')
+        assert row.advice_status == 'ready'
         assert row.script_status == 'ready'
         stored = JSONText.load(row.script)
         assert len(stored) == 4 and all(s['wordingSource'] == 'llm' for s in stored)
-        assert JSONText.load(row.items)[0]['reasonCode'] == 'insufficient_evidence'
+        assert JSONText.load(row.advice_items)[0]['reasonCode'] == 'insufficient_evidence'
     # 话术结构畸形：建议 ready 而话术独立降级
     mock_model = Mock(return_value={
         's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
@@ -411,8 +411,8 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     monkeypatch.setattr(advice, 'generate_json', mock_model)
     advice._run(*waiting.call_args_list[0].args)
     with sessions() as db:
-        row = db.get(PronunciationAdviceRow, 'rec0')
-        assert row.status == 'ready'
+        row = db.get(RecordingRow, 'rec0')
+        assert row.advice_status == 'ready'
         assert row.script_status == 'unavailable'
         assert JSONText.load(row.script) is None
     engine.dispose()
