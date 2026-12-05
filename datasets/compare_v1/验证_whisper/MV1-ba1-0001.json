@@ -1,0 +1,80 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\MV1\\ba1_MV1.wav",
+    "language": "zh",
+    "durationSec": 0.16
+  },
+  "expected": {
+    "pinyin": "ba1",
+    "plain": "ba",
+    "initial": "b",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "拜拜",
+    "syllables": [
+      {
+        "text": "拜",
+        "pinyin": "bai4",
+        "initial": "b",
+        "final": "ai",
+        "tone": 4,
+        "startSec": 0.0,
+        "endSec": 0.08,
+        "confidence": 0.0933,
+        "verdict": {
+          "initial": "pass",
+          "final": "fail",
+          "tone": "fail"
+        }
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai4",
+        "initial": "b",
+        "final": "ai",
+        "tone": 4,
+        "startSec": 0.08,
+        "endSec": 0.16,
+        "confidence": 0.0933,
+        "verdict": {
+          "initial": "pass",
+          "final": "fail",
+          "tone": "fail"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": "拜",
+        "pinyin": "bai4",
+        "verdict": {
+          "initial": "pass",
+          "final": "fail",
+          "tone": "fail"
+        }
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai4",
+        "verdict": {
+          "initial": "pass",
+          "final": "fail",
+          "tone": "fail"
+        }
+      }
+    ]
+  }
+}

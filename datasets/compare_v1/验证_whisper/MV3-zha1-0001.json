@@ -1,0 +1,56 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\MV3\\zha1_MV3.wav",
+    "language": "zh",
+    "durationSec": 0.24
+  },
+  "expected": {
+    "pinyin": "zha1",
+    "plain": "zha",
+    "initial": "zh",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "炸",
+    "syllables": [
+      {
+        "text": "炸",
+        "pinyin": "zha4",
+        "initial": "zh",
+        "final": "a",
+        "tone": 4,
+        "startSec": 0.0,
+        "endSec": 0.24,
+        "confidence": 0.5162,
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "fail"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": "炸",
+        "pinyin": "zha4",
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "fail"
+        }
+      }
+    ]
+  }
+}
