@@ -17,6 +17,10 @@ const props = defineProps<{
   /** 卡片下方的说明条：回落说明、占位说明等 */
   notice?: string
   headingLevel?: 'h2' | 'h3'
+  /** 卡片标题（并排对比时分别写「规则话术」「大模型话术」） */
+  title?: string
+  /** 是否显示顶部引导语（并排时由外层统一给一次） */
+  showIntro?: boolean
 }>()
 
 const FIELDS: Array<{
@@ -50,11 +54,11 @@ const badge = computed(() => {
 <template>
   <section class="script-card vs-card" aria-label="四步话术">
     <header class="script-head">
-      <component :is="headingLevel ?? 'h2'">四步话术</component>
+      <component :is="headingLevel ?? 'h2'">{{ title ?? '四步话术' }}</component>
       <span class="script-badge">{{ badge }}</span>
     </header>
 
-    <p class="script-intro">
+    <p v-if="showIntro !== false" class="script-intro">
       按四步给出：先说你听到了什么，再指可能相关的环节，给一个当场能感觉到的提示，最后是一个安全的短练习。
     </p>
 
