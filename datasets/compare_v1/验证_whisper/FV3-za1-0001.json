@@ -1,0 +1,30 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\FV3\\za1_FV3.wav",
+    "language": "zh",
+    "durationSec": 0.62
+  },
+  "expected": {
+    "pinyin": "za1",
+    "plain": "za",
+    "initial": "z",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "さぁ",
+    "syllables": []
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": []
+  }
+}

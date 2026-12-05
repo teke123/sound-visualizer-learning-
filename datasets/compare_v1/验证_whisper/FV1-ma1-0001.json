@@ -1,0 +1,46 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\FV1\\ma1_FV1.wav",
+    "language": "zh",
+    "durationSec": 0.3
+  },
+  "expected": {
+    "pinyin": "ma1",
+    "plain": "ma",
+    "initial": "m",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "媽",
+    "syllables": [
+      {
+        "text": "媽",
+        "pinyin": "ma1",
+        "initial": "m",
+        "final": "a",
+        "tone": 1,
+        "startSec": 0.0,
+        "endSec": 0.3,
+        "confidence": 0.1026,
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": true,
+    "mismatched": []
+  }
+}
