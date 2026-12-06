@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * FeedbackScriptCompare：P09 四步话术的并排视图（验收项 AC01）。
  * 左栏规则模板、右栏大模型改写；两栏是同一份结论字段
@@ -42,7 +42,7 @@ const llmNotice = computed(() => {
 </script>
 
 <template>
-  <section class="cmp" aria-label="四步话术：规则模板与大模型改写">
+  <section class="cmp" aria-label="四步话术：规则模板与大模型改写" data-testid="four-step-compare">
     <header class="cmp-head">
       <component :is="headingLevel ?? 'h2'">四步话术</component>
       <p class="cmp-intro">
@@ -50,7 +50,7 @@ const llmNotice = computed(() => {
       </p>
     </header>
 
-    <div class="cmp-tabs" role="tablist" aria-label="切换话术来源">
+    <div class="cmp-tabs" role="tablist" aria-label="切换话术来源" data-testid="script-tabs">
       <button
         type="button"
         role="tab"
@@ -74,7 +74,7 @@ const llmNotice = computed(() => {
     </div>
 
     <div class="cmp-grid" :class="[`view-${view}`]">
-      <div class="cmp-col col-rule">
+      <div class="cmp-col col-rule" data-testid="col-rule">
         <FeedbackScriptCard
           :steps="ruleSteps"
           title="规则话术"
@@ -82,7 +82,7 @@ const llmNotice = computed(() => {
           :show-intro="false"
         />
       </div>
-      <div class="cmp-col col-llm">
+      <div class="cmp-col col-llm" data-testid="col-llm">
         <FeedbackScriptCard
           :steps="llmFallback ? ruleSteps : llmSteps ?? ruleSteps"
           :title="llmTitle"
@@ -160,3 +160,4 @@ const llmNotice = computed(() => {
   .cmp-grid.view-llm .col-rule
     display: none
 </style>
+
