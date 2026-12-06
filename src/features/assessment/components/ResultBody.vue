@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * ResultBody：检测结果完成态的公共主体（FR-1001–1008）。
  * 关卡页内嵌结果区（InlineResultSection）与独立结果页（ResultPage）共用，
@@ -14,11 +14,11 @@
  */
 import { defineAsyncComponent, ref, watch } from 'vue'
 import { QCard, QCardSection } from 'quasar'
-import { audioFileUrl, audioSpectrogramPngUrl, mediaUrl, type AssessmentResult } from '@/api'
+import { audioFileUrl, audioSpectrogramPngUrl, mediaUrl, type AssessmentResult, type FourStep } from '@/api'
 import QualityVerdict from './QualityVerdict.vue'
 import ScoreCard from './ScoreCard.vue'
 import PhenomenaList from './PhenomenaList.vue'
-import FeedbackScriptCard from './FeedbackScriptCard.vue'
+import FeedbackScriptCompare from './FeedbackScriptCompare.vue'
 import PronunciationEvidence from './PronunciationEvidence.vue'
 import PronunciationAdvice from './PronunciationAdvice.vue'
 
@@ -49,8 +49,13 @@ watch(
   },
 )
 
-/** 四步话术卡的来源说明：规则模板现在就能出，大模型改写只换文字、不改结构与字段 */
-const scriptNotice = '这段话术由规则模板生成；换成大模型改写时，四步结构与结论字段保持不变。'
+/**
+ * 大模型话术（AC01）：后端话术接口（/api/llm/chat 的四步改写）尚未接入，
+ * 先按「不可用 → 回落规则模板」呈现；接口到位后在此填 llmSteps 即可，
+ * 卡片结构与结论字段都不用改。
+ */
+const llmSteps = ref<FourStep[] | null>(null)
+const llmStatus = 'unavailable' as const
 </script>
 
 <template>
@@ -114,16 +119,17 @@ const scriptNotice = '这段话术由规则模板生成；换成大模型改写�
     </QCardSection>
   </QCard>
 
-  <!-- 现象与四步话术（AC01）：规则话术静态版，大模型改写只换文本 -->
+  <!-- 现象与四步话术（AC01）：规则模板与大模型改写两栏并排，结论字段一致 -->
   <PronunciationEvidence v-if="result.pronunciationEvidence" :evidence="result.pronunciationEvidence" />
 
   <PhenomenaList v-if="result.phenomena" :phenomena="result.phenomena" />
 
-  <FeedbackScriptCard
+  <FeedbackScriptCompare
     v-if="result.fourSteps"
-    :steps="result.fourSteps"
+    :rule-steps="result.fourSteps"
+    :llm-steps="llmSteps"
+    :llm-status="llmStatus"
     :heading-level="headingLevel ?? 'h2'"
-    :notice="scriptNotice"
   />
 
   <!-- 大模型发音建议（按音节给偏误分析与练习动作，独立于四步话术） -->

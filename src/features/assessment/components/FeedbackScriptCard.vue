@@ -17,6 +17,10 @@ const props = defineProps<{
   /** 卡片下方的说明条：回落说明、占位说明等 */
   notice?: string
   headingLevel?: 'h2' | 'h3'
+  /** 卡片标题（并排对比时分别写「规则话术」「大模型话术」） */
+  title?: string
+  /** 是否显示顶部引导语（并排时由外层统一给一次） */
+  showIntro?: boolean
 }>()
 
 const FIELDS: Array<{
@@ -48,31 +52,43 @@ const badge = computed(() => {
 </script>
 
 <template>
-  <section class="script-card vs-card" aria-label="四步话术">
+  <section class="script-card vs-card" aria-label="四步话术" data-testid="four-step-card">
     <header class="script-head">
-      <component :is="headingLevel ?? 'h2'">四步话术</component>
-      <span class="script-badge">{{ badge }}</span>
+      <component :is="headingLevel ?? 'h2'">{{ title ?? '四步话术' }}</component>
+      <span class="script-badge" data-testid="script-badge">{{ badge }}</span>
     </header>
 
-    <p class="script-intro">
+    <p v-if="showIntro !== false" class="script-intro">
       按四步给出：先说你听到了什么，再指可能相关的环节，给一个当场能感觉到的提示，最后是一个安全的短练习。
     </p>
 
-    <p v-if="!steps.length" class="script-empty">
+    <p v-if="!steps.length" class="script-empty" data-testid="script-empty">
       本次没有检出需要改写的现象，四步话术为空；换一关或再录一次会重新给结论。
     </p>
 
     <ol v-else class="script-list">
-      <li v-for="(step, index) in steps" :key="index" class="script-item">
+      <li
+        v-for="(step, index) in steps"
+        :key="index"
+        class="script-item"
+        data-testid="script-item"
+        :data-index="index"
+      >
         <p class="script-index">第 {{ index + 1 }} 条</p>
-        <div v-for="field in FIELDS" :key="field.key" class="script-row">
+        <div
+          v-for="field in FIELDS"
+          :key="field.key"
+          class="script-row"
+          data-testid="script-row"
+          :data-field="field.key"
+        >
           <span class="script-label">{{ field.index }} {{ field.label }}</span>
           <p class="script-text">{{ step[field.key] || '（这一项本次没有内容）' }}</p>
         </div>
       </li>
     </ol>
 
-    <p v-if="notice" class="script-notice">{{ notice }}</p>
+    <p v-if="notice" class="script-notice" data-testid="script-notice">{{ notice }}</p>
   </section>
 </template>
 
