@@ -1,6 +1,6 @@
 """发音建议图像的测量层：每条录音只分析一遍，图像与 measurements.json 共用同一份结果。
 
-- 采样率统一为 44.1 kHz；噪声谱上限取 12 kHz 与源录音有效带宽的较小值。
+- 采样率统一为 48 kHz（与 transcode.SAMPLE_RATE 一致）；噪声谱上限取 12 kHz 与源录音有效带宽的较小值。
 - F0 与评分、结果页共用 f0_pipeline（filtered AC + 四步清洗 + 五度值）。五度值按各自
   音域换算：调用方给出音域（个人标定结果、参考发音人的语料统计）时直接使用；否则按
   产品「跳过标定」路径（analysis.adaptive_range_from_hz）由本条录音估计，并在结果中注明。
@@ -65,7 +65,7 @@ NOISE_WIN, NOISE_HOP = 0.010, 0.002
 NOISE_ONSET_DROP_DB = 25.0      # 噪声起点：电平升到段内最大值 −25 dB 的最早帧
 NOISE_RISE_DROP_DB = 3.0        # 上升时间：噪声起点 → 电平达到最大值 −3 dB
 SPECTRUM_WIN, SPECTRUM_HOP = 0.020, 0.005
-SPECTRUM_NFFT = 1024            # 覆盖 44.1 kHz 下的 20 ms 窗
+SPECTRUM_NFFT = 1024            # 覆盖 48 kHz 下的 20 ms 窗
 SPECTRUM_SMOOTH_HZ = 300.0
 SPECTRUM_BAND = (500.0, ANALYSIS_TOP_HZ)
 AFFRICATE_SPECTRUM_MAX_SEC = 0.060
@@ -81,11 +81,13 @@ SHORT_INITIAL_SEC = 0.040       # 边音/r 声母中点测量的最短区间
 
 @dataclass
 class Recording:
-    x: np.ndarray                               # 44.1 kHz 单声道 float
+    x: np.ndarray                               # 48 kHz 单声道 float
     aln: Alignment
     f0_range: tuple[float, float] | None = None  # 五度音域（1 度、5 度对应的 Hz）
     f0_range_source: str | None = None
-    vowel_norm: dict | None = None              # 个人标定结果，含 overall 与 i/u/a/ü 锚点
+    vowel_norm: dict | None = None              # 个人标定结果（personal-anchors-v3：
+                                                # anchors/global/speaker_max_formant）或
+                                                # 参考发音人 v2 结构，mid_z 归一化两相兼容
     formant_ceiling_hz: float | None = None
     source_sample_rate: int = SR
     signal_quality: dict | None = None
@@ -792,7 +794,14 @@ def _measure_syllable(a: Analysis, i: int) -> dict:
     plotted_distance[samples[1] <= samples[0]] = np.nan
     vowel["F1_bark"] = [_rnd(v, 2) for v in plotted_f1]
     vowel["F2_minus_F1_bark"] = [_rnd(v, 2) for v in plotted_distance]
-    norm = (a.rec.vowel_norm or {}).get("overall", a.rec.vowel_norm or {})
+    # mid_z 归一化统计：个人标定为 global（mean1→f1Mean 映射）；参考发音人
+    # v2 结构无 global 时沿用 overall
+    norm_global = (a.rec.vowel_norm or {}).get("global")
+    if norm_global:
+        norm = {"f1Mean": norm_global["mean1"], "f2Mean": norm_global["mean2"],
+                "f1Std": norm_global["std1"], "f2Std": norm_global["std2"]}
+    else:
+        norm = (a.rec.vowel_norm or {}).get("overall", a.rec.vowel_norm or {})
     if norm and norm.get("f1Std", 0) > 0 and norm.get("f2Std", 0) > 0 and np.isfinite(samples[:2, 5]).all():
         mid_z = vowel_stats.z_score(samples[:2, 5],
                                     [norm["f1Mean"], norm["f2Mean"]],

@@ -78,7 +78,7 @@ def build_exam_text(evaluation_text: str, pinyin: str | None = None,
 
 
 def _read_pcm(wav_path: str) -> bytes:
-    """在评分服务边界生成 16 kHz 内存副本，分析音频保持 44.1 kHz。"""
+    """在评分服务边界生成 16 kHz 内存副本，分析音频保持 48 kHz。"""
     try:
         with wave.open(wav_path, "rb") as w:
             spec = (w.getnchannels(), w.getsampwidth(), w.getframerate())
@@ -388,18 +388,19 @@ def parse_full(xml_text: str) -> dict:
 
 
 def _syll_flags(syl: dict) -> tuple[bool, bool, bool]:
-    """音节级判定：dp_message 非 0（漏/增/回/替）全错；否则按 phone 层
-    is_yun/perr_msg 合成（声母 1=错；韵母 1 韵错、2 调错、3 均错）。"""
+    """音节级判定：音节层 dp_message 非 0（漏/增/回/替）= 内容整体对不上，
+    三项全错；音素层 dp 非 0（如替换）只判所在部位错，声调仅在该音素
+    perr_msg 明确报 2/3 时判错。perr_msg 口径：声母 1=错；韵母 1 韵错、
+    2 调错、3 均错。"""
     initial_ok = final_ok = tone_ok = True
     if syl["dpMessage"] != 0:
         return False, False, False
     for p in syl["phones"]:
-        if p["dpMessage"] != 0:
-            initial_ok = final_ok = tone_ok = False
-        if p["isYun"] == 0 and p["perrMsg"] not in (0, None):
-            initial_ok = False
+        if p["isYun"] == 0:
+            if p["dpMessage"] != 0 or p["perrMsg"] not in (0, None):
+                initial_ok = False
         if p["isYun"] == 1:
-            if p["perrMsg"] in (1, 3):
+            if p["dpMessage"] != 0 or p["perrMsg"] in (1, 3):
                 final_ok = False
             if p["perrMsg"] in (2, 3):
                 tone_ok = False

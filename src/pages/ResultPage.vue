@@ -13,6 +13,8 @@ import { useRecordingResult } from '@/features/result'
 import { usePlayerStore } from '@/stores/player'
 import { useLevelsStore } from '@/stores/levels'
 import { useContextStore } from '@/stores/context'
+import { matchLevel, toneNumberOf } from '@/phonology/mandarin'
+import { corpusKeyOfFinal } from '@/data/corpus'
 import AcousticDetail from '@/components/AcousticDetail.vue'
 import ProcessingStage from '@/features/assessment/components/ProcessingStage.vue'
 import PageState from '@/components/PageState.vue'
@@ -49,16 +51,29 @@ const levelTitle = computed(() => {
 /** 专业与声学说明（FR-610 改版）：正文从关卡页后移到完整检测结果页 */
 const professionalText = ref<string | null>(null)
 
+/** 共振峰轨迹卡参数（语料韵母键与声调）：从关卡内容推导 */
+const trajectoryVowel = ref<string | null>(null)
+const trajectoryTone = ref(1)
+
 watch(
   () => recording.value?.levelId ?? null,
   (levelId) => {
     professionalText.value = null
+    trajectoryVowel.value = null
+    trajectoryTone.value = 1
     if (!levelId) return
     // 与关卡页共用 levels store 的详情入口：保持一次性拉取（不套用先缓存后刷新）
     levelsStore
       .loadLevelDetail(levelId, { force: true })
       .then((detail) => {
         professionalText.value = detail.professional?.description || null
+        const phonology = matchLevel({
+          layer: detail.layer,
+          targetSound: detail.targetSound,
+          pinyin: detail.pinyin,
+        })
+        trajectoryVowel.value = corpusKeyOfFinal(phonology.final?.key ?? null)
+        trajectoryTone.value = toneNumberOf(detail.pinyin) || 1
       })
       .catch(() => {
         professionalText.value = null
@@ -108,7 +123,13 @@ async function onRetrySubmission() {
       <PageHead :title="`${levelTitle} · 检测结果`" icon="wave" />
 
       <!-- 完成态公共主体：质量 / 分数 / 声学对比图 / 现象与四步（与页内结果共用） -->
-      <ResultBody :result="assessment" :audio-id="recording.audioId" :recording-id="recordingId">
+      <ResultBody
+        :result="assessment"
+        :audio-id="recording.audioId"
+        :recording-id="recordingId"
+        :trajectory-vowel="trajectoryVowel"
+        :trajectory-tone="trajectoryTone"
+      >
         <!-- 未标定 → 个人对比入口（FR-1006）：经插槽保持在质量提示与分数之间 -->
         <template #after-quality>
           <div v-if="contextStore.isAuthenticated && !contextStore.calibrationValid" class="calib-entry">

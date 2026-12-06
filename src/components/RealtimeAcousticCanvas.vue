@@ -23,11 +23,8 @@ import {
   type AcousticFrame,
   type ToneValue,
 } from '@/utils/realtimeAcoustics'
-import {
-  VOWEL_CLARITY_GATE,
-  type VowelTrackFrame,
-} from '@/utils/formantEstimator'
-import type { VowelTrackingReply } from '@/workers/vowelTracking.worker'
+import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
+import type { RealtimeTrackFrame, VowelTrackingReply } from '@/workers/vowelTracking.worker'
 import {
   DEFAULT_VOWEL_VIEW,
   MANDARIN_VOWEL_REFS,
@@ -38,7 +35,6 @@ import {
   linearTicks,
   type VowelViewRange,
 } from '@/renderers/vowelSpace'
-import type { VqMetrics, VqResult } from '@/audio/voiceQuality'
 
 const props = withDefaults(
   defineProps<{
@@ -59,6 +55,11 @@ const props = withDefaults(
 
 const recorder = useRecorderStore()
 
+const emit = defineEmits<{
+  /** 每批元音追踪帧原样转发（含 null 无效帧），供录音面板等消费方画实时轨迹 */
+  'vowel-frames': [frames: Array<RealtimeTrackFrame | null>]
+}>()
+
 const wrapEl = ref<HTMLDivElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
@@ -68,11 +69,6 @@ const volumeLevel = ref<'quiet' | 'ok' | 'loud'>('ok')
 const currentHz = ref<number | null>(null)
 const centroidLabel = ref<string | null>(null)
 let headerUpdatedAt = 0
-
-/** 发声质量指标读数（每 2 秒刷新；定格后为整段终值） */
-const vqMetrics = ref<VqMetrics | null>(null)
-const vqFinal = ref(false)
-const VQ_REFRESH_MS = 2000
 
 /** 元音空间读数（表头胶囊；与音高读数同样按 120ms 节流刷新） */
 const currentVowel = ref<{ f1Hz: number; f2Hz: number } | null>(null)
@@ -84,35 +80,17 @@ const volumeText = computed(
   () => ({ quiet: '音量偏轻，凑近一点', ok: '音量适中', loud: '爆音！离麦克风远一点' })[volumeLevel.value],
 )
 
-/** 五项指标读数项（值缺失显示 —，title 为通俗口径说明） */
-const vqItems = computed(() => {
-  const m = vqMetrics.value
-  const fmt = (v: number | null, unit = 'dB') => (v === null ? '—' : `${v.toFixed(1)}${unit}`)
-  return [
-    { key: 'hnr', label: '谐噪比 HNR', text: fmt(m?.hnrDb ?? null), title: '嗓音谐波相对噪声的比值：越高说明嗓音越纯净稳定；偏低提示气声多或环境噪声大' },
-    { key: 'cpp', label: '倒谱峰突出度 CPP', text: fmt(m?.cppDb ?? null), title: '嗓音周期性的整体度量：越高说明发声越有周期性；偏低提示嘶哑或气息声' },
-    { key: 'h1h2', label: 'H1*−H2*', text: fmt(m?.h1StarMinusH2StarDb ?? null), title: '第一、二谐波能量差（共振峰校正）：偏高提示气声倾向（声门开放较大），偏低提示紧喉倾向' },
-    { key: 'h1a1', label: 'H1*−A1*', text: fmt(m?.h1StarMinusA1StarDb ?? null), title: '第一谐波与第一共振峰区能量差（共振峰校正）：偏高提示开嗓/气声倾向，偏低提示嗓音偏紧' },
-    { key: 'tilt', label: '谱倾斜', text: fmt(m?.spectralTiltDbPerKhz ?? null, 'dB/kHz'), title: '0.1–4.0 kHz 谱包络斜率：越负表示高频能量越少（嗓音偏软偏气），接近 0 表示高频丰富（嗓音偏亮偏紧）' },
-  ]
-})
-
 /* ------------------------------ 分析与绘制状态（非响应式） ------------------------------ */
 
 const LIVE_WINDOW_SEC = 4
 let frames: AcousticFrame[] = []
 let analysisWorker: Worker | null = null
 let unsubscribePcm: (() => void) | null = null
-/** 发声质量 worker 与其订阅/节流状态 */
-let vqWorker: Worker | null = null
-let unsubscribeVqPcm: (() => void) | null = null
-let vqTimer: number | null = null
-let vqSentFrameIdx = 0
 /** 元音追踪 worker 与其状态（仅 focus='vowel' 启动） */
 let vowelWorker: Worker | null = null
 let unsubscribeVowelPcm: (() => void) | null = null
 /** 有效元音帧（整段保留：录音中作短尾迹，定格后回看全程轨迹） */
-let vowelFrames: VowelTrackFrame[] = []
+let vowelFrames: RealtimeTrackFrame[] = []
 /** 最近一帧未过置信门限（静音/清辅音）：小球保持位置并置灰 */
 let vowelLatestInvalid = false
 let vowelHeaderAt = 0
@@ -132,58 +110,10 @@ function resetSession(): void {
   currentHz.value = null
   centroidLabel.value = null
   volumeLevel.value = 'ok'
-  vqMetrics.value = null
-  vqFinal.value = false
-  vqSentFrameIdx = 0
   vowelFrames = []
   vowelLatestInvalid = false
   vowelHeaderAt = 0
   currentVowel.value = null
-}
-
-/* ------------------------------ 发声质量指标 ------------------------------ */
-
-function requestVqCompute(final: boolean): void {
-  const worker = vqWorker
-  if (!worker) return
-  if (!final && vqFinal.value) return
-  if (final && vqTimer !== null) {
-    window.clearInterval(vqTimer)
-    vqTimer = null
-  }
-  const delta = frames.slice(vqSentFrameIdx).map((f) => ({ t: f.t, f0Hz: f.f0Hz }))
-  vqSentFrameIdx = frames.length
-  worker.postMessage({ type: 'compute', frames: delta, final })
-}
-
-function stopVqWorker(): void {
-  if (vqTimer !== null) window.clearInterval(vqTimer)
-  vqTimer = null
-  unsubscribeVqPcm?.()
-  unsubscribeVqPcm = null
-  vqWorker?.terminate()
-  vqWorker = null
-}
-
-function startVqWorker(sampleRate: number): void {
-  stopVqWorker()
-  const worker = new Worker(new URL('../workers/voiceQuality.worker.ts', import.meta.url), { type: 'module' })
-  vqWorker = worker
-  worker.postMessage({ type: 'init', sampleRate, recordingStartSample: recorder.getRecordingStartSample() })
-  worker.onmessage = ({ data }: MessageEvent<{ type: 'metrics'; result: VqResult; final: boolean }>) => {
-    if (vqWorker !== worker) return
-    vqMetrics.value = data.result.metrics
-    if (data.final) {
-      vqFinal.value = true
-      stopVqWorker()
-    }
-  }
-  // PCM 复制转发（不转移所有权）：本订阅先于分析 Worker 注册，其后注册的
-  // 分析 Worker 订阅会把同一 buffer 转移（detach），此处绝不能 transfer。
-  unsubscribeVqPcm = recorder.subscribePcm((samples, startSample) => {
-    worker.postMessage({ type: 'pcm', samples, startSample })
-  })
-  vqTimer = window.setInterval(() => requestVqCompute(false), VQ_REFRESH_MS)
 }
 
 /* ------------------------------ 实时元音追踪 ------------------------------ */
@@ -203,11 +133,12 @@ function startVowelWorker(sampleRate: number): void {
   worker.onmessage = ({ data }: MessageEvent<VowelTrackingReply>) => {
     if (vowelWorker !== worker) return
     if (data.type === 'flushed') {
-      // 录音尾段已消费完：定格前收尾（与发声质量终值同款自行终止模式）
+      // 录音尾段已消费完：定格前收尾（worker 返回 flushed 后自行终止）
       stopVowelWorker()
       draw()
       return
     }
+    emit('vowel-frames', data.frames)
     for (const frame of data.frames) {
       if (frame === null) {
         vowelLatestInvalid = true
@@ -236,7 +167,6 @@ function startAnalysis(): void {
   if (!analyser) return
   const sampleRate = analyser.context.sampleRate
   const windowSize = 2 ** Math.ceil(Math.log2(Math.max(2048, sampleRate * 3 / 50)))
-  startVqWorker(sampleRate)
   // 元音追踪只在 vowel 模式启动；必须先于分析 Worker 注册（见 PCM 复制转发注释）
   if (props.focus === 'vowel') startVowelWorker(sampleRate)
   const worker = new Worker(new URL('../workers/realtimeAcoustics.worker.ts', import.meta.url), { type: 'module' })
@@ -247,8 +177,7 @@ function startAnalysis(): void {
     if (!Array.isArray(data)) {
       worker.terminate()
       analysisWorker = null
-      // 录音尾段的 F0 帧已全部到达：请求发声质量整段终值（worker 返回后自行终止）
-      requestVqCompute(true)
+      // 录音尾段的 F0 帧已全部到达：定格
       draw()
       return
     }
@@ -297,13 +226,12 @@ function stopLoop(drain = false): void {
   unsubscribePcm = null
   if (drain && analysisWorker) {
     // 消费已发送的 PCM 后再定格，保留 Worker 队列中的录音尾段。
-    // 发声质量终值在 flushed 回调里请求；元音 worker 在 flushed 回复后自行终止。
+    // 元音 worker 在 flushed 回复后自行终止。
     analysisWorker.postMessage({ type: 'flush' })
     vowelWorker?.postMessage({ type: 'flush' })
   } else {
     analysisWorker?.terminate()
     analysisWorker = null
-    stopVqWorker()
     stopVowelWorker()
   }
 }
@@ -706,7 +634,6 @@ watch(canvasEl, (el) => {
 
 onBeforeUnmount(() => {
   stopLoop()
-  stopVqWorker()
   resizeObserver?.disconnect()
   resizeObserver = null
 })
@@ -732,21 +659,6 @@ const ariaLabel = computed(() => {
       <span v-if="centroidLabel" class="rt-pill centroid">{{ centroidLabel }}</span>
     </div>
     <canvas ref="canvasEl" class="rt-canvas" :class="{ vowel: focus === 'vowel' }" :aria-label="ariaLabel"></canvas>
-    <!-- 发声质量指标读数区：录音中每 2 秒刷新，定格后为整段终值 -->
-    <div class="rt-vq" aria-label="发声质量指标">
-      <span
-        v-for="item in vqItems"
-        :key="item.key"
-        class="rt-vq-pill"
-        :title="item.title"
-      >
-        {{ item.label }} <strong>{{ item.text }}</strong>
-      </span>
-      <span class="rt-vq-note">
-        {{ vqFinal ? '整段终值' : active ? '每 2 秒刷新' : '' }}
-        · 校正项按典型共振峰口径
-      </span>
-    </div>
     <p v-if="!active" class="rt-frozen-hint">已定格刚才的整段轨迹：点「试听」可见游标回放，不满意直接重录。</p>
   </div>
 </template>
@@ -794,29 +706,6 @@ const ariaLabel = computed(() => {
   /* 元音空间是 vowel 模式的主视图：占满更高区域而非缩略图 */
   &.vowel
     height: 320px
-
-.rt-vq
-  display: flex
-  flex-wrap: wrap
-  align-items: center
-  gap: 6px
-  margin-top: 6px
-  font-size: 12px
-  color: var(--vs-sub)
-
-.rt-vq-pill
-  display: inline-flex
-  align-items: center
-  gap: 4px
-  padding: 2px 10px
-  border-radius: 999px
-  background: var(--vs-line)
-  strong
-    color: var(--vs-ink)
-
-.rt-vq-note
-  font-size: 11px
-  color: var(--vs-mute)
 
 .rt-frozen-hint
   margin: 6px 0 0

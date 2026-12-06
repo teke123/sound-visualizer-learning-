@@ -1,5 +1,7 @@
 """音频解码与转码规范化：任意浏览器录音格式（webm/opus、mp4/aac、ogg、wav、mp3）
-统一转 44.1 kHz 单声道 16-bit PCM WAV；内容哈希基于规范化 PCM。
+统一转 48 kHz 单声道 16-bit PCM WAV；内容哈希基于规范化 PCM。
+采样率口径与 VoxFigura 引擎标准采样率一致（references/VoxFigura/engine/validation.py
+SAMPLE_RATE_HZ = 48000，合成、降噪与参考语料均按 48 kHz 处理）。
 
 ffmpeg 二进制来自 imageio-ffmpeg（随依赖分发）；进程外调用，不在数据库事务内。
 """
@@ -12,7 +14,7 @@ from pathlib import Path
 
 from app.platform.envelope import ApiError
 
-SAMPLE_RATE = 44100
+SAMPLE_RATE = 48000
 
 _FFMPEG_CANDIDATES: list[str] = []
 

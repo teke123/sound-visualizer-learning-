@@ -64,7 +64,7 @@ def register_upload(db: Session, *, user_id: str, purpose: str,
     return {
         "audioId": audio_id,
         "duration": normalized.duration_sec,
-        "format": "pcm44k1_16mono",
+        "format": "pcm48k_16mono",
     }
 
 
@@ -136,6 +136,30 @@ def get_f0(db: Session, row: AudioRow) -> dict:
     return _load_or_compute(db, row, "f0", compute)
 
 
+def get_f0_swift(db: Session, row: AudioRow) -> dict:
+    """SwiftF0 基频轨迹（GET /audio/{id}/f0-swift）：与 Praat 管线并行的
+    第二提取器，口径与 VoxFigura 录音分析一致（20 ms 网格、46.875–2093.75 Hz）。"""
+    from app.acoustics import swift_f0
+
+    def compute() -> dict:
+        track = swift_f0.extract_track(audio_path(row))
+        res = analysis.f0_result_from_track(track)
+        return {
+            "algorithmVersion": analysis.ALGORITHM_VERSION,
+            "model": swift_f0.MODEL_NAME,
+            "hopMs": int(round(swift_f0.STEP_SEC * 1000)),
+            "rangeHz": [swift_f0.FMIN_HZ, swift_f0.FMAX_HZ],
+            "frames": res.frames,
+            "voicedRanges": res.voiced_ranges,
+            "voicedRatio": round(res.voiced_ratio, 3),
+            "jumpDensity": round(res.jump_density, 3),
+            "reliable": res.reliable,
+            "note": res.note,
+        }
+
+    return _load_or_compute(db, row, "f0_swift", compute)
+
+
 def get_formants(db: Session, row: AudioRow) -> dict:
     def compute() -> dict:
         res = analysis.extract_formants(audio_path(row))
@@ -146,6 +170,22 @@ def get_formants(db: Session, row: AudioRow) -> dict:
         }
 
     return _load_or_compute(db, row, "formants", compute)
+
+
+def get_formant_trajectory(db: Session, row: AudioRow) -> dict:
+    """共振峰轨迹（GET /audio/{id}/formant-trajectory）：整条有声区间逐帧
+    F1–F4（Praat Burg 主线，参考原型 trajectory_api.py），无声与离群帧为
+    null；保留真实时间戳，时间归一化由前端做。缓存键含轨迹算法版本。"""
+    from app.acoustics import trajectory
+
+    def compute() -> dict:
+        x = transcode.read_pcm_samples(audio_path(row))
+        return {
+            "algorithmVersion": trajectory.ALGORITHM_VERSION,
+            "frames": trajectory.formant_trajectory(x, transcode.SAMPLE_RATE),
+        }
+
+    return _load_or_compute(db, row, f"formant_trajectory_{trajectory.ALGORITHM_VERSION}", compute)
 
 
 def get_voice_quality(db: Session, row: AudioRow, *,

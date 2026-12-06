@@ -284,9 +284,11 @@ def run_pipeline(recording_id: str) -> None:
             measured = analyze(recording, track=track)
         except (ValueError, f0_pipeline.F0PipelineError) as exc:
             evidence_error = str(exc)
-        # 标准参考留空，由独立入口接入。
+        # 标准曲线来自关卡内容（seed 与后台保存时由 compute_standard_curve 预计算），
+        # 与用户曲线同管线产出，逐音节按下标对齐
         curve = scoring_rules.analyze_user_curve(
-            str(path), prov, snapshot, None, measured=measured, track=track)
+            str(path), prov, snapshot, content.get("standardCurve"),
+            measured=measured, track=track)
         curve_tags = scoring_rules.curve_phenomena(curve)
         if measured is not None and measured.f0_range_source in {
                 "estimated_from_this_recording", "recording_adaptive", "default_adult_range"}:
@@ -448,6 +450,7 @@ def _provider_payload(prov) -> dict:  # noqa: ANN001
     return {
         "provider_version": prov.provider_version,
         "overall_score": prov.overall_score,
+        "scores": prov.scores,
         "reading": prov.reading,
         "syllables": [
             {"text": s.text, "pinyin": s.pinyin, "t0": s.t0, "t1": s.t1,
@@ -465,6 +468,7 @@ def _provider_from_cache(data: dict):
     return type("CachedProvider", (), {
         "provider_version": data["provider_version"],
         "overall_score": data["overall_score"],
+        "scores": data.get("scores", {}),
         "reading": data.get("reading", {}),
         "syllables": [
             SyllableEval(

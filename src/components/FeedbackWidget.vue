@@ -93,9 +93,9 @@ async function submitDetail() {
 </template>
 
 <style scoped lang="sass">
-/* 页底不显眼的附属模块：小字号、无卡片边框与底色 */
+/* 页底不显眼的附属模块：小字号、无卡片边框与底色；上边距收紧，压低底部占用 */
 .feedback-widget
-  margin-top: 24px
+  margin-top: 12px
   font-size: 13px
 
 .fb-row-inline

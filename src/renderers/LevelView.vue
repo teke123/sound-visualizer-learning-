@@ -15,10 +15,12 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { LevelDetail } from '@/api'
 import { matchLevel } from '@/phonology/mandarin'
+import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
 import ArticulationFigure from './ArticulationFigure.vue'
 import ToneTargetCard from './ToneTargetCard.vue'
 import VowelSpaceChart from './VowelSpaceChart.vue'
+import LobanovVowelSpace from '@/components/LobanovVowelSpace.vue'
 import DemoPlayer from '@/components/DemoPlayer.vue'
 import PracticeTextList from '@/components/PracticeTextList.vue'
 
@@ -48,6 +50,9 @@ const targetTone = computed(() => toneOfPinyin(props.level.pinyin))
 
 /** 目标元音：本关韵母键，落在单元音参考系内的将被元音空间图高亮 */
 const targetFinal = computed(() => phonology.value.final?.key ?? null)
+
+/** 目标韵母的语料键（Lobanov 参考图高亮；鼻音韵尾等无语料韵母为 null） */
+const corpusFinal = computed(() => corpusKeyOfFinal(targetFinal.value))
 
 /* ------------------- 粘性头部的让位测量（运行时实测） ------------------- */
 const headerEl = ref<HTMLElement | null>(null)
@@ -102,7 +107,7 @@ onBeforeUnmount(() => {
     </header>
 
     <aside class="level-aside">
-      <!-- 看得见的构形（FR-603）：内容媒体 / 三维模型多视图 -->
+      <!-- 看得见的构形（FR-603）：内容媒体（图 / 动画 / 视频） -->
       <section id="figure" class="level-section sec-figure" aria-label="构形">
         <ArticulationFigure :articulation="level.articulation" :media-resolver="mediaResolver" />
       </section>
@@ -119,6 +124,16 @@ onBeforeUnmount(() => {
         <VowelSpaceChart :target-final="targetFinal" />
       </section>
 
+      <!-- 参考说话人元音空间（Lobanov 归一化）：6 发音人语料的锚点 z 空间，本关目标韵母高亮 -->
+      <section id="vowel-space-lobanov" class="level-section sec-vowel-lobanov" aria-label="参考说话人元音空间（Lobanov 归一化）">
+        <h2>参考说话人元音空间（Lobanov 归一化）</h2>
+        <p class="lobanov-note">
+          六位发音人的语料按个人锚点归一化后合并：淡色小点为各发音人录音，椭圆为每个元音的
+          67% 置信范围；完成个人标定后，你的发音位置可直接画在同一坐标系里比较。
+        </p>
+        <LobanovVowelSpace :highlight-final="corpusFinal" :height="300" />
+      </section>
+
       <!-- 示范音（FR-604）：小标题省略，发音人按钮即标识 -->
       <section id="demo" class="level-section sec-demo" aria-label="示范">
         <DemoPlayer :items="level.demos ?? []" :media-resolver="mediaResolver" />
@@ -132,8 +147,14 @@ onBeforeUnmount(() => {
         <PracticeTextList :steps="level.practice ?? []" />
       </section>
 
-      <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区 -->
-      <section v-if="$slots.assessment" id="record" class="level-section sec-record" aria-label="本关录音">
+      <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区；
+           已提交后整卡收起（FR-611 录音区收起、结果区原地展开），重录时复原 -->
+      <section
+        v-if="$slots.assessment && !hasResult"
+        id="record"
+        class="level-section sec-record"
+        aria-label="本关录音"
+      >
         <slot name="assessment" />
       </section>
 
@@ -175,6 +196,9 @@ onBeforeUnmount(() => {
 .sec-vowel
   order: 3
 
+.sec-vowel-lobanov
+  order: 3
+
 .sec-demo
   order: 4
 
@@ -187,7 +211,8 @@ onBeforeUnmount(() => {
 .sec-result
   order: 7
 
-/* 头部冻结：贴着页面顶部（顶栏下方），滚动时常驻可见；底色与页面一致 + 模糊，卡片从下方穿过 */
+/* 头部冻结：贴着页面顶部（顶栏下方），滚动时常驻可见；底色与页面一致 + 模糊，卡片从下方穿过。
+   高度收紧（小上下内边距 + 紧凑标题字号），给主题内容让出更多空间。 */
 .level-header
   position: sticky
   top: var(--lv-top, 0px)
@@ -195,8 +220,8 @@ onBeforeUnmount(() => {
   background: rgba(var(--vs-bg-rgb), 0.92)
   -webkit-backdrop-filter: blur(10px)
   backdrop-filter: blur(10px)
-  margin-bottom: 10px
-  padding: 10px 0 10px
+  margin-bottom: 8px
+  padding: 4px 0
   border-bottom: 1px solid var(--vs-line2)
 
 .level-identity
@@ -207,7 +232,7 @@ onBeforeUnmount(() => {
 
 .level-header h1
   font-family: var(--vs-font-display)
-  font-size: 23px
+  font-size: 20px
   margin: 0
   line-height: 1.25
   font-weight: 600
@@ -252,6 +277,12 @@ onBeforeUnmount(() => {
     border-radius: 2px
     background: linear-gradient(180deg, var(--vs-sand), var(--vs-brand))
 
+.lobanov-note
+  margin: 0 0 10px
+  font-size: 13px
+  color: var(--vs-sub)
+  line-height: 1.7
+
 /* 构形自带卡片外观，不再套一层 */
 .sec-figure
   background: transparent
@@ -276,7 +307,7 @@ onBeforeUnmount(() => {
     grid-template-columns: 58fr 42fr
     grid-template-rows: auto minmax(0, 1fr)
     grid-template-areas: "header header" "aside main"
-    gap: 14px 28px
+    gap: 10px 28px
     align-content: stretch
 
   .level-header

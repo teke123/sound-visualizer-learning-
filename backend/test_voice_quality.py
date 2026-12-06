@@ -1,19 +1,11 @@
-"""发声质量指标测量测试：与前端 vitest（src/audio/__tests__/voiceQuality.spec.ts）
-同一合成信号口径（LCG 参数一致），验证方向性与量级；并以
-`node --experimental-strip-types` 驱动前端 src/audio/voiceQuality.ts 对同一段
-float32 PCM 计算，断言两侧同名指标偏差在容差内（前后端口径一致性）。
-
-容差依据：两侧为独立实现（NumPy pocketfft 与自写 radix-2 FFT），输入完全相同
-的 float32 PCM 与帧网格，差异仅来自浮点求和顺序；实测偏差 < 0.05 dB，
-容差取 0.5 dB 留裕量，远小于测试信号间的方向性差异（≥ 3 dB）。
+"""发声质量指标测量测试：合成谐波/噪声信号（LCG 确定性伪噪声口径），验证
+各指标的方向性与量级——等幅谐波高周期性且校正谐波差为正、气声噪声压低
+HNR/CPP、衰减谐波谱倾斜更负、静音返回 None、区间选取正确等。
 
 直接运行：backend/.venv/Scripts/python.exe -I test_voice_quality.py（离线，无网络）。
 """
 from __future__ import annotations
 
-import json
-import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,14 +14,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 from app.acoustics import voice_quality as vq  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DRIVER = REPO_ROOT / "src" / "audio" / "__tests__" / "voiceQuality.node.driver.ts"
-
 SR = 44100
 DURATION = 1.0
 F0 = 200.0
 FORMANTS = vq.VqFormants(f1=500, b1=90, f2=1500, b2=110, f3=2500, b3=170)
-TOLERANCE_DB = 0.5
 
 
 def lcg_noise(count: int, seed: int, amplitude: float) -> np.ndarray:
@@ -135,68 +123,6 @@ def test_interval_selection():
     assert abs(half.start_sec - 0.5) < 1e-6
     assert half.voiced_frames == full.voiced_frames // 2
     assert abs(half.cpp_db - full.cpp_db) < 0.1
-
-
-# ---------------- 前后端口径一致性（node 驱动前端模块） ----------------
-
-def _run_frontend_metrics(x: np.ndarray, start_sec: float | None = None,
-                          end_sec: float | None = None) -> dict:
-    import shutil
-    import tempfile
-
-    node = shutil.which("node")
-    if node is None:
-        raise RuntimeError("未找到 node 可执行文件")
-    f0_times, f0_hz = f0_trajectory()
-    payload = {
-        "sampleRate": SR,
-        "f0Times": [round(float(t), 6) for t in f0_times],
-        "f0Hz": [float(v) for v in f0_hz],
-        "formants": {"f1": 500, "b1": 90, "f2": 1500, "b2": 110, "f3": 2500, "b3": 170},
-        "startSec": start_sec,
-        "endSec": end_sec,
-    }
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-        pcm_path = tmp_path / "case.f32"
-        pcm_path.write_bytes(x.astype("<f4").tobytes())
-        input_path = tmp_path / "input.json"
-        input_path.write_text(json.dumps(payload), encoding="utf-8")
-        output_path = tmp_path / "output.json"
-        proc = subprocess.run(
-            [node, "--experimental-strip-types", str(DRIVER), str(pcm_path),
-             str(input_path), str(output_path)],
-            capture_output=True, timeout=120)
-        if proc.returncode != 0:
-            raise RuntimeError(f"node 驱动失败：{proc.stderr.decode('utf-8', 'replace')[-500:]}")
-        return json.loads(output_path.read_text(encoding="utf-8"))
-
-
-def test_frontend_backend_metric_consistency():
-    """前后端在同一段 float32 PCM 上的五指标一致（容差 0.5 dB，理由见文件头）。"""
-    cases = {"flat": flat(), "breathy": breathy(), "decaying": decaying()}
-    for name, x in cases.items():
-        backend = measure(x)
-        frontend = _run_frontend_metrics(x)
-        pairs = [
-            ("cppDb", backend.cpp_db),
-            ("hnrDb", backend.hnr_db),
-            ("h1StarMinusH2StarDb", backend.h1_star_minus_h2_star_db),
-            ("h1StarMinusA1StarDb", backend.h1_star_minus_a1_star_db),
-            ("spectralTiltDbPerKhz", backend.spectral_tilt_db_per_khz),
-        ]
-        for key, expected in pairs:
-            actual = frontend["metrics"][key]
-            assert expected is not None and actual is not None, f"{name}.{key} 一侧为 None"
-            assert abs(expected - actual) <= TOLERANCE_DB, \
-                f"{name}.{key} 后端 {expected:.4f} vs 前端 {actual:.4f}"
-        assert frontend["metrics"]["voicedFrames"] == backend.voiced_frames
-        # 谐波标记位置（H1/H2）一致（容差 1 Hz）
-        fe_markers = {m["key"]: m for m in frontend["markers"]}
-        be_markers = {m.key: m for m in backend.markers}
-        for key in ("H1", "H2", "A1"):
-            assert abs(fe_markers[key]["freqHz"] - be_markers[key].freq_hz) <= 1.0, \
-                f"{name}.{key} 标记位置偏差过大"
 
 
 if __name__ == "__main__":

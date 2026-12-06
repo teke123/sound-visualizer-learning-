@@ -68,6 +68,7 @@ class CalibrationSessionRow(Base):
     status: Mapped[str] = mapped_column(String(16), default="active")   # active | completed
     calc_state: Mapped[str] = mapped_column(String(16), default="idle")  # idle | processing | done | failed
     last_error: Mapped[str | None] = mapped_column(Text)
+    extra: Mapped[str | None] = mapped_column(Text)   # JSON：会话级扩展状态（各元音自动补录预算）
     snapshot_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("pitch_range.id", ondelete="CASCADE"))
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)

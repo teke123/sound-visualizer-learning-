@@ -10,6 +10,14 @@
  * 短暂偏离回原轨迹按毛刺留空，连续进入新平台才接纳新轨迹。
  * 平滑在半音域做「3 点中值 + EMA」，仅在连续有效段内使用，进缺口即清空。
  * 纵轴对数半音标度；有个人音域时五度按音域锚定（1 度=ST(fLo)、5 度=ST(fHi)）。
+ *
+ * 本模块同时承载元音追踪链路（vowelTracking.worker → formantEstimator）
+ * 的基础件（移植自实时声学原型 references/vowel-space-prototype）：
+ * - AdaptiveNoiseGate：自适应静音门（相对运行噪声底 + 滞回 + 挂起时间），
+ *   供元音 Worker 替代固定 SILENCE_RMS_GATE 硬门，消除临界电平的进出抖动；
+ *   两者并存，本链路专用门限常量命名为 VOWEL_SILENCE_RMS_GATE；
+ * - MPMPitchDetector：内联的 McLeod 基频估计（NSDF + 首峰选取 + 抛物线插值），
+ *   供元音 Worker 做有声判定与谐波梳伪极点剔除。
  */
 import { PitchDetector } from 'pitchy'
 
@@ -349,4 +357,165 @@ export function medianOf(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
   return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+/* --------------------- 元音追踪链路基础件（移植自实时声学原型） --------------------- */
+
+/**
+ * 静音门的绝对下限（RMS）：噪声底再低，开门电平也不低于该值。
+ * 命名带 VOWEL 前缀与本模块上方 F0 链路的 SILENCE_RMS_GATE（0.012）区分：
+ * 元音链路窗长 50 ms、分析口径不同，绝对下限取原型实测值 0.006。
+ */
+export const VOWEL_SILENCE_RMS_GATE = 0.006
+
+export interface NoiseGateOptions {
+  /** 噪声底初值（RMS） */
+  initFloor?: number
+  /** 开门电平 = max(绝对下限, floor·openFactor) */
+  openFactor?: number
+  /** 关门电平 = max(绝对下限×0.75, floor·closeFactor)，低于开门形成滞回带 */
+  closeFactor?: number
+  /** 低于关门电平连续多少帧才真正关门（挂起时间，20 ms/帧 → 默认 100 ms） */
+  holdFrames?: number
+}
+
+/**
+ * 自适应静音门（移植自原型 realtimeAcoustics.ts）：运行噪声底用「快下慢上」
+ * 跟踪——电平低于底时快速下探（约 2 帧收敛），高于底时极慢回升（时间常数
+ * 约 30 s，语音突发不会抬底）；开门/关门电平相对噪声底倍乘，带滞回与挂起
+ * 时间。替代固定 RMS 硬门，消除临界电平下门限的进出抖动。
+ */
+export class AdaptiveNoiseGate {
+  /** 当前噪声底估计（RMS），只增不减地缓慢上浮 */
+  floor: number
+  open = false
+
+  private readonly openFactor: number
+  private readonly closeFactor: number
+  private readonly holdFrames: number
+  private hold = 0
+
+  constructor(options?: NoiseGateOptions) {
+    this.floor = options?.initFloor ?? 0.005
+    this.openFactor = options?.openFactor ?? 2.5
+    this.closeFactor = options?.closeFactor ?? 2.0
+    this.holdFrames = options?.holdFrames ?? 5
+  }
+
+  /** 喂入一帧 RMS，返回该帧是否应放行（开门） */
+  update(rms: number): boolean {
+    if (rms < this.floor) {
+      this.floor += 0.4 * (rms - this.floor)
+    } else {
+      this.floor += 0.001 * (rms - this.floor)
+    }
+    const openGate = Math.max(VOWEL_SILENCE_RMS_GATE, this.floor * this.openFactor)
+    const closeGate = Math.max(VOWEL_SILENCE_RMS_GATE * 0.75, this.floor * this.closeFactor)
+    if (!this.open) {
+      if (rms >= openGate) {
+        this.open = true
+        this.hold = 0
+      }
+    } else if (rms < closeGate) {
+      this.hold += 1
+      if (this.hold > this.holdFrames) {
+        this.open = false
+        this.hold = 0
+      }
+    } else {
+      this.hold = 0
+    }
+    return this.open
+  }
+}
+
+/* ------------------------------ MPM 基频估计 ------------------------------ */
+
+export interface PitchEstimate {
+  /** 基频（Hz）；无可靠周期时为 0 */
+  hz: number
+  /** NSDF 峰值（0–1，McLeod clarity 口径：≈1 为强周期，<0.5 多为噪声） */
+  clarity: number
+}
+
+export interface MPMPitchDetectorOptions {
+  /** 基频下限（Hz），默认 60 */
+  minHz?: number
+  /** 基频上限（Hz），默认 500 */
+  maxHz?: number
+}
+
+/**
+ * McLeod Pitch Method（移植自原型 realtimeAcoustics.ts；NSDF + 首峰选取 +
+ * 抛物线插值），与 pitchy 的 PitchDetector.findPitch 同一算法口径；时间域
+ * 直接实现（滞后区间按需计算，NSDF 分母两段平方和用前缀和 O(1) 取出），
+ * 供元音追踪 Worker 在分析采样率帧上做有声判定与谐波梳剔除。
+ */
+export class MPMPitchDetector {
+  private readonly sampleRate: number
+  private readonly minLag: number
+  private readonly maxLag: number
+
+  constructor(sampleRate: number, options?: MPMPitchDetectorOptions) {
+    this.sampleRate = sampleRate
+    this.minLag = Math.max(2, Math.floor(sampleRate / (options?.maxHz ?? 500)))
+    this.maxLag = Math.floor(sampleRate / (options?.minHz ?? 60))
+  }
+
+  findPitch(frame: Float32Array | Float64Array): PitchEstimate {
+    const n = frame.length
+    const maxLag = Math.min(this.maxLag, n - 2)
+    if (n < this.minLag + 2 || maxLag <= this.minLag) return { hz: 0, clarity: 0 }
+
+    // 前缀能量：NSDF 分母的两段平方和用累积和 O(1) 取出
+    const prefix = new Float64Array(n + 1)
+    for (let i = 0; i < n; i += 1) {
+      const v = frame[i]!
+      prefix[i + 1] = prefix[i]! + v * v
+    }
+    const total = prefix[n]!
+    if (!(total > 0)) return { hz: 0, clarity: 0 }
+
+    const lagCount = maxLag - this.minLag + 1
+    const nsdf = new Float64Array(lagCount)
+    let globalMax = 0
+    let globalMaxLag = -1
+    for (let lag = this.minLag; lag <= maxLag; lag += 1) {
+      const support = n - lag
+      let ac = 0
+      for (let j = 0; j < support; j += 1) ac += frame[j]! * frame[j + lag]!
+      const den = prefix[support]! + total - prefix[lag]!
+      const value = den > 0 ? (2 * ac) / den : 0
+      nsdf[lag - this.minLag] = value
+      if (value > globalMax) {
+        globalMax = value
+        globalMaxLag = lag
+      }
+    }
+    if (globalMaxLag < 0 || !(globalMax > 0)) return { hz: 0, clarity: 0 }
+
+    // MPM 首峰选取：从短滞后向上找第一个 ≥ 0.9·全局峰的局部极大
+    const threshold = 0.9 * globalMax
+    let chosen = -1
+    for (let i = 1; i < lagCount - 1; i += 1) {
+      const v = nsdf[i]!
+      if (v >= threshold && v > nsdf[i - 1]! && v >= nsdf[i + 1]!) {
+        chosen = i
+        break
+      }
+    }
+    if (chosen < 0) chosen = globalMaxLag - this.minLag
+
+    // 抛物线插值细化滞后
+    let refinedLag = chosen + this.minLag
+    const left = nsdf[chosen - 1]!
+    const mid = nsdf[chosen]!
+    const right = nsdf[chosen + 1]!
+    const curvature = left - 2 * mid + right
+    if (Math.abs(curvature) > 1e-15) {
+      const delta = (0.5 * (left - right)) / curvature
+      if (delta > -1 && delta < 1) refinedLag = chosen + this.minLag + delta
+    }
+    return { hz: this.sampleRate / refinedLag, clarity: mid }
+  }
 }

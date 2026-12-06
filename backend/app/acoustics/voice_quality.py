@@ -271,7 +271,7 @@ def measure_voice_quality(
     i0 = max(0, int(np.floor(s0 * sample_rate)))
     i1 = min(len(samples), int(np.ceil(s1 * sample_rate)))
 
-    # 取整规则与前端一致（floor(x+0.5)，避免 44.1kHz 下 0.5 步长时 Python/JS 舍入分叉）
+    # 取整规则与前端一致（floor(x+0.5)，避免采样率换算出现 0.5 步长时 Python/JS 舍入分叉）
     window_len = max(1, int(np.floor(VQ_WINDOW_SEC * sample_rate + 0.5)))
     hop = max(1, int(np.floor(VQ_HOP_SEC * sample_rate + 0.5)))
     nfft = 1 << int(np.ceil(np.log2(max(window_len * 2, sample_rate * 0.12))))

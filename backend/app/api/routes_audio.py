@@ -19,11 +19,12 @@ from app.platform.envelope import ApiError, envelope
 from app.scoring import calibration_sessions as calib_sessions
 from app.scoring import usecases as scoring_uc
 
-from app.api.schemas import (AudioUploadResponse, CalibrationSessionView,
-                             CalibrationTakeOutcome, Envelope, F0Response,
-                             FormantsResponse, PitchCalibrationInfo,
-                             PronunciationAdviceResult, RecordingDeleted, RecordingOnly,
-                             RecordingWithResult, VoiceQualityResponse)
+from app.api.schemas import (AudioUploadResponse, CalibrationDecisionBody,
+                             CalibrationSessionView, CalibrationTakeOutcome, Envelope,
+                             F0Response, FormantsResponse, FormantTrajectoryResponse,
+                             PitchCalibrationInfo, PronunciationAdviceResult,
+                             RecordingDeleted, RecordingOnly, RecordingWithResult,
+                             SwiftF0Response, VoiceQualityResponse)
 
 router = APIRouter(prefix="/api", tags=["audio-detection"])
 
@@ -78,6 +79,17 @@ async def audio_f0(request: Request, audio_id: str, actor: Actor = Depends(get_a
     return envelope(request, data)
 
 
+@router.get("/audio/{audio_id}/f0-swift", response_model=Envelope[SwiftF0Response])
+async def audio_f0_swift(request: Request, audio_id: str, actor: Actor = Depends(get_actor)):
+    """SwiftF0 基频轨迹（VoxFigura 录音分析口径：16 kHz 输入、20 ms 网格）。"""
+    user = require_user(actor)
+    actor.rate_limit("feature_read")
+    row = acoustics_uc.get_audio_for_read(actor.db, audio_id=audio_id, user_id=user.id)
+    data = await asyncio.get_running_loop().run_in_executor(
+        None, lambda: acoustics_uc.get_f0_swift(actor.db, row))
+    return envelope(request, data)
+
+
 @router.get("/audio/{audio_id}/formants", response_model=Envelope[FormantsResponse])
 async def audio_formants(request: Request, audio_id: str,
                          actor: Actor = Depends(get_actor)):
@@ -86,6 +98,21 @@ async def audio_formants(request: Request, audio_id: str,
     row = acoustics_uc.get_audio_for_read(actor.db, audio_id=audio_id, user_id=user.id)
     data = await asyncio.get_running_loop().run_in_executor(
         None, lambda: acoustics_uc.get_formants(actor.db, row))
+    return envelope(request, data)
+
+
+@router.get("/audio/{audio_id}/formant-trajectory",
+            response_model=Envelope[FormantTrajectoryResponse])
+async def audio_formant_trajectory(request: Request, audio_id: str,
+                                   actor: Actor = Depends(get_actor)):
+    """共振峰轨迹（VoxFigura 录音分析口径：整条有声区间逐帧 F1–F4，
+    无声/离群帧为 null；保留真实时间戳，时间归一化由前端做）。"""
+    user = require_user(actor)
+    actor.rate_limit("feature_read")
+    row = acoustics_uc.get_audio_for_read(actor.db, audio_id=audio_id, user_id=user.id,
+                                          purposes=("recording",))
+    data = await asyncio.get_running_loop().run_in_executor(
+        None, lambda: acoustics_uc.get_formant_trajectory(actor.db, row))
     return envelope(request, data)
 
 
@@ -189,6 +216,11 @@ async def get_calibration(request: Request, actor: Actor = Depends(get_actor)):
     if effective:
         data["pitchRange"] = {"fLo": effective["fLo"], "fHi": effective["fHi"]}
         data["updatedAt"] = effective.get("updatedAt")
+        global_stats = (effective.get("vowelSpace") or {}).get("global")
+        if global_stats:
+            data["vowelSpaceGlobal"] = {k: global_stats[k] for k in
+                                        ("mean1", "std1", "mean2", "std2",
+                                         "mean3", "std3", "mean4", "std4")}
     return envelope(request, data)
 
 
@@ -227,7 +259,7 @@ async def submit_calibration_take(request: Request, session_id: str,
                                   body: CalibrationTakeBody,
                                   actor: Actor = Depends(get_actor)):
     """提交单条标定录音并验收：accepted / retry_take / additional_take_required /
-    vowel_dispersed 及下一任务。"""
+    pending_decision 及下一任务。"""
     user = require_user(actor)
     user_id = user.id
     actor.rate_limit("calibration_take")
@@ -260,6 +292,33 @@ async def complete_calibration_session(request: Request, session_id: str,
     data = calib_sessions.request_completion(actor.db, user_id=user.id,
                                              session_id=session_id)
     return envelope(request, data)
+
+
+@router.post("/pitch-calibration/sessions/{session_id}/decision",
+             response_model=Envelope[CalibrationSessionView])
+async def decide_calibration_take(request: Request, session_id: str,
+                                  body: CalibrationDecisionBody,
+                                  actor: Actor = Depends(get_actor)):
+    """pending 条目的人工决断：采纳 / 重录 / 作废本元音全部，返回会话视图。"""
+    user = require_user(actor)
+    user_id = user.id
+    # 决断含录音失效与进度重算，放线程池执行（限流沿用单条验收配置）
+    actor.rate_limit("calibration_take")
+
+    def decide_in_worker():
+        from app.db import get_session
+        worker_db = get_session()
+        try:
+            calib_sessions.decide_pending_take(
+                worker_db, user_id=user_id, session_id=session_id, action=body.action)
+        finally:
+            worker_db.close()
+
+    await asyncio.get_running_loop().run_in_executor(None, decide_in_worker)
+    actor.db.rollback()
+    session = calib_sessions._owned_session(actor.db, user_id=user_id,
+                                            session_id=session_id)
+    return envelope(request, calib_sessions.session_view(actor.db, session))
 
 
 # ---------------- 检测提交与查询 ----------------

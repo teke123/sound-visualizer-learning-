@@ -4,7 +4,9 @@
  *  - 坐标变换（源厘米坐标 → 面朝左发射镜像）与 SVG 路径生成格式；
  *  - 唇/软腭/舌几何构建器的结构与参数响应；
  *  - 全量静态构型（public/articulation/mandarin-vtl-jd2.json，任务 02 烘焙）路径生成反漂移：
- *    全部路径非空、无数值异常，嘴唇恒在负半区（发射镜像朝左）。
+ *    全部路径非空、无数值异常，嘴唇恒在负半区（发射镜像朝左）；
+ *  - 循环回绕混合（blendFrames）与喉部教学静止部位稳定性（方案 A 重烘焙后抽样动画）：
+ *    上下覆膜底段（颈前喉线来源）首末帧净位移 ≤ 0.1 cm，回绕混合终点与首帧无缝衔接。
  * 与原演示播放器的逐帧一致性由 references/ 全量实施任务计划回报记载的移植验证脚本另行核验。
  */
 import { describe, expect, it } from 'vitest'
@@ -13,6 +15,7 @@ import { join } from 'node:path'
 import {
   VTL_PARTS,
   VTL_PART_SIZES,
+  blendFrames,
   buildLips,
   buildTongue,
   buildVelum,
@@ -22,6 +25,7 @@ import {
   svgPath,
   unpackContours,
   type RegisteredHead,
+  type VtlFrameGeometry,
 } from '../vocalTractRenderer'
 import type { VtlStaticPose } from '../vocalTractData'
 
@@ -219,9 +223,113 @@ describe('buildVocalTractPaths（全量静态构型反漂移）', () => {
 
   it('动画帧格式同样可渲染（ma 序列首帧，任务 03 数据）', () => {
     const seq = JSON.parse(readFileSync(join(PUBLIC_ARTICULATION, 'animations', 'ma.json'), 'utf8')) as {
-      frames: Array<{ pts: number[]; ja: number; jx: number; lm: number[]; nasal_cm2: number; amin_cm2: number; formants_hz: number[] }>
+      frames: VtlFrameGeometry[]
     }
     const paths = buildVocalTractPaths(seq.frames[0]!, headCtx)
     expectPathsSane(paths as unknown as Record<string, unknown>, ['headOutline', 'tongueFill', 'velumFill', 'upperLipRed'])
+  })
+})
+
+describe('blendFrames（循环回绕混合）', () => {
+  const a: VtlFrameGeometry = {
+    pts: [1, 2, 3, 4, 5, 6],
+    ja: -3,
+    jx: 0,
+    lm: [0, 1, 2, 3, 4, 5, 6, 7],
+    nasal_cm2: 0,
+  }
+  const b: VtlFrameGeometry = {
+    pts: [2, 4, 6, 8, 10, 12],
+    ja: -1,
+    jx: 0.5,
+    lm: [1, 2, 3, 4, 5, 6, 7, 8],
+    nasal_cm2: 0.4,
+  }
+
+  it('w=0 取 a 几何，w=1 取 b 几何', () => {
+    expect(blendFrames(a, b, 0)).toEqual(a)
+    expect(blendFrames(a, b, 1)).toEqual(b)
+  })
+
+  it('w=0.5 逐顶点与标量字段取中点', () => {
+    const mid = blendFrames(a, b, 0.5)
+    expect(mid.pts).toEqual([1.5, 3, 4.5, 6, 7.5, 9])
+    expect(mid.ja).toBe(-2)
+    expect(mid.jx).toBeCloseTo(0.25, 12)
+    expect(mid.lm).toEqual([0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5])
+    expect(mid.nasal_cm2).toBeCloseTo(0.2, 12)
+  })
+
+  it('w 越界钳制到 [0, 1]', () => {
+    expect(blendFrames(a, b, -0.5)).toEqual(a)
+    expect(blendFrames(a, b, 1.5)).toEqual(b)
+  })
+
+  it('真实动画帧混合：pts 长度不变、全部有限，w=1 时路径与首帧逐位一致（回绕无缝）', () => {
+    const seq = JSON.parse(readFileSync(join(PUBLIC_ARTICULATION, 'animations', 'ma.json'), 'utf8')) as {
+      frames: VtlFrameGeometry[]
+    }
+    const head = seq.frames[0]!
+    const tail = seq.frames[seq.frames.length - 1]!
+    const mid = blendFrames(tail, head, 0.5)
+    expect(mid.pts).toHaveLength(230)
+    expect(mid.pts.every((v) => Number.isFinite(v))).toBe(true)
+    const blendedEnd = buildVocalTractPaths(blendFrames(tail, head, 1), headCtx)
+    const headPaths = buildVocalTractPaths(head, headCtx)
+    expect(blendedEnd.headOutline).toBe(headPaths.headOutline)
+    expect(blendedEnd.tongueFill).toBe(headPaths.tongueFill)
+  })
+})
+
+describe('喉部教学静止部位（方案 A 重烘焙后抽样）', () => {
+  // 方案 A：HX/HY 不参与插值、按序列起始构型冻结；上下覆膜底段（颈前喉线由
+  // lower_cover[0:5] 派生）在每条序列内应静止，首末帧净位移门限 0.1 cm。
+  // 会厌由引擎锚定在舌体上随发音运动，属舌体耦合部件，不在静止门限内。
+  const SEQ_FILES = ['ma.json', 'gua.json', 'a.json', 'wu.json', 'zhi.json', 'rest-enter-m.json']
+  const LARYNX_STATIC_GATE_CM = 0.1
+
+  interface SeqSample {
+    file: string
+    frames: VtlFrameGeometry[]
+  }
+
+  function loadSeq(file: string): SeqSample {
+    return JSON.parse(readFileSync(join(PUBLIC_ARTICULATION, 'animations', file), 'utf8')) as SeqSample
+  }
+
+  it('抽样动画与静息位序列：上下覆膜底段首末帧净位移 ≤ 0.1 cm', () => {
+    for (const file of SEQ_FILES) {
+      const seq = loadSeq(file)
+      const first = unpackContours(seq.frames[0]!.pts)
+      const last = unpackContours(seq.frames[seq.frames.length - 1]!.pts)
+      for (const [part, count] of [
+        ['upper_cover', 5],
+        ['lower_cover', 8],
+      ] as const) {
+        const maxShift = Math.max(
+          ...first[part].slice(0, count).map((p, i) => Math.hypot(p[0] - last[part][i]![0], p[1] - last[part][i]![1])),
+        )
+        expect(maxShift, `${file} ${part} 底段首末帧净位移`).toBeLessThanOrEqual(LARYNX_STATIC_GATE_CM)
+      }
+    }
+  })
+
+  it('冻结口径下覆膜底段逐帧亦无喉位滑移（相邻帧步进 ≤ 0.1 cm）', () => {
+    for (const file of SEQ_FILES) {
+      const seq = loadSeq(file)
+      for (let k = 1; k < seq.frames.length; k++) {
+        const prev = unpackContours(seq.frames[k - 1]!.pts)
+        const cur = unpackContours(seq.frames[k]!.pts)
+        for (const [part, count] of [
+          ['upper_cover', 5],
+          ['lower_cover', 8],
+        ] as const) {
+          const step = Math.max(
+            ...prev[part].slice(0, count).map((p, i) => Math.hypot(p[0] - cur[part][i]![0], p[1] - cur[part][i]![1])),
+          )
+          expect(step, `${file} 第 ${k} 帧 ${part} 底段相邻帧步进`).toBeLessThanOrEqual(LARYNX_STATIC_GATE_CM)
+        }
+      }
+    }
   })
 })

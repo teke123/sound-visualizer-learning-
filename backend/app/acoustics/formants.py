@@ -110,6 +110,19 @@ def outlier_mask(track: np.ndarray, window: int = OUTLIER_FILTER_FRAMES,
     return mask
 
 
+def align_frame_mask(mask: np.ndarray, width: int) -> np.ndarray:
+    """把打分帧掩码对齐到候选上限自己的 Formant 帧网格宽度。
+
+    Praat 的 Formant 帧网格随上限有 ±1 帧与 x1 漂移（短音频上可见），尾部
+    多出的帧丢弃、缺少的帧按无效帧补齐，掩码只作打分帧筛选，不影响网格语义。
+    """
+    if width == len(mask):
+        return mask
+    if width < len(mask):
+        return mask[:width]
+    return np.pad(mask, (0, width - len(mask)), constant_values=False)
+
+
 def trajectory_score(t: np.ndarray, formants: np.ndarray) -> float:
     """候选打分：每个共振峰对时间做三次多项式拟合，残差均方根 ÷ 该共振峰中位数，三个相加。
 
@@ -162,7 +175,9 @@ def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
     scores: dict[float, float | None] = {}
     f3f4_scores: dict[float, float | None] = {}
     for candidate in candidates:
-        formant4 = burg(candidate)[0][:4, frames]
+        frequencies_all = burg(candidate)[0]
+        candidate_frames = align_frame_mask(frames, frequencies_all.shape[1])
+        formant4 = frequencies_all[:4, candidate_frames]
         valid = np.isfinite(formant4[:3]).all(axis=0)
         if int(valid.sum()) < MIN_VALID_FRAMES:
             scores[candidate] = None
@@ -173,7 +188,8 @@ def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
             scores[candidate] = None
             f3f4_scores[candidate] = None
             continue
-        scores[candidate] = trajectory_score(times[frames][valid], values[:3])
+        candidate_times = align_frame_mask(times, frequencies_all.shape[1])
+        scores[candidate] = trajectory_score(candidate_times[candidate_frames][valid], values[:3])
         f3f4_scores[candidate] = f3f4_score(values) if np.isfinite(values[2:]).all() else None
     qualified = {c: s for c, s in scores.items() if s is not None}
     if qualified:
@@ -248,11 +264,16 @@ def vowel_formants(x: np.ndarray, sr: int, aln: common.Alignment, syll_index: in
     in_span = (times >= interval.t0) & (times <= interval.t1)
     chosen, _, _, _ = select_ceiling(burg, times, in_span & ~low_level,
                                      profile.formant_ceiling, label)
-    freqs, bands = (a[:, in_span].copy() for a in burg(chosen))
+    grid = burg(chosen)
+    # 候选上限的帧网格与基础网格可能有 ±1 帧漂移：按两者较小宽度对齐后切片
+    width = min(grid[0].shape[1], len(in_span))
+    mask = in_span[:width]
+    freqs, bands = (a[:, :width][:, mask].copy() for a in grid)
     outliers = np.vstack([outlier_mask(freqs[k]) for k in range(3)])
-    valid = ~low_level[in_span] & ~outliers.any(axis=0)
+    valid = ~low_level[:width][mask] & ~outliers.any(axis=0)
+    span_times = times[:width][mask]
     return VowelFormants(label=label, ceiling_hz=chosen,
                          t0=interval.t0, t1=interval.t1,
                          start_source=interval.start_source, end_source=interval.end_source,
-                         times=times[in_span], freqs=freqs, bands=bands, valid=valid,
-                         f0=f0_nearest(f0_times, f0, times[in_span]))
+                         times=span_times, freqs=freqs, bands=bands, valid=valid,
+                         f0=f0_nearest(f0_times, f0, span_times))

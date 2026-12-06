@@ -48,10 +48,6 @@ export interface VtlFrameGeometry {
   lm: number[]
   /** 鼻咽口截面积（cm²），驱动软腭开合间隙 */
   nasal_cm2: number
-  /** 口腔段最小截面积（cm²） */
-  amin_cm2: number
-  /** 前 3 个理论共振峰（Hz） */
-  formants_hz: number[]
 }
 
 /** 逐部件解包后的顶点轮廓 */
@@ -609,6 +605,23 @@ export function unpackContours(pts: number[]): VtlContours {
     out[VTL_PARTS[p]!] = arr
   }
   return out
+}
+
+/**
+ * 两帧几何的线性插值：pts 逐顶点、ja/jx/lm/nasal_cm2 标量混合。
+ * w ∈ [0, 1]（越界钳制）：w=0 取 a、w=1 取 b。用于循环回绕边界把尾帧平滑
+ * 拉回首帧，避免硬切造成喉部等部位跳变。
+ */
+export function blendFrames(a: VtlFrameGeometry, b: VtlFrameGeometry, w: number): VtlFrameGeometry {
+  const t = Math.max(0.0, Math.min(1.0, w))
+  const mix = (x: number, y: number) => x + (y - x) * t
+  return {
+    pts: a.pts.map((v, i) => mix(v, b.pts[i]!)),
+    ja: mix(a.ja, b.ja),
+    jx: mix(a.jx, b.jx),
+    lm: a.lm.map((v, i) => mix(v, b.lm[i]!)),
+    nasal_cm2: mix(a.nasal_cm2, b.nasal_cm2),
+  }
 }
 
 /**

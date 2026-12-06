@@ -50,7 +50,7 @@ def silence_bytes(seconds: float = 2.0) -> bytes:
 
 
 def corpus_wav_bytes(pinyin: str, speaker: str = "MV1") -> bytes:
-    """按带调拼音标注逐项定位语料库录音并拼接为 44.1kHz 单声道 WAV 字节。
+    """按带调拼音标注逐项定位语料库录音并拼接为规范化采样率（48 kHz）单声道 WAV 字节。
 
     采样率必须与语料一致，否则上传规范化后全部频率失真（详见 test_openapi_shapes.py）。"""
     corpus = config.CORPUS_DIR
@@ -71,6 +71,30 @@ def corpus_wav_bytes(pinyin: str, speaker: str = "MV1") -> bytes:
             chunks.append(gap)
     return wav_bytes(np.concatenate(chunks) if chunks
                      else np.zeros(transcode.SAMPLE_RATE, dtype=np.float32))
+
+
+def sustained_vowel_bytes(key: str, seconds: float = 2.5) -> bytes:
+    """合成持续元音（声门脉冲串过四组二阶谐振器）的 WAV 字节：标定会话的
+    稳态窗取值要求 ≥1 s 有声跨度，语料单音节不满足，用合成元音驱动会话流程。"""
+    from scipy.signal import lfilter
+
+    formants = {
+        "i": (300.0, 2300.0, 3000.0, 3800.0),
+        "u": (400.0, 1000.0, 2400.0, 3400.0),
+        "a": (800.0, 1300.0, 2600.0, 3600.0),
+        "ü": (300.0, 1700.0, 2400.0, 3400.0),
+    }[key]
+    sr = transcode.SAMPLE_RATE
+    n = int(seconds * sr)
+    src = np.zeros(n)
+    src[::int(round(sr / 130.0))] = 1.0
+    x = np.zeros(n)
+    for freq, bw in zip(formants, (70.0, 90.0, 120.0, 150.0)):
+        r = np.exp(-np.pi * bw / sr)
+        theta = 2 * np.pi * freq / sr
+        x += lfilter([1 - r], [1, -2 * r * np.cos(theta), r * r], src)
+    x = 0.3 * x / np.max(np.abs(x))
+    return wav_bytes(x)
 
 
 def main() -> int:
@@ -180,6 +204,9 @@ def main() -> int:
         check("audio f0 frames", r.status_code == 200 and len(r.json()["data"]["frames"]) > 20)
         r = c.get(f"/api/audio/{audio_id}/formants")
         check("audio formants", r.status_code == 200 and r.json()["data"]["frames"])
+        r = c.get(f"/api/audio/{audio_id}/formant-trajectory")
+        check("audio formant trajectory",
+              r.status_code == 200 and r.json()["data"]["frames"], r.text[:120])
         r = c.get(f"/api/audio/{audio_id}/formants.png")
         check("audio formants png", r.status_code == 200 and r.headers.get("content-type") == "image/png")
         r = c.get(f"/api/audio/{audio_id}/spectrogram.png")
@@ -199,11 +226,11 @@ def main() -> int:
             return c.post(f"/api/pitch-calibration/sessions/{session_id}/takes",
                           json={"audioId": audio_id, "kind": kind, "vowel": vowel})
 
-        for key, stem in (("i", "yi1"), ("u", "wu1"), ("a", "a1"), ("ü", "yu2")):
+        for key in ("i", "u", "a", "ü"):
             for n in (1, 2):
                 up = c.post("/api/audio/uploads", data={"purpose": "calibration"},
                             files={"file": (f"cal-{key}{n}.webm",
-                                            corpus_wav_bytes(stem, "FV1"), "audio/webm")})
+                                            sustained_vowel_bytes(key), "audio/webm")})
                 r = submit_cal_take(up.json()["data"]["audioId"], "vowel", key)
                 check(f"vowel take {key} #{n} accepted",
                       r.status_code == 200

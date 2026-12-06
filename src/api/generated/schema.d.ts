@@ -303,6 +303,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audio/{audio_id}/f0-swift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audio F0 Swift
+         * @description SwiftF0 基频轨迹（VoxFigura 录音分析口径：16 kHz 输入、20 ms 网格）。
+         */
+        get: operations["audio_f0_swift_api_audio__audio_id__f0_swift_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audio/{audio_id}/formants": {
         parameters: {
             query?: never;
@@ -312,6 +332,27 @@ export interface paths {
         };
         /** Audio Formants */
         get: operations["audio_formants_api_audio__audio_id__formants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audio/{audio_id}/formant-trajectory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audio Formant Trajectory
+         * @description 共振峰轨迹（VoxFigura 录音分析口径：整条有声区间逐帧 F1–F4，
+         *     无声/离群帧为 null；保留真实时间戳，时间归一化由前端做）。
+         */
+        get: operations["audio_formant_trajectory_api_audio__audio_id__formant_trajectory_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -462,7 +503,7 @@ export interface paths {
         /**
          * Submit Calibration Take
          * @description 提交单条标定录音并验收：accepted / retry_take / additional_take_required /
-         *     vowel_dispersed 及下一任务。
+         *     pending_decision 及下一任务。
          */
         post: operations["submit_calibration_take_api_pitch_calibration_sessions__session_id__takes_post"];
         delete?: never;
@@ -485,6 +526,26 @@ export interface paths {
          * @description 任务齐备后启动最终计算；返回会话状态，由 GET 查询完成结果（幂等）。
          */
         post: operations["complete_calibration_session_api_pitch_calibration_sessions__session_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pitch-calibration/sessions/{session_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Calibration Take
+         * @description pending 条目的人工决断：采纳 / 重录 / 作废本元音全部，返回会话视图。
+         */
+        post: operations["decide_calibration_take_api_pitch_calibration_sessions__session_id__decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1179,6 +1240,33 @@ export interface components {
             /** File */
             file: string;
         };
+        /**
+         * CalibrationAnchorDispersion
+         * @description 锚点条间离散度：有效条目两两 F1/F2 相对差的分布（把自然波动量化为可见量）。
+         */
+        CalibrationAnchorDispersion: {
+            /** Neffective */
+            nEffective: number;
+            /** F1P50 */
+            f1P50: number;
+            /** F1Max */
+            f1Max: number;
+            /** F2P50 */
+            f2P50: number;
+            /** F2Max */
+            f2Max: number;
+        };
+        /**
+         * CalibrationDecisionBody
+         * @description pending 条目的人工决断：adopt 采纳 / reject 重录 / discard_vowel 作废本元音全部。
+         */
+        CalibrationDecisionBody: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "adopt" | "reject" | "discard_vowel";
+        };
         /** CalibrationFailSignal */
         CalibrationFailSignal: {
             /** Verdict */
@@ -1207,8 +1295,8 @@ export interface components {
             vowel?: string | null;
             /** Ordinal */
             ordinal?: number | null;
-            /** Additionaltake */
-            additionalTake?: boolean | null;
+            /** Pendingdecision */
+            pendingDecision?: boolean | null;
         };
         /** CalibrationOkResult */
         CalibrationOkResult: {
@@ -1226,6 +1314,23 @@ export interface components {
             rangeSnapshotId?: string | null;
             /** Updatedat */
             updatedAt?: string | null;
+        };
+        /**
+         * CalibrationPendingTake
+         * @description 待人工决断的条目：附与已采纳条目中位数的比对数值。
+         */
+        CalibrationPendingTake: {
+            /** Vowel */
+            vowel: string;
+            take: components["schemas"]["CalibrationTakeView"];
+            /** Medianf1 */
+            medianF1: number;
+            /** Medianf2 */
+            medianF2: number;
+            /** F1Diff */
+            f1Diff: number;
+            /** F2Diff */
+            f2Diff: number;
         };
         /** CalibrationSessionView */
         CalibrationSessionView: {
@@ -1254,6 +1359,7 @@ export interface components {
             nextTask?: components["schemas"]["CalibrationNextTask"] | null;
             /** Takes */
             takes: components["schemas"]["CalibrationTakeView"][];
+            pendingTake?: components["schemas"]["CalibrationPendingTake"] | null;
             result?: components["schemas"]["CalibrationOkResult"] | null;
         };
         /** CalibrationSignalCheckAdvice */
@@ -1280,17 +1386,43 @@ export interface components {
             /** Vowel */
             vowel?: string | null;
         };
+        /**
+         * CalibrationTakeMeasurement
+         * @description 已采纳条目的测量摘要（会话进度视图）。
+         */
+        CalibrationTakeMeasurement: {
+            /** F1 */
+            f1: number;
+            /** F2 */
+            f2: number;
+            /** F3 */
+            f3: number;
+            /** F4 */
+            f4: number;
+            /** Stability */
+            stability: number;
+            /** Ordinal */
+            ordinal: number;
+        };
         /** CalibrationTakeOutcome */
         CalibrationTakeOutcome: {
             /**
              * Outcome
              * @enum {string}
              */
-            outcome: "accepted" | "retry_take" | "additional_take_required" | "vowel_dispersed";
+            outcome: "accepted" | "retry_take" | "additional_take_required" | "pending_decision";
             /** Reason */
             reason?: string | null;
             signal?: components["schemas"]["CalibrationFailSignal"] | null;
             take?: components["schemas"]["CalibrationTakeView"] | null;
+            /** Medianf1 */
+            medianF1?: number | null;
+            /** Medianf2 */
+            medianF2?: number | null;
+            /** F1Diff */
+            f1Diff?: number | null;
+            /** F2Diff */
+            f2Diff?: number | null;
             session: components["schemas"]["CalibrationSessionView"];
         };
         /** CalibrationTakeView */
@@ -1310,7 +1442,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "accepted" | "replaced";
+            status: "accepted" | "replaced" | "pending";
             /** Measurements */
             measurements: {
                 [key: string]: unknown;
@@ -1343,6 +1475,13 @@ export interface components {
             acceptedTakes: number;
             /** Done */
             done: boolean;
+            /** Takes */
+            takes: components["schemas"]["CalibrationTakeMeasurement"][];
+            /** F1Median */
+            f1Median?: number | null;
+            /** F2Median */
+            f2Median?: number | null;
+            dispersion?: components["schemas"]["CalibrationAnchorDispersion"] | null;
         };
         /** CategoryBody */
         CategoryBody: {
@@ -1697,6 +1836,24 @@ export interface components {
             /** Nextstep */
             nextStep?: string | null;
         };
+        /** Envelope[FormantTrajectoryResponse] */
+        Envelope_FormantTrajectoryResponse_: {
+            /**
+             * Code
+             * @default OK
+             */
+            code: string;
+            /**
+             * Message
+             * @default ok
+             */
+            message: string;
+            data: components["schemas"]["FormantTrajectoryResponse"];
+            /** Requestid */
+            requestId?: string | null;
+            /** Nextstep */
+            nextStep?: string | null;
+        };
         /** Envelope[FormantsResponse] */
         Envelope_FormantsResponse_: {
             /**
@@ -1967,6 +2124,24 @@ export interface components {
             /** Nextstep */
             nextStep?: string | null;
         };
+        /** Envelope[SwiftF0Response] */
+        Envelope_SwiftF0Response_: {
+            /**
+             * Code
+             * @default OK
+             */
+            code: string;
+            /**
+             * Message
+             * @default ok
+             */
+            message: string;
+            data: components["schemas"]["SwiftF0Response"];
+            /** Requestid */
+            requestId?: string | null;
+            /** Nextstep */
+            nextStep?: string | null;
+        };
         /** Envelope[VoiceQualityResponse] */
         Envelope_VoiceQualityResponse_: {
             /**
@@ -2088,6 +2263,29 @@ export interface components {
             center?: number[] | null;
             /** Points */
             points?: number[][] | null;
+        };
+        /**
+         * FormantTrajectoryFrame
+         * @description 共振峰轨迹单帧（保留真实时间戳，时间归一化由前端做）。
+         */
+        FormantTrajectoryFrame: {
+            /** T */
+            t: number;
+            /** F1Hz */
+            f1Hz: number;
+            /** F2Hz */
+            f2Hz: number;
+            /** F3Hz */
+            f3Hz?: number | null;
+            /** F4Hz */
+            f4Hz?: number | null;
+        };
+        /** FormantTrajectoryResponse */
+        FormantTrajectoryResponse: {
+            /** Algorithmversion */
+            algorithmVersion: string;
+            /** Frames */
+            frames: (components["schemas"]["FormantTrajectoryFrame"] | null)[];
         };
         /** FormantUser */
         FormantUser: {
@@ -2391,6 +2589,7 @@ export interface components {
             pitchRange?: components["schemas"]["PitchRange"] | null;
             /** Vowelspaceready */
             vowelSpaceReady?: boolean | null;
+            vowelSpaceGlobal?: components["schemas"]["VowelSpaceGlobalStats"] | null;
             /** Updatedat */
             updatedAt?: string | null;
             /** Voweltasks */
@@ -2685,16 +2884,14 @@ export interface components {
         };
         /**
          * ScoreBreakdown
-         * @description 分数拆分：声母/韵母/声调为音节级三项判定通过率（主要展示维度），
-         *     overall 为供应商整卷总分（次要）。无音节时分项为空。
+         * @description 分数拆分：分项为讯飞卷面分——phone 为声韵分（讯飞不区分声母/韵母）、
+         *     tone 为声调分，overall 为整卷总分（次要展示维度）。卷面缺分项时为空。
          */
         ScoreBreakdown: {
             /** Overall */
             overall: number;
-            /** Initial */
-            initial?: number | null;
-            /** Final */
-            final?: number | null;
+            /** Phone */
+            phone?: number | null;
             /** Tone */
             tone?: number | null;
         };
@@ -2718,6 +2915,32 @@ export interface components {
             gender: string;
             /** Mediaid */
             mediaId: string;
+        };
+        /**
+         * SwiftF0Response
+         * @description SwiftF0 基频轨迹（与 Praat 管线并行的第二提取器，口径同 VoxFigura）。
+         */
+        SwiftF0Response: {
+            /** Algorithmversion */
+            algorithmVersion: string;
+            /** Model */
+            model: string;
+            /** Hopms */
+            hopMs: number;
+            /** Rangehz */
+            rangeHz: number[];
+            /** Frames */
+            frames: components["schemas"]["F0Frame"][];
+            /** Voicedranges */
+            voicedRanges?: number[][] | null;
+            /** Voicedratio */
+            voicedRatio?: number | null;
+            /** Jumpdensity */
+            jumpDensity?: number | null;
+            /** Reliable */
+            reliable?: boolean | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * SyllableCurveSide
@@ -2893,6 +3116,28 @@ export interface components {
             voicingOnsetSec: number;
             /** Votms */
             votMs: number;
+        };
+        /**
+         * VowelSpaceGlobalStats
+         * @description 个人元音空间全局统计：四锚点等权的各共振峰 μ/σ（Hz）。
+         */
+        VowelSpaceGlobalStats: {
+            /** Mean1 */
+            mean1: number;
+            /** Std1 */
+            std1: number;
+            /** Mean2 */
+            mean2: number;
+            /** Std2 */
+            std2: number;
+            /** Mean3 */
+            mean3: number;
+            /** Std3 */
+            std3: number;
+            /** Mean4 */
+            mean4: number;
+            /** Std4 */
+            std4: number;
         };
         /**
          * VowelTaskConfig
@@ -3396,6 +3641,37 @@ export interface operations {
             };
         };
     };
+    audio_f0_swift_api_audio__audio_id__f0_swift_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SwiftF0Response_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     audio_formants_api_audio__audio_id__formants_get: {
         parameters: {
             query?: never;
@@ -3414,6 +3690,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_FormantsResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audio_formant_trajectory_api_audio__audio_id__formant_trajectory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_FormantTrajectoryResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -3676,6 +3983,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CalibrationSessionView_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_calibration_take_api_pitch_calibration_sessions__session_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibrationDecisionBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

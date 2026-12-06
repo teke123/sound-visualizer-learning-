@@ -18,6 +18,10 @@ import ResultBody from './ResultBody.vue'
 const props = defineProps<{
   recordingId: string
   levelId?: string
+  /** 语料韵母键（LevelLearnSection 从关卡内容推导）：传给 ResultBody 画 Lobanov 元音空间与轨迹 */
+  trajectoryVowel?: string | null
+  /** 目标声调 */
+  trajectoryTone?: number
 }>()
 
 const emit = defineEmits<{ (e: 'reRecord'): void }>()
@@ -77,6 +81,8 @@ function playRecording() {
         :recording-id="recordingId"
         heading-level="h3"
         :formant-height="260"
+        :trajectory-vowel="trajectoryVowel ?? null"
+        :trajectory-tone="trajectoryTone"
       >
         <template #score-actions>
           <button type="button" class="vs-btn vs-btn--ghost" @click="playRecording">

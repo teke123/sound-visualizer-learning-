@@ -3,7 +3,9 @@
 - compute_standard_curve 的 referenceRegion：参考值 v2（含每元音标准差）下发 67% 覆盖率
   z 空间置信椭圆顶点；缺标准差或样本不足时不下发参考区，结果侧按不可用处理；
 - 评分管线的 result.formants：ok 分支与三种 not_available 分支（无参考元音区 /
-  测量不可靠 / 未完成元音空间标定）。
+  测量不可靠 / 未完成元音空间标定）；
+- 评分管线的 result.curve：关卡 standardCurve 传入 analyze_user_curve，
+  结果逐音节携带标准参考段、参考音域与示范媒体 id。
 
 测试语料用仓库内对齐语料（docs/声学图像提取）；数据库用内存 SQLite，
 不触碰 backend/data 业务库。运行：backend/ 目录下 pytest test_result_formants.py。
@@ -290,3 +292,29 @@ def test_formants_not_available_with_unreliable_measurement(monkeypatch, tmp_pat
                            snapshot_vowel_space=USER_VOWEL_SPACE)
     assert result['formants']['status'] == 'not_available'
     assert '测量不可靠' in result['formants']['note']
+
+
+# ---------------- 评分管线 result.curve 携带标准参考 ----------------
+
+def test_result_curve_carries_standard_reference(monkeypatch, tmp_path, curve_db, a1_samples):
+    """run_pipeline 把关卡 standardCurve 传给 analyze_user_curve：结果曲线
+    逐音节携带标准参考段（frames 同源下发），并带上参考音域与示范媒体 id
+    （前端标准曲线叠加与「按我的音域听标准」依赖这三个字段）。"""
+    from app.content import usecases as content_uc
+
+    standard = content_uc.compute_standard_curve(curve_db, _curve_content("spk_v2"))
+    assert standard is not None and standard.get("segments")
+    content = _vowel_level_content(_reference_region_dict())
+    content["standardCurve"] = standard
+    result = _run_pipeline(monkeypatch, tmp_path, a1_samples,
+                           level_content=content,
+                           snapshot_vowel_space=USER_VOWEL_SPACE)
+    curve = result['curve']
+    assert curve['status'] == 'ok'
+    assert curve['referenceRange'] == standard['referenceRange']
+    assert curve['sampleMediaId'] == standard['sampleMediaId']
+    ref = curve['segments'][0]['reference']
+    assert ref is not None
+    assert ref['frames'] == standard['segments'][0]['frames']
+    assert ref['analysisStart'] is not None and ref['analysisEnd'] is not None
+    assert ref['quality']['validFrames'] >= 2

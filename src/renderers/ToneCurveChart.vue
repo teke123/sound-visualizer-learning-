@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ToneCurveChart：结果音高曲线（degree 1-5 五度坐标 / 相对半音 / Hz 三视图，
+ * ToneCurveChart：结果音高曲线（degree 1-5 五度坐标 / Hz 双视图，
  * 按音节分段拼接）。
  * - 「我的曲线」与「标准曲线」同屏叠加：原生网格帧、connectNulls:false，
  *   静音/清音缺口自然断开；可靠段实线、低置信度段同色点线（共享图例）。
@@ -20,7 +20,7 @@ import { splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegme
 
 echartsUse([LineChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
 
-type ViewMode = 'degree' | 'st' | 'hz'
+type ViewMode = 'degree' | 'hz'
 
 const props = defineProps<{
   curve: ResultCurve
@@ -69,10 +69,6 @@ function sideRange(side: 'user' | 'reference'): { fLo: number; fHi: number } | n
   return r && typeof r.fLo === 'number' && typeof r.fHi === 'number' ? { fLo: r.fLo, fHi: r.fHi } : null
 }
 
-function relSt(hz: number, range: { fLo: number; fHi: number }): number {
-  return 12 * Math.log2(hz / Math.sqrt(range.fLo * range.fHi))
-}
-
 /** 单侧曲线 → 绘图点列（x = 音节序号 + 音节内相对时间 u） */
 function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined, range: { fLo: number; fHi: number } | null): Pt[] {
   const s = side ?? null
@@ -84,7 +80,6 @@ function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined
     let y: number | null = null
     if (fr.hz != null) {
       if (view.value === 'degree') y = fr.degree ?? null
-      else if (view.value === 'st') y = range ? relSt(fr.hz, range) : null
       else y = fr.hz
     }
     return { x: segIndex + Math.min(Math.max(u, 0), 1), y, conf: fr.confidence ?? 0, src: fr.source ?? null }
@@ -93,11 +88,6 @@ function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined
 
 interface SegMeta {
   syllable: string
-  toneValue?: number | null
-  chao?: string | null
-  userDur?: number | null
-  refDur?: number | null
-  hasNewData: boolean
 }
 
 const segments = computed(() => {
@@ -106,21 +96,10 @@ const segments = computed(() => {
   const userRange = sideRange('user')
   const refRange = sideRange('reference')
   for (const seg of props.curve.segments ?? []) {
-    const user = sidePoints(idx, seg.user, userRange)
-    const ref = sidePoints(idx, seg.reference, refRange ?? userRange)
-    const userSide = seg.user ?? null
-    const refSide = seg.reference ?? null
     out.push({
-      meta: {
-        syllable: seg.syllable ?? '',
-        toneValue: seg.toneValue,
-        chao: userSide?.chao ?? undefined,
-        userDur: userSide?.analysisDuration ?? userSide?.duration ?? null,
-        refDur: refSide?.analysisDuration ?? refSide?.duration ?? null,
-        hasNewData: !!(userSide?.frames?.length),
-      },
-      user,
-      ref,
+      meta: { syllable: seg.syllable ?? '' },
+      user: sidePoints(idx, seg.user, userRange),
+      ref: sidePoints(idx, seg.reference, refRange ?? userRange),
     })
     idx += 1
   }
@@ -140,15 +119,13 @@ const allY = computed(() => {
 
 const yMin = computed(() => {
   const ys = allY.value
-  if (!ys.length) return view.value === 'degree' ? 0.5 : 0
-  if (view.value === 'degree') return Math.min(0.5, Math.floor(Math.min(...ys) * 2) / 2)
-  return Math.floor(Math.min(...ys))
+  if (!ys.length) return 0.5
+  return Math.min(0.5, Math.floor(Math.min(...ys) * 2) / 2)
 })
 const yMax = computed(() => {
   const ys = allY.value
-  if (!ys.length) return view.value === 'degree' ? 5.5 : 1
-  if (view.value === 'degree') return Math.max(5.5, Math.ceil(Math.max(...ys) * 2) / 2)
-  return Math.ceil(Math.max(...ys))
+  if (!ys.length) return 5.5
+  return Math.max(5.5, Math.ceil(Math.max(...ys) * 2) / 2)
 })
 
 const DEGREE_LABELS = ['1（低）', '2（半低）', '3（中）', '4（半高）', '5（高）']
@@ -204,9 +181,7 @@ const option = computed(() => {
     tooltip: {
       trigger: 'axis' as const,
       valueFormatter: (value: unknown) =>
-        view.value === 'hz' ? `${Number(value).toFixed(0)} Hz`
-          : view.value === 'st' ? `${Number(value).toFixed(1)} ST`
-            : `五度 ${Number(value).toFixed(2)}`,
+        view.value === 'hz' ? `${Number(value).toFixed(0)} Hz` : `五度 ${Number(value).toFixed(2)}`,
     },
     xAxis: {
       type: 'value' as const,
@@ -222,13 +197,6 @@ const option = computed(() => {
     yAxis: (() => {
       if (view.value === 'hz') {
         return { type: 'log' as const, name: 'Hz（对数）', min: 50, max: 800, splitLine: { show: true, lineStyle: { color: '#e4eef7' } } }
-      }
-      if (view.value === 'st') {
-        return {
-          type: 'value' as const, name: '相对半音（音域中心 = 0）',
-          min: yMin.value, max: yMax.value,
-          splitLine: { show: true, lineStyle: { color: '#e4eef7' } },
-        }
       }
       return {
         type: 'value' as const, name: '五度值',
@@ -310,20 +278,6 @@ const humCursorX = computed<number | null>(() => {
   }
   return null
 })
-
-/** 音节实际时长对比文本（图表下方） */
-const durationNotes = computed(() =>
-  segments.value
-    .filter((s) => s.meta.userDur != null || s.meta.refDur != null)
-    .map((s) => {
-      const u = s.meta.userDur
-      const r = s.meta.refDur
-      const ratio = u != null && r ? `（我的/标准 = ${(u / r).toFixed(2)}）` : ''
-      return `「${s.meta.syllable || '·'}」我 ${u != null ? `${u.toFixed(2)} 秒` : '—'}，`
-        + `标准 ${r != null ? `${r.toFixed(2)} 秒` : '—'}${ratio}`
-        + (s.meta.chao ? `，近似调值 ${s.meta.chao}` : '')
-    }),
-)
 </script>
 
 <template>
@@ -336,14 +290,14 @@ const durationNotes = computed(() =>
       <div class="chart-toolbar">
         <div class="view-switch" role="tablist" aria-label="纵轴坐标切换">
           <button
-            v-for="m in (['degree', 'st', 'hz'] as const)"
+            v-for="m in (['degree', 'hz'] as const)"
             :key="m"
             type="button"
             class="view-btn"
             :class="{ active: view === m }"
             @click="view = m"
           >
-            {{ m === 'degree' ? '五度值 (1–5)' : m === 'st' ? '相对半音 (ST)' : '频率 (Hz)' }}
+            {{ m === 'degree' ? '五度值 (1–5)' : '频率 (Hz)' }}
           </button>
         </div>
         <div class="legend-chips">
@@ -357,10 +311,6 @@ const durationNotes = computed(() =>
       </div>
 
       <VChart ref="chartRef" :option="option" :style="{ height: chartHeight, width: '100%' }" autoresize />
-
-      <div v-if="durationNotes.length" class="duration-notes">
-        <p v-for="(note, i) in durationNotes" :key="i">{{ note }}</p>
-      </div>
 
       <div v-if="humReady" class="hum-row">
         <button
@@ -381,7 +331,6 @@ const durationNotes = computed(() =>
         >
           {{ player.isCurrent('hum:ref-remap') ? '⏸ 停止' : '🎵 按我的音域听标准' }}
         </button>
-        <span class="hum-hint">哼鸣只保留音高旋律，用于 A/B 对比起伏与拐点</span>
       </div>
     </template>
   </div>
@@ -456,12 +405,6 @@ const durationNotes = computed(() =>
     &.dashed
       border-top: 2.5px dashed #93a8c4
 
-.duration-notes
-  font-size: 12px
-  color: var(--vs-mute)
-  p
-    margin: 2px 0
-
 .hum-row
   display: flex
   align-items: center
@@ -478,8 +421,4 @@ const durationNotes = computed(() =>
   color: var(--vs-coffee)
   font-size: 13px
   cursor: pointer
-
-.hum-hint
-  font-size: 12px
-  color: var(--vs-mute)
 </style>

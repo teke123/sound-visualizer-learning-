@@ -40,7 +40,7 @@ def test_standard_rate_and_provider_copy(tmp_path):
     before = source.read_bytes()
     transcode.normalize_to_wav(source, normalized)
     with wave.open(str(normalized)) as w:
-        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (44100, 1, 2)
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (48000, 1, 2)
         assert w.getnframes() == SR
     pcm = np.frombuffer(_read_pcm(str(normalized)), '<i2')
     assert len(pcm) == 16000
@@ -225,21 +225,59 @@ def test_two_syllables_have_prosody(pa):
     assert sum(s['duration_share'] for s in a.syllables) == pytest.approx(1., abs=.002)
 
 
-def test_fv1_personal_vowel_space():
-    alignments = load_alignment(CORPUS/'对齐结果/alignment.json')
+def _sustained_recording(formants, seconds=2.5):
+    """合成持续元音（声门脉冲串过四组二阶谐振器）包装为带韵母对齐的 Recording。"""
+    from scipy.signal import lfilter
+    sr = SR
+    n = int(seconds * sr)
+    src = np.zeros(n)
+    src[::int(round(sr / 130.0))] = 1.0
+    x = np.zeros(n)
+    for freq, bw in zip(formants, (70., 90., 120., 150.)):
+        r = np.exp(-np.pi * bw / sr)
+        theta = 2 * np.pi * freq / sr
+        x += lfilter([1 - r], [1, -2 * r * np.cos(theta), r * r], src)
+    x = .3 * x / np.max(np.abs(x))
+    aln = Alignment('synthetic.wav', 'test', seconds,
+                    [SyllableSeg('元', 'yuan1', .05, seconds - .05,
+                                 [PhoneSeg('_v', 'initial', .05, .1),
+                                  PhoneSeg('a', 'final', .1, seconds - .05)])])
+    return Recording(x, aln, signal_quality=QUALITY)
+
+
+def test_personal_vowel_space_anchor_entry():
+    """对齐语料入口：每元音两条合成持续元音 → personal-anchors-v3 结构。"""
     recordings = {}
-    for vowel, stem in [('i', 'yi1'), ('u', 'wu1'), ('a', 'a1'), ('ü', 'yu2')]:
-        name = f'{stem}_FV1.wav'
-        recordings[vowel] = load_recording(CORPUS/'样本/FV1'/name, alignments[name], signal_quality=QUALITY)
+    for vowel, formants in [('i', (300., 2300., 3000., 3800.)),
+                            ('u', (400., 1000., 2400., 3400.)),
+                            ('a', (800., 1300., 2600., 3600.)),
+                            ('ü', (300., 1700., 2400., 3400.))]:
+        rec = _sustained_recording(formants)
+        recordings[vowel] = [rec, deepcopy(rec)]
     space = calibrate_vowel_space(recordings)
-    assert 4500 <= space['speaker_max_formant'] <= 6300
-    assert space['a']['f1Mean'] > space['i']['f1Mean']
-    assert space['i']['f2Mean'] > space['u']['f2Mean']
-    low, high = formant_core.BANDWIDTH_RANGE_HZ
+    assert space['algorithmVersion'] == 'personal-anchors-v3'
+    assert 4500 <= space['speaker_max_formant'] <= 5500   # 合成基频 130 Hz → 男声上限
+    anchors = space['anchors']
+    assert anchors['a']['f1Median'] > anchors['i']['f1Median']
+    assert anchors['i']['f2Median'] > anchors['u']['f2Median']
     for vowel in ('a', 'i', 'u', 'ü'):
-        assert space[vowel]['f4Mean'] > space[vowel]['f3Mean'] > space[vowel]['f2Mean']
-        assert all(low <= space[vowel][f'b{k}Mean'] <= high for k in range(1, 5))
+        entry = anchors[vowel]
+        assert entry['f4Median'] > entry['f3Median'] > entry['f2Median'] > entry['f1Median']
+        assert entry['nSamples'] == 2 and len(entry['takes']) == 2
+        assert entry['dispersion']['nEffective'] == 2
+        assert all(entry[f'{k}Std'] == 0.0 for k in ('f1', 'f2', 'f3', 'f4'))  # 同一条录音 ×2
+    assert set(space['global']) == {'mean1', 'std1', 'mean2', 'std2',
+                                    'mean3', 'std3', 'mean4', 'std4'}
+    assert space['global']['std1'] > 0
+    # 个人结构经登记边界换算得到参考发音人 v2
+    from app.acoustics.pronunciation_figures.vowel_space import reference_speaker_v2
+    v2 = reference_speaker_v2(space)
+    for vowel in ('a', 'i', 'u', 'ü'):
+        assert v2[vowel]['f1Mean'] == anchors[vowel]['f1Median']
+        assert v2[vowel]['nSamples'] == 2
+    assert v2['overall']['f1Mean'] == space['global']['mean1']
     name = 'xiao1_FV1.wav'
+    alignments = load_alignment(CORPUS/'对齐结果/alignment.json')
     sample = analyze(load_recording(CORPUS/'样本/FV1'/name, alignments[name],
                                     vowel_norm=space, formant_ceiling_hz=space['speaker_max_formant'],
                                     signal_quality=QUALITY))

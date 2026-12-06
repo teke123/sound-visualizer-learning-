@@ -5,7 +5,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from app import config
-from app.acoustics import analysis, f0_pipeline
+from app.acoustics import analysis, f0_pipeline, transcode
 from app.acoustics.models import AudioRow
 from app.acoustics.usecases import audio_path, mark_deleted as mark_audio_deleted
 from app.db import JSONText, get_session, now
@@ -80,7 +80,13 @@ def snapshot_dict(row: PitchRangeRow) -> dict:
 
 def calibrate_path(path, syllables: list[dict]) -> dict:
     """纯计算：WAV + 标定文本（[{text, pinyin}]，读音以标注为准）→ 音高音域
-    + 元音空间（不写库）。供用户标定与参考发音人登记共用。"""
+    + 参考发音人 v2 元音空间（不写库）。参考发音人登记路径（admin 登记用）。
+
+    元音空间逐音节测量后按主元音分组，由登记边界纯函数
+    vowel_space.reference_speaker_v2 换算为 v2 存储结构（跨条中位数与标准
+    差）。单音节时长不足稳态窗（1 s），不适用标定会话的自动最优稳态段取值，
+    仍用每段 30%–70% 核心区的稳态统计。
+    """
     signal = analysis.check_signal(path, purpose="calibration")
     if signal.verdict != "pass":
         return {"ok": False, "reason": _signal_advice(signal), "signal": signal.to_dict()}
@@ -122,29 +128,26 @@ def calibrate_path(path, syllables: list[dict]) -> dict:
     f_lo, f_hi = rng
 
     formants = analysis.extract_formants(path)
-    vowel_space: dict = {}
-    f1_all, f2_all = [], []
+    samples = transcode.read_pcm_samples(path)
+    takes_by_vowel: dict[str, list[dict]] = {}
     for i, seg in enumerate(segments):
-        stats = analysis.formant_stats_in_segments(formants, [seg])
+        stats = analysis.formant_stats_in_segments(formants, [seg], samples)
         if not stats:
             continue
         exp = expected[i] if i < len(expected) else None
         vowel = main_vowel(exp.get("plain", "")) if exp else None
         if vowel:
-            vowel_space[vowel] = {"f1Mean": stats["f1Mean"], "f2Mean": stats["f2Mean"]}
-        f1_all.append(stats["f1Mean"])
-        f2_all.append(stats["f2Mean"])
-    missing = [v for v in ("a", "o", "e", "i", "u", "ü") if v not in vowel_space]
+            takes_by_vowel.setdefault(vowel, []).append(
+                {"f1": stats["f1Mean"], "f2": stats["f2Mean"]})
+    missing = [v for v in ("a", "o", "e", "i", "u", "ü") if v not in takes_by_vowel]
     if missing:
         return {"ok": False,
                 "reason": "没有听全六个单韵母（缺 " + "、".join(missing) + "），请按标定文本逐字朗读",
                 "signal": signal.to_dict()}
-    vowel_space["overall"] = {
-        "f1Mean": round(float(np.mean(f1_all)), 1), "f2Mean": round(float(np.mean(f2_all)), 1),
-        "f1Std": round(float(np.std(f1_all)), 1) or 1.0, "f2Std": round(float(np.std(f2_all)), 1) or 1.0,
-    }
+    from app.acoustics.pronunciation_figures.vowel_space import reference_speaker_v2
+
     return {"ok": True, "fLo": round(f_lo, 1), "fHi": round(f_hi, 1),
-            "vowelSpace": vowel_space, "signal": signal.to_dict()}
+            "vowelSpace": reference_speaker_v2(takes_by_vowel), "signal": signal.to_dict()}
 
 
 def _signal_advice(signal) -> str:  # noqa: ANN001

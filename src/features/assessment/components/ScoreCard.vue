@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** ScoreCard：分数展示（FR-1002）：综合分大字 + 声母/韵母/声调三项分项进度条。
- *  分数只表示本关本次录音，不折算总榜。分项无音节时缺省。 */
+/** ScoreCard：分数展示（FR-1002）：综合分大字 + 声韵/声调两项分项进度条。
+ *  分项为讯飞卷面分（声韵分是声母+韵母合并口径）；卷面缺分项时缺省。 */
 import { computed } from 'vue'
 import type { ScoreBreakdown } from '@/api'
 
@@ -18,8 +18,7 @@ const overall = computed(() => band(props.score.overall))
 const overallRounded = computed(() => Math.round(props.score.overall))
 
 const parts = computed(() => [
-  { key: 'initial', label: '声母', value: props.score.initial },
-  { key: 'final', label: '韵母', value: props.score.final },
+  { key: 'phone', label: '声韵', value: props.score.phone },
   { key: 'tone', label: '声调', value: props.score.tone },
 ] as const)
 

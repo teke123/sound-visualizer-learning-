@@ -26,9 +26,9 @@ class SyllableEval:
 class ProviderResult:
     provider_version: str
     overall_score: float = 100.0
-    # 全维度分（诊断用）：讯飞 accuracy/fluency/integrity/phone/emotion 等
-    # 原样保留，命名与 Provider 上报一致；mock 不填。
-    # 声母/韵母/声调分项由规则层按音节三项判定通过率推导，不在 Provider 层。
+    # 全维度分：讯飞卷面 *_score 原样保留（total/phone/tone/accuracy/fluency/
+    # integrity/emotion 等），命名与 Provider 上报一致；mock 按自身判定填
+    # phone_score/tone_score。结果页分数拆分直接取这里的 phone/tone 卷面分。
     scores: dict = field(default_factory=dict)
     # 朗读维检错（FR-1301 维度二）：漏读/增读/回读/替换/乱读
     reading: dict = field(default_factory=lambda: {

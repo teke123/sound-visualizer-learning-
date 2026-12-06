@@ -732,7 +732,7 @@ def _chao_from_comparison(comp: list[dict]):
 # ---------------- 哼鸣合成（docs §5.2，接入 tone_py.sonify）----------------
 
 def sonify_frames(frames: list[dict], *, remap_range: tuple[float, float] | None = None,
-                  duration: float | None = None, fs: int = 44100) -> bytes:
+                  duration: float | None = None, fs: int = 48000) -> bytes:
     """绘图帧 → WAV 音高哼鸣。
 
     连续有效段分别用 sonify_f0（三共振峰级联合成器，中性元音 /a/）合成，

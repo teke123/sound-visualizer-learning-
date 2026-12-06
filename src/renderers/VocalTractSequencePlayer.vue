@@ -3,6 +3,7 @@
  * VocalTractSequencePlayer：VTL 声道构音动画序列播放器（FR-603 构形内容媒体，component = 'vtl-sequence'）。
  * 播放全音节构音动画（public/articulation/animations，任务 03 离线逐帧烘焙，20 帧/秒）：
  * 播放/暂停、循环、0.25×/0.5×/1× 变速、进度拖动、逐帧步进。
+ * 循环回绕时在尾段 0.25s 内把显示几何与首帧平滑混合（blendFrames），避免喉位等部位硬切跳变。
  *
  * 数据来源：音节键 → 动画索引校验 → 单序列 JSON 懒加载（进程级缓存，索引先行）。
  * 音节键来源：props.syllable（外部驱动）或经 ArticulationFigure 注册表挂载时媒体条目的
@@ -26,7 +27,7 @@ import {
   syllableFromMediaId,
   type VtlSequence,
 } from './vocalTractData'
-import { buildVocalTractPaths, type VtlHeadContext, type VocalTractPaths } from './vocalTractRenderer'
+import { blendFrames, buildVocalTractPaths, type VtlHeadContext, type VocalTractPaths } from './vocalTractRenderer'
 import VocalTractScene from './VocalTractScene.vue'
 
 const props = defineProps<{
@@ -84,18 +85,31 @@ let playheadSec = 0
 let last = 0
 let rafHandle = 0
 
+/** 循环回绕过渡窗长（序列时间秒）：尾段与首帧做几何混合，避免硬切跳变 */
+const LOOP_BLEND_SEC = 0.25
+/** 当前回绕过渡混合权重（0 = 正常帧，1 = 完全等同于首帧）；仅循环播放尾段生效 */
+const loopBlend = ref(0)
+
 const frameCount = computed(() => sequence.value?.frame_count ?? 0)
 const durationSec = computed(() =>
   sequence.value ? sequenceDurationSec(sequence.value.frame_count, sequence.value.fps) : 0,
 )
-const currentTime = computed(() => (sequence.value ? sequence.value.frames[frameIndex.value]?.t ?? 0 : 0))
 const currentFrame = computed(() => sequence.value?.frames[frameIndex.value] ?? null)
 
 const paths = computed<VocalTractPaths | null>(() => {
   if (!sequence.value || !headCtx.value) return null
   const frame = sequence.value.frames[frameIndex.value]
-  return frame ? buildVocalTractPaths(frame, headCtx.value) : null
+  if (!frame) return null
+  // 循环尾段：显示几何按平滑权重与首帧混合；权重达 1 时与回绕后的首帧无缝衔接
+  const geometry = loopBlend.value > 0 ? blendFrames(frame, sequence.value.frames[0]!, loopBlend.value) : frame
+  return buildVocalTractPaths(geometry, headCtx.value)
 })
+
+/** smoothstep 缓动（0..1） */
+function easeBlend(u: number): number {
+  const t = Math.max(0.0, Math.min(1.0, u))
+  return t * t * (3.0 - 2.0 * t)
+}
 
 function setPlaying(next: boolean) {
   playing.value = next
@@ -117,6 +131,7 @@ function seek(index: number) {
   if (!seq) return
   frameIndex.value = clampFrameIndex(index, seq.frame_count)
   playheadSec = frameIndex.value / seq.fps
+  loopBlend.value = 0
 }
 
 function stepFrame(delta: number) {
@@ -146,10 +161,16 @@ function tick(now: number) {
     } else {
       playheadSec = maxSec
       frameIndex.value = seq.frame_count - 1
+      loopBlend.value = 0
       setPlaying(false)
       return
     }
   }
+  // 循环尾段与首帧的几何混合：权重随尾窗进度升至 1（完全等同首帧），回绕后归 0，无缝衔接
+  loopBlend.value =
+    looping.value && maxSec > LOOP_BLEND_SEC
+      ? easeBlend((playheadSec - (maxSec - LOOP_BLEND_SEC)) / LOOP_BLEND_SEC)
+      : 0
   const nextIdx = frameIndexAtTime(playheadSec, seq.fps, seq.frame_count)
   if (nextIdx !== frameIndex.value) frameIndex.value = nextIdx
   rafHandle = requestAnimationFrame(tick)
@@ -193,12 +214,6 @@ onBeforeUnmount(() => {
 })
 
 /* ------------------------------ 状态栏 ------------------------------ */
-
-const frameCounter = computed(() => {
-  const seq = sequence.value
-  if (!seq) return ''
-  return `帧 ${frameIndex.value + 1} / ${seq.frame_count} · ${currentTime.value.toFixed(2)}s`
-})
 </script>
 
 <template>
@@ -216,7 +231,6 @@ const frameCounter = computed(() => {
       <div class="stage-row">
         <span class="stage-pill">{{ currentFrame?.active_label ?? '' }}</span>
         <span class="phase-pill">{{ currentFrame?.phase ?? '' }}</span>
-        <span class="frame-counter">{{ frameCounter }}</span>
       </div>
 
       <div class="timeline">
@@ -295,12 +309,6 @@ const frameCounter = computed(() => {
   font-size: 12px
   background: var(--vs-soft)
   color: var(--vs-ink2)
-
-.frame-counter
-  margin-left: auto
-  font-family: Consolas, 'Courier New', monospace
-  font-size: 12.5px
-  color: var(--vs-sub)
 
 .timeline
   .progress

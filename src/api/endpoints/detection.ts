@@ -6,13 +6,13 @@ import type {
   CalibrationSessionView,
   CalibrationTakeOutcome,
   F0Response,
+  FormantTrajectoryResponse,
   FormantsResponse,
   PitchCalibrationInfo,
   PronunciationAdviceResult,
   RecordingDeleted,
   RecordingSubmitResponse,
   RecordingWithResult,
-  VoiceQualityResponse,
 } from '../generated/types'
 
 export interface SubmitRecordingPayload {
@@ -44,11 +44,10 @@ export const detectionApi = {
   rawFormants(audioId: string) {
     return apiRequest<FormantsResponse>(`/audio/${encodeURIComponent(audioId)}/formants`)
   },
-  /** 发声质量五指标测量（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜），整段或指定区间 */
-  voiceQuality(audioId: string, interval: { startSec?: number; endSec?: number } = {}) {
-    const body = Object.keys(interval).length > 0 ? interval : undefined
-    return apiRequest<VoiceQualityResponse>(
-      `/audio/${encodeURIComponent(audioId)}/voice-quality`, { method: 'POST', body })
+  /** 本次录音的共振峰轨迹（Praat Burg，保留真实时间戳，归一化由前端做） */
+  getFormantTrajectory(audioId: string) {
+    return apiRequest<FormantTrajectoryResponse>(
+      `/audio/${encodeURIComponent(audioId)}/formant-trajectory`)
   },
 
   getCalibration() {
@@ -64,12 +63,18 @@ export const detectionApi = {
     return apiRequest<CalibrationSessionView>(
       `/pitch-calibration/sessions/${encodeURIComponent(sessionId)}`)
   },
-  /** 提交单条标定录音并验收：accepted / retry_take / additional_take_required / vowel_dispersed */
+  /** 提交单条标定录音并验收：accepted / retry_take / additional_take_required / pending_decision */
   submitCalibrationTake(payload: CalibrationTakePayload) {
     const { sessionId, ...body } = payload
     return apiRequest<CalibrationTakeOutcome>(
       `/pitch-calibration/sessions/${encodeURIComponent(sessionId)}/takes`,
       { method: 'POST', body })
+  },
+  /** 待决断条目的人工决断：adopt 采纳 / reject 重录本条 / discard_vowel 作废本元音全部 */
+  decideCalibrationTake(sessionId: string, action: 'adopt' | 'reject' | 'discard_vowel') {
+    return apiRequest<CalibrationSessionView>(
+      `/pitch-calibration/sessions/${encodeURIComponent(sessionId)}/decision`,
+      { method: 'POST', body: { action } })
   },
   /** 任务齐备后启动最终计算；幂等，重复请求返回同一计算状态 */
   completeCalibrationSession(sessionId: string) {

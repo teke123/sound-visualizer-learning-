@@ -162,12 +162,8 @@ def analyze_user_curve(wav_path: str, provider: ProviderResult,
         syll = provider.syllables[i] if i < len(provider.syllables) else None
         ref_in = ref_segments[i] if i < len(ref_segments) else None
         ref_side = None
-        if ref_in is not None:
-            if ref_in.get("frames") is not None:
-                ref_side = {k: ref_in[k] for k in _REF_FIELDS if k in ref_in}
-            elif ref_in.get("points"):     # 历史 0-5 T 值曲线（版本转换见前端）
-                ref_side = {"points": ref_in["points"],
-                            "t0": ref_in.get("t0"), "t1": ref_in.get("t1")}
+        if ref_in is not None and ref_in.get("frames") is not None:
+            ref_side = {k: ref_in[k] for k in _REF_FIELDS if k in ref_in}
         segments.append({
             "syllable": (syll.text if syll else seg.get("syllable")) or "",
             "toneValue": syll.tone_value if syll else None,
@@ -307,19 +303,13 @@ def analyze_vot(user_wav: str, user_f0: F0Result, reference_wav: str,
 
 
 def _score_breakdown(provider: ProviderResult) -> dict:
-    """分数拆分：整体分来自供应商整卷总分；声母/韵母/声调为音节级
-    三项判定（initial_ok/final_ok/tone_ok）的通过率（百分比，1 位小数），
-    无音节时三个分项为 None。分项是主要展示维度，整体分为次要。"""
-    syllables = provider.syllables
-    if not syllables:
-        return {"overall": provider.overall_score,
-                "initial": None, "final": None, "tone": None}
-    n = len(syllables)
+    """分数拆分：全部取讯飞卷面分——overall=total_score；phone=phone_score
+    （声韵分，讯飞不区分声母/韵母）；tone=tone_score。卷面缺某分项时该项
+    为 None（前端显示「本关不比」）。分项是主要展示维度，整体分为次要。"""
     return {
         "overall": provider.overall_score,
-        "initial": round(100.0 * sum(1 for s in syllables if s.initial_ok) / n, 1),
-        "final": round(100.0 * sum(1 for s in syllables if s.final_ok) / n, 1),
-        "tone": round(100.0 * sum(1 for s in syllables if s.tone_ok) / n, 1),
+        "phone": provider.scores.get("phone_score"),
+        "tone": provider.scores.get("tone_score"),
     }
 
 
@@ -334,7 +324,7 @@ def build_phenomena_and_four_steps(
 ) -> tuple[list[dict], list[dict], dict | None]:
     """现象（本关允许标签）→ 四步（本关模板优先，全局兜底）→ 分数。
 
-    分数（整体 + 声母/韵母/声调分项）只在 "score" 属于本关 allowedMetrics
+    分数（整体 + 讯飞声韵/声调卷面分项）只在 "score" 属于本关 allowedMetrics
     时输出。dialect_background（FR-1007）：登记过的背景在对应环节现象的 cue
     后追加一句常见偏误提示，不改现象与分数；未登记背景不追加。
     """

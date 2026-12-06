@@ -130,7 +130,6 @@ const ariaLabel = computed(() => props.label ?? props.title)
       <!-- 左上角叠加标题框 -->
       <rect class="caption-box" x="-9.05" y="-3.41" width="10.20" height="0.70" rx="0.18" />
       <text class="caption-title" x="-8.85" y="-2.90">{{ title }}</text>
-      <text class="provenance" x="5.50" y="9.05" text-anchor="end">VocalTractLab / m10-r21 / JD2 · 嘴唇朝左</text>
     </g>
   </svg>
 </template>
@@ -154,7 +153,6 @@ const ariaLabel = computed(() => props.label ?? props.title)
   --vt-epiglottis-edge: var(--vs-mute)
   --vt-airway: var(--vs-green)
   --vt-caption-ink: var(--vs-ink)
-  --vt-caption-sub: var(--vs-sub)
   display: block
   width: 100%
   height: auto
@@ -267,9 +265,4 @@ const ariaLabel = computed(() => props.label ?? props.title)
   font-family: var(--vs-font)
   font-size: 0.46px
   font-weight: 600
-
-.provenance
-  fill: var(--vt-caption-sub)
-  font-family: var(--vs-font)
-  font-size: 0.24px
 </style>

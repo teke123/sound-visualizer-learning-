@@ -28,7 +28,7 @@ interface LevelSeed {
   promptText: string
 }
 
-/** ma 四声拼读关：构形内容走真实形态（VTL 剖面与构音动画 + 三维模型），与后端种子同口径 */
+/** ma 四声拼读关：构形内容走真实形态（VTL 剖面与构音动画），与后端种子同口径 */
 const MA_LEVEL_IDS = new Set(['L30', 'L31', 'L32', 'L33'])
 
 /**
@@ -305,7 +305,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
         },
         articulation: MA_LEVEL_IDS.has(seed.id)
           ? {
-              // ma 四声关：真实内容形态 —— VTL 声道剖面与构音动画 + 3D 声带振动（内置组件渲染）+ 三维模型
+              // ma 四声关：真实内容形态 —— VTL 声道剖面与构音动画 + 3D 声带振动（内置组件渲染）
               media: [
                 ...MA_VTL_MEDIA,
                 {
@@ -315,7 +315,6 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
                   altText: '声带振动三维示意（喉镜俯视，随示范音基频慢动作振动）',
                 },
               ],
-              model3dMediaId: `model3d-${seed.id}-mouth`,
             }
           : {
               media: [
@@ -326,7 +325,6 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
                 },
                 ...vtlMediaEntries(seed.id),
               ],
-              model3dMediaId: `model3d-${seed.id}-mouth`,
             },
         demos: (['FV1', 'FV2', 'FV3', 'MV1', 'MV2', 'MV3'] as const).map((spk) => ({
           mediaId: `aud-${seed.id}-demo-${spk}`,

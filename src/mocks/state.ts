@@ -24,13 +24,13 @@ export interface MockSession {
   calibration: { status: 'none' | 'personal' }
 }
 
-/** 标定会话的单条录音（个人标定流程改造方案） */
+/** 标定会话的单条录音（个人标定流程改造方案：pending = 待人工决断条目） */
 export interface MockCalibrationTake {
   audioId: string
   kind: 'vowel' | 'pitch'
   vowel: string | null
   ordinal: number
-  status: 'accepted' | 'replaced'
+  status: 'accepted' | 'replaced' | 'pending'
   measurements: Record<string, unknown>
   createdAt: string
 }
@@ -218,7 +218,7 @@ function buildVot(levelId: string): AssessmentResult['vot'] {
 
 export function buildResult(levelId: string, audioId: string, qualityTips: boolean): AssessmentResult {
   const level = LEVEL_DETAILS[levelId]
-  // 分数拆分：声母/韵母/声调为音节三项判定通过率（主），综合分为次（与后端同口径）
+  // 分数拆分：声韵/声调为讯飞卷面分项（主），综合分为整卷总分（与后端同口径）
   const overall = Math.min(98, 62 + (hashOf(audioId) % 34))
   const sub = (salt: string, delta: number) => {
     const v = overall + delta - (hashOf(`${audioId}:${salt}`) % 7)
@@ -226,8 +226,7 @@ export function buildResult(levelId: string, audioId: string, qualityTips: boole
   }
   const score = {
     overall: Math.round(overall * 10) / 10,
-    initial: sub('initial', 3),
-    final: sub('final', 0),
+    phone: sub('phone', 3),
     tone: sub('tone', -2),
   }
   if (qualityTips) {

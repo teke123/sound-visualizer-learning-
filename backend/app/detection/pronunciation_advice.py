@@ -39,7 +39,11 @@ class AdviceRequest:
 
 
 def plan_request(provider, detection: dict, practice: list[str]) -> AdviceRequest | None:
-    """Use explicit phone results; missing diagnostics do not count as passed."""
+    """Use explicit phone results; missing diagnostics do not count as passed.
+
+    音节/词层 dp_message 非 0（漏/增/回/替整个音节）时部位判定不可信，
+    该音节不出证据；音素层 dp 非 0（如韵母被替换）只判所在部位错，
+    声调仍以该音素 perr_msg 为准。"""
     if not provider.provider_version.startswith("xfyun") or provider.reading.get("disordered"):
         return None
     try:
@@ -55,18 +59,34 @@ def plan_request(provider, detection: dict, practice: list[str]) -> AdviceReques
     for index, (target, actual) in enumerate(zip(expected, provider.syllables)):
         phones = actual.detail.get("phones") or []
         checked = {}
-        if not any(actual.detail.get(k) for k in ("dpMessage", "wordDpMessage", "syllableDpMessage")) and all(
-                phone.get("dpMessage", 0) == 0 for phone in phones):
-            initials = [p["perrMsg"] for p in phones if p.get("part") == "initial"
-                        and not (p.get("content") or "").startswith("_")
-                        and p.get("perrMsg") in (0, 1)]
-            finals = [p["perrMsg"] for p in phones if p.get("part") == "final"
-                      and p.get("perrMsg") in (0, 1, 2, 3)]
+        if not any(actual.detail.get(k) for k in ("dpMessage", "wordDpMessage", "syllableDpMessage")):
+            initials, finals, tones = [], [], []
+            for p in phones:
+                perr = p.get("perrMsg")
+                if p.get("part") == "initial":
+                    if not (p.get("content") or "").startswith("_"):
+                        if p.get("dpMessage", 0) != 0 or perr == 1:
+                            initials.append(True)
+                        elif perr == 0:
+                            initials.append(False)
+                elif p.get("part") == "final":
+                    if p.get("dpMessage", 0) != 0:
+                        finals.append(True)            # 音素被替换：韵母判错
+                        if perr in (2, 3):
+                            tones.append(True)         # 引擎同时明确声调错
+                    elif perr in (1, 3):
+                        finals.append(True)
+                        if perr == 3:
+                            tones.append(True)
+                    elif perr in (0, 2):
+                        finals.append(False)
+                        tones.append(perr == 2)
             if initials:
                 checked["initial"] = any(initials)
             if finals:
-                checked["final"] = any(code in (1, 3) for code in finals)
-                checked["tone"] = any(code in (2, 3) for code in finals)
+                checked["final"] = any(finals)
+            if tones:
+                checked["tone"] = any(tones)
         syllable = {"index": index, "text": target["text"], "pinyin": target["pinyin"]}
         syllables.append({**syllable, "passed": [part for part in PARTS if checked.get(part) is False]})
         for part in PARTS:

@@ -30,10 +30,10 @@ function play(item: ArchiveRecordingSummary) {
   void player.play({ key: `audio:${item.audioId}`, url: audioFileUrl(item.audioId), label: '存演回放' })
 }
 
-/** 紧凑分数：声母/韵母/声调为主，综合分次之（与 ScoreCard 同口径） */
+/** 紧凑分数：声韵/声调分项为主，综合分次之（与 ScoreCard 同口径） */
 function scoreText(score: NonNullable<ArchiveRecordingSummary['score']>): string {
   const part = (v: number | null | undefined) => (typeof v === 'number' ? Math.round(v) : '—')
-  return `声母${part(score.initial)} 韵母${part(score.final)} 声调${part(score.tone)} · 综合${Math.round(score.overall)}`
+  return `声韵${part(score.phone)} 声调${part(score.tone)} · 综合${Math.round(score.overall)}`
 }
 </script>
 

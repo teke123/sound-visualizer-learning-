@@ -8,7 +8,7 @@ from . import analyze, build_bundle, export_bundle, load_recording
 
 
 def main():
-    p = argparse.ArgumentParser(description="生成 44.1 kHz 发音建议图像与结构化数值")
+    p = argparse.ArgumentParser(description="生成 48 kHz 发音建议图像与结构化数值")
     p.add_argument("--audio", required=True, type=Path)
     p.add_argument("--alignment", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)

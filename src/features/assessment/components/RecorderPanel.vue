@@ -4,15 +4,21 @@
  * 状态由 useAssessmentFlow 提供；录音中与已录制阶段常驻
  * RealtimeAcousticCanvas（实时 → 定格回看，试听时画播放游标）；
  * 上传与提交期间禁用按钮防重复提交；有未提交录音时 beforeunload 由流程挂载。
+ * 单韵母关（focus='vowel'）且提供语料韵母键时，画布下方追加共振峰轨迹图：
+ * 实时追踪帧与语料参考带（Lobanov 归一化，需个人锚点统计）同图对比。
  */
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { FlowError, FlowState } from '@/features/assessment'
+import type { VowelSpaceGlobalStats } from '@/api'
 import { RECORD_MAX_MS, type RecorderStatus } from '@/stores/recorder'
 import { usePlayerStore } from '@/stores/player'
 import type { PitchRangeHz, ToneValue } from '@/utils/realtimeAcoustics'
 import { errorCopy } from '@/copy/usePageCopy'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RealtimeAcousticCanvas from '@/components/RealtimeAcousticCanvas.vue'
+import FormantTrajectoryChart from '@/components/FormantTrajectoryChart.vue'
+import { loadFormantReferences, referenceOf, type FormantReference } from '@/data/corpus'
+import type { RealtimeTrackFrame } from '@/workers/vowelTracking.worker'
 import RecordingTips from './RecordingTips.vue'
 import MicPermissionGuide from './MicPermissionGuide.vue'
 
@@ -34,6 +40,12 @@ const props = defineProps<{
   targetTone?: ToneValue | null
   /** 个人音域（前置标定）：实时纵轴按音域锚定五度（docs §6.1） */
   rangeHz?: PitchRangeHz | null
+  /** 语料韵母键（corpusKeyOfFinal 的结果）：提供时显示共振峰轨迹图 */
+  trajectoryVowel?: string | null
+  /** 目标声调（参考曲线按 韵母+声调 取用；缺失回落 1） */
+  trajectoryTone?: number
+  /** 个人锚点全局统计（vowelSpaceGlobal）：有值时轨迹图按 z 分数归一化 */
+  anchors?: VowelSpaceGlobalStats | null
 }>()
 
 const emit = defineEmits<{
@@ -55,6 +67,44 @@ const isRecording = computed(() => props.state === 'recording')
 const canvasVisible = computed(
   () => props.state === 'recording' || props.state === 'recorded' || props.state === 'uploading' || props.state === 'submitting',
 )
+
+/* ------------------------------ 共振峰轨迹（单韵母关） ------------------------------ */
+
+/** 本次录音的实时追踪帧（重录时清空；vowel-frames 事件逐批累积） */
+const trackFrames = ref<Array<RealtimeTrackFrame | null>>([])
+
+watch(
+  () => props.state,
+  (state, prev) => {
+    // 新一条录音开始时清空上一条的帧
+    if (state === 'recording' && prev !== 'recording') trackFrames.value = []
+  },
+)
+
+/** 语料参考曲线（韵母 + 声调；只取一次） */
+const corpusReference = ref<FormantReference | null>(null)
+const corpusFailed = ref(false)
+
+watch(
+  () => [props.trajectoryVowel, props.trajectoryTone] as const,
+  async ([vowel, tone]) => {
+    corpusReference.value = null
+    corpusFailed.value = false
+    if (!vowel) return
+    try {
+      const file = await loadFormantReferences()
+      corpusReference.value = referenceOf(file, vowel, tone ?? 1)
+    } catch {
+      corpusFailed.value = true
+    }
+  },
+  { immediate: true },
+)
+
+/** 轨迹图显隐：单韵母关且提供语料韵母键 */
+const trajectoryVisible = computed(() => props.focus === 'vowel' && Boolean(props.trajectoryVowel))
+/** 语料参考曲线是否可用（无 anchors 时图表内部回落 Hz） */
+const referenceReady = computed(() => corpusReference.value !== null)
 
 /** 试听游标：只在本面板试听源上显示 */
 const playheadSec = computed(() =>
@@ -133,7 +183,31 @@ const startLabel = computed(() => {
         :range-hz="rangeHz ?? null"
         :playhead-sec="playheadSec"
         :take-duration-sec="takeDurationSec"
+        @vowel-frames="trackFrames = trackFrames.concat($event)"
       />
+
+      <!-- 共振峰轨迹（单韵母关）：实时帧 vs 语料参考带（Lobanov 归一化；
+           未标定时图表内部回落 Hz 并保留参考带） -->
+      <template v-if="trajectoryVisible">
+        <p v-if="corpusFailed || !referenceReady" class="trajectory-note">
+          这个韵母或声调暂无语料参考曲线，本次只显示实时读数。
+        </p>
+        <FormantTrajectoryChart
+          v-else
+          :reference="{
+            meanZ: corpusReference!.meanZ,
+            sdZ: corpusReference!.sdZ,
+            meanHz: corpusReference!.meanHz,
+            sdHz: corpusReference!.sdHz,
+            durationSeconds: corpusReference!.durationSeconds,
+          }"
+          :frames="trackFrames"
+          :anchors="anchors ?? null"
+          :live="isRecording"
+          :normalized="true"
+          :height="380"
+        />
+      </template>
       <div v-if="isRecording" class="recording-meta">
         <span class="elapsed">{{ elapsedSec() }}s</span>
         <div class="progress"><div class="progress-fill" :style="{ width: `${progressPercent()}%` }" /></div>
@@ -285,6 +359,12 @@ const startLabel = computed(() => {
   margin: 0
   font-size: 13.5px
   color: var(--vs-ink2)
+
+.trajectory-note
+  margin: 0
+  font-size: 13px
+  color: var(--vs-mute)
+  text-align: center
 
 .submit-btn
   width: 100%

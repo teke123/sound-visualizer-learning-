@@ -112,6 +112,16 @@ class MockProvider(ScoringProvider):
         if not expected:
             result.reading["extra"] = ["?"]
 
+        # 卷面分项与自身判定同口径：声韵/声调为对应部位的音节通过率
+        n = len(result.syllables)
+        if n:
+            result.scores = {
+                "phone_score": round(100.0 * sum(
+                    1 for s in result.syllables if s.initial_ok and s.final_ok) / n, 1),
+                "tone_score": round(100.0 * sum(
+                    1 for s in result.syllables if s.tone_ok) / n, 1),
+            }
+
         base = 96.0 - 6.0 * n_bad
         jitter = (seed % 7) - 3
         result.overall_score = round(max(0.0, min(100.0, base + jitter)), 1)

@@ -42,7 +42,7 @@ _DURATION_SHORT_ADVICE = {
 _DURATION_LONG_ADVICE = {
     "calibration_vowel": "录音过长，请只录一个元音的延长发音",
 }
-# 频带截断（蓝牙耳机免提 HFP 窄带录音识别）：44.1 kHz 规范化录音中擦音/送气
+# 频带截断（蓝牙耳机免提 HFP 窄带录音识别）：48 kHz 规范化录音中擦音/送气
 # 在 8 kHz 以上仍有能量；蓝牙通话协议把采集限制到 8/16 kHz，转码后高频全空
 BANDWIDTH_CUTOFF_HZ_MIN = 8500.0
 BANDWIDTH_ROLLOFF_DB = -45.0          # 相对语音谱峰的判定线
@@ -306,6 +306,15 @@ def robust_pitch_range(f0_hz: np.ndarray) -> tuple[float, float] | None:
 
 # ---------------- 共振峰 ----------------
 
+# 元音共振峰统计配方（对齐 VoxFigura scripts/measure_ipa_vowel_formants.py measure_sound）
+FORMANT_CORE_FRACTION = (0.30, 0.70)   # 分析核心区：每段的 30%–70%
+FORMANT_F1_RANGE_HZ = (100.0, 1500.0)  # F1 合理范围
+FORMANT_F2_GAP_HZ = 45.0               # F2 至少高于 F1 该值
+FORMANT_F2_MAX_HZ = 4000.0             # F2 上限
+FORMANT_LEVEL_FLOOR_RATIO = 0.35       # 帧电平下限：段内中位帧电平的该比例
+FORMANT_MAD_FLOOR_HZ = (75.0, 150.0)   # MAD 剔除阈值的每共振峰下限（F1、F2）
+FORMANT_MIN_STABLE_FRAMES = 4          # 稳定帧不足该数视为测量失败
+
 @dataclass
 class FormantResult:
     frames: list[dict]        # [{t, f1?–f4?, b1?–b4?}]（无声帧只有 t；未定义的项不出现）
@@ -362,32 +371,60 @@ def extract_formants(wav_path: Path, *, max_formant: float | None = None) -> For
     return FormantResult(frames=frames, vowel_segments=segments)
 
 
-def formant_stats_in_segments(formants: FormantResult, segments: list[list[float]]) -> dict:
-    """给定时间段内的稳态元音 F1/F2 统计（元音空间标定与对比用）：
-    取段内中间 20%–80% 稳态窗口并用中位数代表中心，消除声母除阻协同发音过渡段干扰。"""
-    matched = []
-    for fr in formants.frames:
-        if "f1" in fr and "f2" in fr:
-            for seg in segments:
-                if seg[0] <= fr["t"] <= seg[1]:
-                    matched.append(fr)
-                    break
-    if not matched:
+def formant_stats_in_segments(formants: FormantResult, segments: list[list[float]],
+                              samples: np.ndarray) -> dict:
+    """给定时间段内的稳态元音 F1/F2 统计（元音空间标定与对比用）。
+
+    配方与 VoxFigura 的录音元音共振峰测量一致（scripts/measure_ipa_vowel_formants.py
+    measure_sound）：每段取 30%–70% 核心区内的帧；F1 限 100–1500 Hz、F2 须高于 F1
+    至 45 Hz 且不超过 4000 Hz；帧电平（±12.5 ms RMS 窗）不低于段内中位帧电平的 35%；
+    以中位数为中心按 MAD 剔除离群帧（阈值取 75/150 Hz 与 4·MAD 的较大者），
+    稳定帧不足 4 帧视为测量失败返回空。
+    """
+    sr = transcode.SAMPLE_RATE
+    matched: list[tuple[float, float]] = []
+    levels: list[float] = []
+    for seg in segments:
+        core_lo = seg[0] + FORMANT_CORE_FRACTION[0] * (seg[1] - seg[0])
+        core_hi = seg[0] + FORMANT_CORE_FRACTION[1] * (seg[1] - seg[0])
+        for fr in formants.frames:
+            t = fr["t"]
+            if not (seg[0] <= t <= seg[1] and core_lo <= t <= core_hi):
+                continue
+            if "f1" not in fr or "f2" not in fr:
+                continue
+            f1, f2 = fr["f1"], fr["f2"]
+            if not (FORMANT_F1_RANGE_HZ[0] <= f1 <= FORMANT_F1_RANGE_HZ[1]):
+                continue
+            if not (f1 + FORMANT_F2_GAP_HZ <= f2 <= FORMANT_F2_MAX_HZ):
+                continue
+            half = round(sr * 0.0125)
+            center = round(t * sr)
+            window = samples[max(0, center - half):center + half + 1]
+            level = float(np.sqrt(np.mean(window ** 2))) if len(window) else 0.0
+            matched.append((f1, f2))
+            levels.append(level)
+    if len(matched) < FORMANT_MIN_STABLE_FRAMES:
         return {}
-    if len(matched) >= 6:
-        lo_idx = int(len(matched) * 0.2)
-        hi_idx = max(lo_idx + 2, int(len(matched) * 0.8))
-        core = matched[lo_idx:hi_idx]
-    else:
-        core = matched
-    f1s = [fr["f1"] for fr in core]
-    f2s = [fr["f2"] for fr in core]
+    # 电平门：低于段内中位帧电平 35% 的弱能量帧不参与（协同发音过渡段）
+    median_level = float(np.median(levels))
+    kept = np.asarray([pair for pair, level in zip(matched, levels)
+                       if level >= FORMANT_LEVEL_FLOOR_RATIO * median_level])
+    if len(kept) < FORMANT_MIN_STABLE_FRAMES:
+        return {}
+    center = np.median(kept, axis=0)
+    mad = np.median(np.abs(kept - center), axis=0)
+    stable = kept[np.all(np.abs(kept - center)
+                         <= np.maximum(FORMANT_MAD_FLOOR_HZ, 4 * mad), axis=1)]
+    if len(stable) < FORMANT_MIN_STABLE_FRAMES:
+        return {}
+    f1s, f2s = stable[:, 0], stable[:, 1]
     return {
         "f1Mean": round(float(np.median(f1s)), 1),
         "f2Mean": round(float(np.median(f2s)), 1),
         "f1Std": round(float(np.std(f1s)), 1),
         "f2Std": round(float(np.std(f2s)), 1),
-        "nFrames": len(matched),
+        "nFrames": len(stable),
     }
 
 

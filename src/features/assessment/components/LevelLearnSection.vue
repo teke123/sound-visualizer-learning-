@@ -4,7 +4,7 @@
  * 在此一次性建立 quiz / practice / assessment 流程（level 引用稳定）。
  */
 import { computed, onBeforeUnmount, ref, toRef } from 'vue'
-import { detectionApi, mediaUrl, type LevelDetail } from '@/api'
+import { detectionApi, mediaUrl, type LevelDetail, type VowelSpaceGlobalStats } from '@/api'
 import { useAssessmentFlow } from '@/features/assessment'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
@@ -15,6 +15,8 @@ import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
 import FeedbackWidget from '@/components/FeedbackWidget.vue'
 import InlineResultSection from './InlineResultSection.vue'
+import { toneNumberOf } from '@/phonology/mandarin'
+import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
 
 const props = defineProps<{ level: LevelDetail }>()
@@ -63,8 +65,13 @@ const realtimeFocus = computed<'pitch' | 'onset' | 'vowel'>(() => {
 /** 目标调型：从关卡 pinyin 声调符号推导，推不出则不画五度刻度 */
 const realtimeTargetTone = computed(() => toneOfPinyin(props.level.pinyin))
 
-/** 个人音域（已标定时读一次并冻结，练习期间不重建；docs §1/§6.1） */
+/** 共振峰轨迹图参数：语料韵母键 + 声调（复合韵母关同样有参考曲线） */
+const trajectoryVowel = computed(() => corpusKeyOfFinal(props.level.targetSound))
+const trajectoryTone = computed(() => toneNumberOf(props.level.pinyin) || 1)
+
+/** 个人音域与元音空间全局统计（已标定时读一次并冻结，练习期间不重建；docs §1/§6.1） */
 const realtimeRangeHz = ref<PitchRangeHz | null>(null)
+const realtimeVowelSpaceGlobal = ref<VowelSpaceGlobalStats | null>(null)
 function loadRealtimeRange() {
   if (!contextStore.isAuthenticated) return Promise.resolve()
   return detectionApi
@@ -74,6 +81,7 @@ function loadRealtimeRange() {
       if (r && typeof r.fLo === 'number' && typeof r.fHi === 'number' && r.fLo < r.fHi) {
         realtimeRangeHz.value = { fLo: r.fLo, fHi: r.fHi }
       }
+      realtimeVowelSpaceGlobal.value = info.data.vowelSpaceGlobal ?? null
     })
     .catch(() => {
       /* 未标定/读取失败：回落自适应窗口 */
@@ -130,6 +138,9 @@ onBeforeUnmount(() => recorder.release())
           :focus="realtimeFocus"
           :target-tone="realtimeTargetTone"
           :range-hz="realtimeRangeHz"
+          :trajectory-vowel="trajectoryVowel"
+          :trajectory-tone="trajectoryTone"
+          :anchors="realtimeVowelSpaceGlobal"
           @begin="beginRecording"
           @login="flow.goLogin"
           @retry-mic="flow.requestMic"
@@ -145,6 +156,8 @@ onBeforeUnmount(() => recorder.release())
           v-if="activeRecordingId"
           :recording-id="activeRecordingId"
           :level-id="level.id"
+          :trajectory-vowel="trajectoryVowel"
+          :trajectory-tone="trajectoryTone"
           @re-record="onReRecord"
         />
       </template>

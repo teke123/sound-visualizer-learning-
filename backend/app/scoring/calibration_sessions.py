@@ -1,10 +1,15 @@
-"""个人标定会话：四元音各 2–3 条录音 + 一条音域短文的会话式标定（个人标定流程改造方案）。
+"""个人标定会话：四元音各 2 条录音 + 一条音域短文的会话式标定（参考原型
+personalSpace 的中位数比对判定移植）。
 
 - 会话持久化，刷新后从服务端恢复；会话创建时固定短文版本。
-- 每条录音独立验收；同一元音的两条录音稳态共振峰差异超阈值时补录第三条，
-  三条仍分散时提示重录该元音（替换差异最大的一条）。
-- 任务齐备后发起最终计算：四元音稳态轨迹共同标定 Burg 共振峰上限，
-  短文可靠基频帧计算音域；成功时同一事务写入个人标定值、快照与会话完成状态。
+- 每条录音独立验收；一致性判定为"中位数比对 + 人工决断"：每元音第 1 条
+  直接采纳为临时基准，其后每条与已采纳条目的跨条中位数比对（阈值保持后端
+  Praat 口径 15%/10%）；未过且该元音未用过自动补录预算时作废本条并要求
+  补录一条，预算已用则本条转 pending 等待人工决断（采纳 / 重录 / 作废本
+  元音全部）。锚点完成 = 已采纳 ≥ 2 条。
+- 任务齐备后发起最终计算：直接用各已采纳条目存储的测量构建个人元音空间
+  （personal-anchors-v3），短文可靠基频帧计算音域；成功时同一事务写入个人
+  标定值、快照与会话完成状态。
 """
 from __future__ import annotations
 
@@ -13,11 +18,12 @@ import json
 import numpy as np
 from sqlalchemy.orm import Session
 
-from app.acoustics import analysis, f0_pipeline, transcode
+from app.acoustics import analysis, f0_pipeline
 from app.acoustics.models import AudioRow
 from app.acoustics.pronunciation_figures.vowel_space import (
     ANCHORS, calibrate_personal_vowel_space, measure_vowel_take,
 )
+from app.acoustics.steady_segment import anchor_dispersion, check_against_median, effective_takes
 from app.acoustics.usecases import audio_path, get_audio_for_read, mark_deleted as mark_audio_deleted
 from app.db import JSONText, get_session, now
 from app.ids import new_id
@@ -30,8 +36,10 @@ from app.platform.envelope import ApiError
 from app.content.usecases import _split_voiced_equal
 
 PASSAGE_CATEGORY = "read_chapter"   # 短文评分显式题型
-CONSISTENCY_F1_REL = 0.15           # 双条一致性：F1 相对差异阈值（占较大值比例）
-CONSISTENCY_F2_REL = 0.10           # 双条一致性：F2 相对差异阈值
+CONSISTENCY_F1_REL = 0.15           # 一致性阈值：F1 相对差异（占较大值比例，后端 Praat 口径）
+CONSISTENCY_F2_REL = 0.10           # 一致性阈值：F2 相对差异（后端 Praat 口径，原型注释明确
+                                    # 不受其 JS 口径 22%/20% 影响）
+DECISION_ACTIONS = ("adopt", "reject", "discard_vowel")
 
 # 任务配置：四个边缘元音的展示文字与目标条数（方案 §录音任务）
 VOWEL_TASKS: tuple[dict, ...] = tuple(
@@ -48,36 +56,31 @@ VOWEL_PURPOSE = "calibration_vowel"   # 短元音质检（独立时长阈值）
 PASSAGE_PURPOSE = "calibration"       # 短文沿用语流录音质量参数
 
 
-# ---------------- 一致性判定（纯函数，供单条验收与测试复用） ----------------
+# ---------------- 会话级扩展状态（自动补录预算） ----------------
 
-def _relative_diff(a: float, b: float) -> float:
-    return abs(a - b) / max(abs(a), abs(b), 1e-9)
-
-
-def _pair_consistent(m1: dict, m2: dict) -> bool:
-    return (_relative_diff(m1["f1"], m2["f1"]) <= CONSISTENCY_F1_REL
-            and _relative_diff(m1["f2"], m2["f2"]) <= CONSISTENCY_F2_REL)
+def _session_extra(session: CalibrationSessionRow) -> dict:
+    return JSONText.load(session.extra, {}) or {}
 
 
-def _consistent_pair(measurements: list[dict]) -> tuple[int, int] | None:
-    """满足阈值且 F1/F2 相对距离最近的两条；没有满足阈值的组合返回 None。"""
-    pairs = [(i, j) for i in range(len(measurements))
-             for j in range(i + 1, len(measurements))
-             if _pair_consistent(measurements[i], measurements[j])]
-    if not pairs:
-        return None
-    return min(pairs, key=lambda p: _relative_diff(measurements[p[0]]["f1"], measurements[p[1]]["f1"])
-               + _relative_diff(measurements[p[0]]["f2"], measurements[p[1]]["f2"]))
+def _auto_supplement_used(session: CalibrationSessionRow) -> dict:
+    """已消耗"自动补录 1 条"预算的元音表；其后比对失败必须人工决断。"""
+    return _session_extra(session).get("autoSupplementUsed") or {}
 
 
-def _most_dispersed(measurements: list[dict]) -> int:
-    """与其它录音相对差异总和最大的一条（重录时替换它）。"""
-    totals = [
-        sum(_relative_diff(measurements[i][k], measurements[j][k])
-            for j in range(len(measurements)) if j != i for k in ("f1", "f2"))
-        for i in range(len(measurements))
-    ]
-    return max(range(len(measurements)), key=lambda i: totals[i])
+def _mark_auto_supplement(session: CalibrationSessionRow, vowel: str) -> None:
+    extra = _session_extra(session)
+    used = extra.get("autoSupplementUsed") or {}
+    used[vowel] = True
+    extra["autoSupplementUsed"] = used
+    session.extra = JSONText.dump(extra)
+
+
+def _clear_auto_supplement(session: CalibrationSessionRow, vowel: str) -> None:
+    extra = _session_extra(session)
+    used = extra.get("autoSupplementUsed") or {}
+    used.pop(vowel, None)
+    extra["autoSupplementUsed"] = used
+    session.extra = JSONText.dump(extra)
 
 
 def _measurements(takes: list[CalibrationTakeRow]) -> list[dict]:
@@ -115,24 +118,40 @@ def _vowel_progress(db: Session, takes: list[CalibrationTakeRow]) -> list[dict]:
     for cfg in VOWEL_TASKS:
         accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t.status == "accepted"]
         measurements = _measurements(accepted)
-        done = len(accepted) >= 2 and _consistent_pair(measurements) is not None
-        progress.append({**cfg, "acceptedTakes": len(accepted), "done": done})
+        done = len(accepted) >= 2   # 锚点完成 = 已采纳 ≥ 2 条（不再要求配对一致）
+        entry = {**cfg, "acceptedTakes": len(accepted), "done": done,
+                 "takes": [{"f1": m["f1"], "f2": m["f2"], "f3": m["f3"], "f4": m["f4"],
+                            "stability": m["stability"], "ordinal": row.ordinal}
+                           for row, m in zip(accepted, measurements)]}
+        if measurements:
+            effective = _effective_measurements(measurements)
+            entry["f1Median"] = round(float(np.median([m["f1"] for m in effective])), 1)
+            entry["f2Median"] = round(float(np.median([m["f2"] for m in effective])), 1)
+        if len(measurements) >= 2:
+            dispersion = anchor_dispersion(measurements)
+            entry["dispersion"] = {k: (round(v, 4) if isinstance(v, float) else v)
+                                   for k, v in dispersion.items()}
+        progress.append(entry)
     return progress
 
 
+def _effective_measurements(measurements: list[dict]) -> list[dict]:
+    """有效条目测量（稳定分过滤，全低回退全部）；供中位数呈现复用。"""
+    return effective_takes([m for m in measurements if m])
+
+
 def _next_task(takes: list[CalibrationTakeRow]) -> dict | None:
-    """当前待办任务：按 元音 i→u→a→ü→短文 顺序推进。"""
+    """当前待办任务：按 元音 i→u→a→ü→短文 顺序推进；某元音有待决断条目时
+    先决断（决断未处理前不接受该元音的新录音）。"""
     for cfg in VOWEL_TASKS:
-        accepted = [t for t in _takes_by_vowel(takes, cfg["key"]) if t.status == "accepted"]
-        measurements = _measurements(accepted)
-        pair = _consistent_pair(measurements) if len(accepted) >= 2 else None
-        if pair is not None:
-            continue
+        rows = _takes_by_vowel(takes, cfg["key"])
+        pending = [t for t in rows if t.status == "pending"]
+        if pending:
+            return {"kind": "vowel", "vowel": cfg["key"], "ordinal": pending[0].ordinal,
+                    "pendingDecision": True}
+        accepted = [t for t in rows if t.status == "accepted"]
         if len(accepted) < cfg["targetTakes"]:
             return {"kind": "vowel", "vowel": cfg["key"], "ordinal": len(accepted) + 1}
-        # 条数达标但一致性未过：两条超差 → 补第三条；三条仍分散 → 重录（替换差异最大一条）
-        return {"kind": "vowel", "vowel": cfg["key"], "ordinal": len(accepted) + 1,
-                "additionalTake": len(accepted) == cfg["targetTakes"]}
     if _pitch_take([t for t in takes if t.status == "accepted"]) is None:
         return {"kind": "pitch"}
     return None
@@ -150,6 +169,20 @@ def _take_view(row: CalibrationTakeRow) -> dict:
     }
 
 
+def _pending_take_view(db: Session, takes: list[CalibrationTakeRow]) -> dict | None:
+    """待人工决断的条目视图：附与已采纳条目中位数的比对数值（决断 UI 来源）。"""
+    pending = [t for t in takes if t.status == "pending"]
+    if not pending:
+        return None
+    row = pending[0]
+    accepted = [t for t in _takes_by_vowel(takes, row.vowel) if t.status == "accepted"]
+    check = check_against_median(_measurements(accepted), JSONText.load(row.result),
+                                 CONSISTENCY_F1_REL, CONSISTENCY_F2_REL)
+    return {"vowel": row.vowel, "take": _take_view(row),
+            "medianF1": round(check["medianF1"], 1), "medianF2": round(check["medianF2"], 1),
+            "f1Diff": round(check["f1Diff"], 4), "f2Diff": round(check["f2Diff"], 4)}
+
+
 def session_view(db: Session, session: CalibrationSessionRow) -> dict:
     takes = _session_takes(db, session.id)
     accepted_pitch = _pitch_take([t for t in takes if t.status == "accepted"])
@@ -165,6 +198,7 @@ def session_view(db: Session, session: CalibrationSessionRow) -> dict:
                 "rangeSnapshotId": snap.id,
                 "updatedAt": snap.created_at.isoformat() if snap.created_at else None,
             }
+    pending_take = None if completed else _pending_take_view(db, takes)
     return {
         "sessionId": session.id,
         "textVersion": session.text_version,
@@ -176,6 +210,7 @@ def session_view(db: Session, session: CalibrationSessionRow) -> dict:
         "passageAccepted": accepted_pitch is not None,
         "nextTask": None if completed else _next_task(takes),
         "takes": [_take_view(t) for t in takes],
+        **({"pendingTake": pending_take} if pending_take else {}),
         **({"result": result} if result else {}),
     }
 
@@ -230,22 +265,28 @@ def _retire_take(db: Session, row: CalibrationTakeRow) -> None:
         mark_audio_deleted(db, audio)
 
 
-def _vowel_outcome(db: Session, session: CalibrationSessionRow, take: CalibrationTakeRow) -> str:
-    """元音一致性判定：通过（多余的条退场）/ 补第三条 / 仍分散（替换差异最大一条）。"""
-    cfg = next(c for c in VOWEL_TASKS if c["key"] == take.vowel)
-    accepted = [t for t in _takes_by_vowel(_session_takes(db, session.id), cfg["key"])
+def _vowel_outcome(db: Session, session: CalibrationSessionRow, take: CalibrationTakeRow) -> dict:
+    """元音一致性判定（中位数比对）：第 1 条直接采纳为临时基准；其后每条与
+    已采纳条目的跨条中位数比对。通过则采纳；未过且该元音未用自动补录预算
+    时，作废本条、记入预算并要求补录一条；预算已用则本条转 pending 等待
+    人工决断（不占已采纳）。返回 outcome 与决断所需的比对数值。"""
+    accepted = [t for t in _takes_by_vowel(_session_takes(db, session.id), take.vowel)
                 if t.status == "accepted"]
     measurements = _measurements(accepted)
-    pair = _consistent_pair(measurements)
-    if pair is not None:
-        for i, row in enumerate(accepted):
-            if i not in pair:
-                _retire_take(db, row)
-        return "accepted"
-    if len(accepted) > cfg["targetTakes"]:
-        _retire_take(db, accepted[_most_dispersed(measurements)])
-        return "vowel_dispersed"
-    return "additional_take_required" if len(accepted) >= cfg["targetTakes"] else "accepted"
+    if len(measurements) <= 1:
+        return {"outcome": "accepted"}
+    check = check_against_median(measurements[:-1], measurements[-1],
+                                 CONSISTENCY_F1_REL, CONSISTENCY_F2_REL)
+    if check["pass"]:
+        return {"outcome": "accepted"}
+    if not _auto_supplement_used(session).get(take.vowel):
+        _mark_auto_supplement(session, take.vowel)
+        _retire_take(db, take)
+        return {"outcome": "additional_take_required"}
+    take.status = "pending"
+    return {"outcome": "pending_decision",
+            "medianF1": round(check["medianF1"], 1), "medianF2": round(check["medianF2"], 1),
+            "f1Diff": round(check["f1Diff"], 4), "f2Diff": round(check["f2Diff"], 4)}
 
 
 def accept_vowel_take(db: Session, *, user_id: str, session: CalibrationSessionRow,
@@ -269,7 +310,38 @@ def accept_vowel_take(db: Session, *, user_id: str, session: CalibrationSessionR
     outcome = _vowel_outcome(db, session, take)
     _touch_session(session)
     db.commit()
-    return {"outcome": outcome, "reason": None, "signal": None, "take": _take_view(take)}
+    return {"outcome": outcome.pop("outcome"), "reason": None, "signal": None,
+            "take": _take_view(take), **outcome}
+
+
+# ---------------- 人工决断（pending 条目） ----------------
+
+def decide_pending_take(db: Session, *, user_id: str, session_id: str, action: str) -> dict:
+    """人工决断：处理会话中唯一一条 pending 元音录音。adopt 采纳为有效条目
+    （由此达到目标条数即自然推进）；reject 作废本条并引导重录；discard_vowel
+    作废该元音全部已采纳与待决断条目、清补录预算（从该元音第 1 条重新开始）。"""
+    session = _owned_session(db, user_id=user_id, session_id=session_id)
+    if session.status != "active":
+        raise ApiError(422, "VALIDATION_ERROR", "标定会话已完成，请重新发起标定")
+    if action not in DECISION_ACTIONS:
+        raise ApiError(422, "VALIDATION_ERROR",
+                       "action 必须是 adopt、reject 或 discard_vowel")
+    pending = [t for t in _session_takes(db, session.id) if t.status == "pending"]
+    if not pending:
+        raise ApiError(422, "VALIDATION_ERROR", "没有等待人工决断的录音")
+    row = pending[0]
+    if action == "adopt":
+        row.status = "accepted"
+    elif action == "reject":
+        _retire_take(db, row)
+    else:   # discard_vowel
+        for t in _takes_by_vowel(_session_takes(db, session.id), row.vowel):
+            if t.status in ("accepted", "pending"):
+                _retire_take(db, t)
+        _clear_auto_supplement(session, row.vowel)
+    _touch_session(session)
+    db.commit()
+    return session_view(db, session)
 
 
 def accept_pitch_take(db: Session, *, user_id: str, session: CalibrationSessionRow,
@@ -351,6 +423,9 @@ def accept_take(db: Session, *, user_id: str, session_id: str, audio_id: str,
     if kind == "vowel":
         if vowel not in ANCHORS:
             raise ApiError(422, "VALIDATION_ERROR", "vowel 必须是 i、u、a、ü 之一")
+        if next_task is not None and next_task.get("pendingDecision") and next_task["vowel"] == vowel:
+            raise ApiError(422, "VALIDATION_ERROR",
+                           "这个元音有一条录音等待人工决断，请先处理决断后再录音")
         if next_task is None or next_task["kind"] != "vowel" or next_task["vowel"] != vowel:
             raise ApiError(422, "VALIDATION_ERROR", "请按当前任务顺序录音")
         return accept_vowel_take(db, user_id=user_id, session=session,
@@ -420,18 +495,15 @@ def _compute_session(db: Session, session_id: str) -> dict:
         return {"ok": True}
     takes = [t for t in _session_takes(db, session_id) if t.status == "accepted"]
 
+    # 直接用各已采纳条目验收时存储的测量构建个人元音空间（不再重测音频）
     takes_data: dict[str, list[dict]] = {v: [] for v in ANCHORS}
     for row in takes:
         if row.kind != "vowel":
             continue
-        audio = db.get(AudioRow, row.audio_id)
-        path = audio_path(audio)
-        measurements = measure_vowel_take(path)
-        if not measurements.get("ok"):
-            raise ValueError(f"元音录音重新测量失败：{measurements.get('reason')}")
-        x = transcode.read_pcm_samples(path)
-        takes_data[row.vowel].append({"x": x, "sr": transcode.SAMPLE_RATE,
-                                      "steady": measurements["steady"]})
+        measurements = JSONText.load(row.result)
+        if not measurements or not measurements.get("ok"):
+            raise ValueError(f"元音录音测量缺失（{row.vowel} 第 {row.ordinal} 条）")
+        takes_data[row.vowel].append(measurements)
 
     vowel_space = calibrate_personal_vowel_space(takes_data)
 

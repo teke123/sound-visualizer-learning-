@@ -71,12 +71,13 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 </template>
 
 <style scoped lang="sass">
-/* 页底整行模块：两列等宽均分，左右锚定对称；宽度跟随页面容器，不受关卡页两栏限制 */
+/* 页底整行模块：两列等宽均分，左右锚定对称；宽度跟随页面容器，不受关卡页两栏限制。
+   按钮内容单行紧凑排布，压低底部占用，给主题内容让出更多空间。 */
 .level-nav
   display: grid
   grid-template-columns: 1fr 1fr
   gap: 12px
-  margin-top: 28px
+  margin-top: 12px
 
 .nav-slot
   display: flex
@@ -97,15 +98,11 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 
 .nav-text
   display: flex
-  flex-direction: column
-  align-items: flex-start
-  gap: 2px
+  flex-direction: row
+  align-items: center
+  gap: 6px
   min-width: 0
   max-width: 100%
-
-.nav-next
-  .nav-text
-    align-items: flex-end
 
 .nav-label
   font-size: 12px

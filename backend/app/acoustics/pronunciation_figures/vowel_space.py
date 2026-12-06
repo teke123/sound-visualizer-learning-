@@ -1,13 +1,19 @@
-"""从同一发音人的边缘元音录音建立个人元音空间。
+"""从同一发音人的元音录音建立个人元音空间（参考原型 personalSpace 移植）。
 
-两种输入口径共用同一套上限扫描与汇总：
+两种输入口径共用同一套帧组装与统计构建：
 
-- 对齐语料（每元音一条 Recording，稳态区取韵母 30%–70%）：离线验证与 CLI 用；
-- 独立元音录音（无对齐，稳态区取最长连续有声段的 30%–70%）：个人标定会话用。
+- 独立元音录音（无对齐，标定会话用）：measure_vowel_take 对每条录音取
+  f0 管线有声区间，整条 Burg F1–F4 与带宽 → 自动最优稳态段
+  （app.acoustics.steady_segment.select_steady_segment）得到一条测量；
+- 对齐语料（calibrate_vowel_space，参考发音人登记验证与 CLI 用）：Recording
+  的整条帧按对齐韵母区间裁剪后走同一稳态段选择，每条 Recording 一条测量。
 
-跨录音等权：每条录音先取稳态区 F1/F2/F3 中位数，锚点输出跨录音的均值与标准差；
-F4 与带宽 B1–B4 在同一组帧上另取中位数，同样输出跨录音的均值与标准差
-（带宽取值范围外的帧不参与）。共振峰提取取自共振峰测量核心（app.acoustics.formants）。
+统计构建（calibrate_personal_vowel_space，原型 buildPersonalStats 口径）：
+每锚点只用有效条目（稳定分 ≥ 0.4；全部低于下限时回退用全部）取跨条
+F1–F4 中位数，并附条间离散度（两两相对差的 p50/max）；四个一声锚点等权
+计算各共振峰的全局 μ/σ（总体标准差）。参考发音人表仍按 v2 结构存储
+（seed._compute_speaker_baseline 形状），换算只发生在登记边界的纯函数
+reference_speaker_v2 里。
 """
 from __future__ import annotations
 
@@ -15,177 +21,232 @@ from pathlib import Path
 
 import numpy as np
 
+from app import config
 from app.acoustics import f0_pipeline, formants as formant_core, transcode
 from app.acoustics.imagery import common
+from app.acoustics.steady_segment import (
+    anchor_dispersion, bandwidth_quality, effective_takes, select_steady_segment,
+)
 from .measure import Recording, SR
 
 ANCHORS = ("i", "u", "a", "ü")
-CEILINGS = range(4500, 6301, 100)
+MIN_VOICED_SEC = 0.25               # 独立录音最小可用发音时长（"发音太短"判定）
 
-STEADY_LO, STEADY_HI = 0.30, 0.70   # 稳态区：发音段的 30%–70%
-MIN_STEADY_FRAMES = 5               # 参与计算的最少有效帧
-MIN_VOICED_SEC = 0.25               # 独立录音最小可用发音时长
+PERSONAL_STATS_VERSION = "personal-anchors-v3"
 
-
-def _formant_track(x: np.ndarray, sr: int, ceiling: float):
-    return formant_core.to_formant_burg(common.to_sound(x, sr), ceiling)
+REASON_TOO_SHORT = "没有检测到足够的持续发音，请自然、平稳地延长元音后重录"
+REASON_UNMEASURABLE = "元音共振峰不可测，请用正常说话的音量重录"
 
 
-def _sample_window(fm, start: float, end: float) -> np.ndarray:
-    """稳态区内的 F1–F4 与带宽 B1–B4（帧 × 8；每 5 ms 取样，未定义为 NaN）。"""
-    times = np.arange(start, end, .005)
-    return np.asarray([[fm.get_value_at_time(k, t) for k in range(1, formant_core.N_FORMANTS + 1)]
-                       + [fm.get_bandwidth_at_time(k, t) for k in range(1, formant_core.N_FORMANTS + 1)]
-                       for t in times], dtype=float)
+# ---------------- 帧组装与单条测量 ----------------
+
+def _take_frames(track: f0_pipeline.PitchTrack, fm: formant_core.FormantTrack,
+                 t_lo: float | None = None, t_hi: float | None = None) -> np.ndarray:
+    """稳态段选择的输入帧 (t, f1, f2, f3, f4, clarity)：只取基频有声且
+    F1–F4 均有限的帧，clarity = min(B1、B2 的带宽质量分)；可选按对齐韵母
+    区间裁剪帧时间范围。"""
+    f0_at = formant_core.f0_nearest(track.times, track.f0, fm.times)
+    mask = np.isfinite(f0_at) & np.isfinite(fm.freqs).all(axis=0)
+    if t_lo is not None:
+        mask &= fm.times >= t_lo
+    if t_hi is not None:
+        mask &= fm.times <= t_hi
+    clarity = np.asarray(
+        [min(bandwidth_quality(b1), bandwidth_quality(b2))
+         for b1, b2 in zip(fm.bandwidths[0], fm.bandwidths[1])], dtype=float)
+    return np.column_stack([fm.times[mask], fm.freqs[:, mask].T, clarity[mask]])
 
 
-def _clean(values: np.ndarray) -> np.ndarray:
-    """保留 F1–F3 均有定义的帧。"""
-    return values[np.isfinite(values[:, :3]).all(axis=1)] if len(values) else values
+def _steady_measurement(track: f0_pipeline.PitchTrack, fm: formant_core.FormantTrack,
+                        t_lo: float | None = None,
+                        t_hi: float | None = None) -> dict | None:
+    """一条录音（或韵母区间）的稳态段测量；无可选稳态段时返回 None。"""
+    return select_steady_segment(_take_frames(track, fm, t_lo, t_hi))
 
 
-def _default_ceiling(track: f0_pipeline.PitchTrack) -> float:
-    """未获得个人上限前的测量上限：按 F0 中位数选择（与 extract_formants 同规则）。"""
-    voiced = track.f0[np.isfinite(track.f0)]
-    return (formant_core.default_ceiling(float(np.median(voiced))) if voiced.size
-            else formant_core.CEILING_FEMALE_HZ)
-
-
-def voiced_steady_interval(track: f0_pipeline.PitchTrack) -> tuple[float, float] | None:
-    """独立元音录音的稳态区：最长连续有声段的 30%–70%。太短返回 None。"""
-    runs = f0_pipeline._runs(np.isfinite(track.f0))
-    if not runs:
-        return None
-    a, b = max(runs, key=lambda r: track.times[r[1]] - track.times[r[0]])
-    start, end = float(track.times[a]), float(track.times[b])
-    if end - start < MIN_VOICED_SEC:
-        return None
-    return start + STEADY_LO * (end - start), start + STEADY_HI * (end - start)
-
-
-def measure_vowel_take(wav_path: str | Path) -> dict:
-    """独立元音单条录音的验收测量（无对齐）：稳态区 F1/F2/F3 中位数、
-    帧间波动与可用帧数；稳态区供最终计算按候选上限复测。"""
-    track = f0_pipeline.extract_track(wav_path)
+def _measure_sound(snd, track: f0_pipeline.PitchTrack,
+                   t_lo: float | None, t_hi: float | None) -> tuple[float, dict | None, float]:
+    """内存音频的测量共用件：返回 (共振峰上限, 稳态段测量或 None, 最长有声段秒)。"""
     runs = f0_pipeline._runs(np.isfinite(track.f0))
     voiced_sec = 0.0
-    steady = None
     if runs:
         a, b = max(runs, key=lambda r: track.times[r[1]] - track.times[r[0]])
         voiced_sec = float(track.times[b] - track.times[a])
-        steady = voiced_steady_interval(track)
-    if steady is None:
-        return {"ok": False,
-                "reason": "没有检测到足够的持续发音，请自然、平稳地延长元音后重录",
+    voiced_f0 = track.f0[np.isfinite(track.f0)]
+    ceiling = (formant_core.default_ceiling(float(np.median(voiced_f0)))
+               if voiced_f0.size else formant_core.CEILING_FEMALE_HZ)
+    fm = formant_core.extract(snd, ceiling)
+    take = _steady_measurement(track, fm, t_lo, t_hi)
+    return ceiling, take, voiced_sec
+
+
+def _pitch_track(x: np.ndarray, sr: int) -> f0_pipeline.PitchTrack:
+    return f0_pipeline.extract_track_from_sound(common.to_sound(x, sr))
+
+
+def measure_vowel_take(wav_path: str | Path) -> dict:
+    """独立元音单条录音的验收测量（无对齐）：f0 管线有声区间太短判"发音
+    太短"；否则整条 Burg F1–F4 与带宽（上限按有声 F0 中位数分档）经自动
+    最优稳态段取值，返回 f1–f4 中位数、帧数、稳定分与选中窗时间范围。"""
+    track = f0_pipeline.extract_track(wav_path)
+    runs = f0_pipeline._runs(np.isfinite(track.f0))
+    voiced_sec = 0.0
+    if runs:
+        a, b = max(runs, key=lambda r: track.times[r[1]] - track.times[r[0]])
+        voiced_sec = float(track.times[b] - track.times[a])
+    if voiced_sec < MIN_VOICED_SEC:
+        return {"ok": False, "reason": REASON_TOO_SHORT,
                 "voicedSec": round(voiced_sec, 2)}
 
+    voiced_f0 = track.f0[np.isfinite(track.f0)]
+    ceiling = formant_core.default_ceiling(float(np.median(voiced_f0)))
     x = transcode.read_pcm_samples(Path(wav_path))
-    sr = transcode.SAMPLE_RATE
-    ceiling = _default_ceiling(track)
-    values = _clean(_sample_window(_formant_track(x, sr, ceiling), steady[0], steady[1]))
-    if len(values) < MIN_STEADY_FRAMES:
-        return {"ok": False,
-                "reason": "元音共振峰不可测，请用正常说话的音量重录",
+    fm = formant_core.extract(common.to_sound(x, SR), ceiling)
+    take = _steady_measurement(track, fm)
+    if take is None:
+        return {"ok": False, "reason": REASON_UNMEASURABLE,
                 "voicedSec": round(voiced_sec, 2)}
-    med = np.median(values[:, :3], axis=0)
-    std = np.std(values[:, :3], axis=0)
+    return _take_result(take, ceiling)
+
+
+def _take_result(take: dict, ceiling: float) -> dict:
+    """稳态段测量 → 验收测量结果（f1–f4 与 Hz 保留 1 位小数，稳定分 3 位）。"""
     return {"ok": True,
-            "voicedSec": round(voiced_sec, 2),
-            "steady": [round(steady[0], 3), round(steady[1], 3)],
+            "f1": round(take["f1"], 1), "f2": round(take["f2"], 1),
+            "f3": round(take["f3"], 1), "f4": round(take["f4"], 1),
+            "nFrames": int(take["nFrames"]),
+            "voicedSec": round(take["voicedSec"], 2),
+            "stability": round(take["stability"], 3),
             "ceiling": ceiling,
-            "f1": round(float(med[0]), 1), "f2": round(float(med[1]), 1), "f3": round(float(med[2]), 1),
-            "f1Std": round(float(std[0]), 1), "f2Std": round(float(std[1]), 1),
-            "f3Std": round(float(std[2]), 1),
-            "nFrames": int(len(values))}
+            "windowStartT": round(take["windowStartT"], 3),
+            "windowEndT": round(take["windowEndT"], 3)}
 
 
-def _extra_medians(values: np.ndarray) -> np.ndarray:
-    """一条录音稳态区内 F4 与带宽 B1–B4 的中位数（带宽取值范围外的帧不参与）；没有可信取值为 NaN。"""
-    out = np.full(values.shape[1], np.nan)
-    for k in range(values.shape[1]):
-        column = values[:, k]
-        if k > 0:
-            column = np.where(formant_core.bandwidth_plausible(column), column, np.nan)
-        finite = column[np.isfinite(column)]
-        if finite.size:
-            out[k] = float(np.median(finite))
-    return out
-
+# ---------------- 统计构建（原型 buildPersonalStats 口径） ----------------
 
 def calibrate_personal_vowel_space(takes: dict[str, list[dict]]) -> dict:
-    """个人标定：独立元音录音建立元音空间。
+    """个人标定：各锚点的参与条目测量（measure_vowel_take 的成功输出）构建
+    个人统计量。每锚点跨条中位数与标准差按有效条目计算（稳定分过滤）并附
+    条间离散度；四个锚点等权得到各共振峰的全局 μ/σ（总体标准差，σ 为 0 时
+    统计量不可用）；speaker_max_formant 为各条上限的中位数取整。"""
+    insufficient = [v for v in ANCHORS if len(takes.get(v) or []) < 2]
+    if insufficient:
+        raise ValueError(f"锚点 {'、'.join(insufficient)} 的参与条目不足 2 条")
 
-    takes：元音 → 参与计算的录音列表，每条 {"x", "sr", "steady"}；
-    steady 为 measure_vowel_take 给出的稳态区（秒）。
-    每条录音跨候选上限复测共振峰，逐上限按拓扑约束与轨迹平稳度选优；
-    锚点输出跨录音的 F1–F3 均值、标准差与录音数，以及同一组帧上 F4 与带宽 B1–B4 的
-    均值与标准差（没有可信取值时不输出该项）。
-    """
-    missing = [v for v in ANCHORS if not takes.get(v)]
-    if missing:
-        raise ValueError(f"请提供边缘元音录音：{', '.join(missing)}")
-    best = None
-    for ceiling in CEILINGS:
-        traces: dict[str, list[np.ndarray]] = {}
-        ok = True
-        for vowel in ANCHORS:
-            samples = [_clean(_sample_window(_formant_track(t["x"], t["sr"], ceiling),
-                                             t["steady"][0], t["steady"][1]))
-                       for t in takes[vowel]]
-            if any(len(s) < MIN_STEADY_FRAMES for s in samples):
-                ok = False
-                break
-            traces[vowel] = samples
-        if not ok:
-            continue
-        centers = {v: np.mean([np.median(s[:, :3], axis=0) for s in lst], axis=0)
-                   for v, lst in traces.items()}
-        i, u, a, y = (centers[v] for v in ANCHORS)
-        topology = min(a[0] - i[0], a[0] - u[0], i[1] - u[1], y[1] - u[1])
-        if topology <= 0:
-            continue
-        smoothness = np.mean([np.mean(np.diff(s[:, :2], axis=0) ** 2)
-                              for lst in traces.values() for s in lst])
-        score = float(smoothness) / max(topology, 1.0) ** 2
-        if best is None or score < best[0]:
-            best = (score, ceiling, traces)
-    if best is None:
-        raise ValueError("边缘元音的共振峰轨迹需要重新标定")
-    _, ceiling, traces = best
     anchors: dict = {}
-    for vowel, samples in traces.items():
-        medians = np.asarray([np.median(s[:, :3], axis=0) for s in samples])   # (条数, 3)
-        extras = np.asarray([_extra_medians(s[:, 3:]) for s in samples])       # (条数, 5)：F4、B1–B4
-        stats: dict = {}
-        for k in (1, 2, 3):
-            stats[f"f{k}Mean"] = round(float(medians[:, k - 1].mean()), 1)
-            stats[f"f{k}Std"] = round(float(medians[:, k - 1].std()), 1)
-        for k, name in enumerate(("f4", "b1", "b2", "b3", "b4")):
-            finite = extras[:, k][np.isfinite(extras[:, k])]
-            if finite.size:
-                stats[f"{name}Mean"] = round(float(finite.mean()), 1)
-                stats[f"{name}Std"] = round(float(finite.std()), 1)
-        stats["nSamples"] = len(samples)
-        anchors[vowel] = stats
-    centers = np.asarray([[anchors[v]["f1Mean"], anchors[v]["f2Mean"]] for v in ANCHORS])
-    anchors["overall"] = {"f1Mean": round(float(centers[:, 0].mean()), 1),
-                          "f2Mean": round(float(centers[:, 1].mean()), 1),
-                          "f1Std": round(float(centers[:, 0].std()), 1) or 1.0,
-                          "f2Std": round(float(centers[:, 1].std()), 1) or 1.0}
-    anchors["speaker_max_formant"] = ceiling
-    return anchors
+    medians: dict[str, dict[str, float]] = {}
+    for vowel in ANCHORS:
+        items = takes[vowel]
+        effective = effective_takes(items)
+        med = {k: float(np.median([t[k] for t in effective])) for k in ("f1", "f2", "f3", "f4")}
+        medians[vowel] = med
+        dispersion = {k: (round(v, 4) if isinstance(v, float) else v)
+                      for k, v in anchor_dispersion(items).items()}
+        anchors[vowel] = {
+            "f1Median": round(med["f1"], 1), "f2Median": round(med["f2"], 1),
+            "f3Median": round(med["f3"], 1), "f4Median": round(med["f4"], 1),
+            "f1Std": round(float(np.std([t["f1"] for t in effective])), 1),
+            "f2Std": round(float(np.std([t["f2"] for t in effective])), 1),
+            "f3Std": round(float(np.std([t["f3"] for t in effective])), 1),
+            "f4Std": round(float(np.std([t["f4"] for t in effective])), 1),
+            "dispersion": dispersion,
+            "takes": [dict(t) for t in items],
+            "nSamples": len(items),
+        }
+
+    global_stats: dict = {}
+    for k in (1, 2, 3, 4):
+        values = np.asarray([medians[v][f"f{k}"] for v in ANCHORS])
+        std = float(values.std())
+        if not std > 1e-9:
+            raise ValueError("锚点共振峰标准差为零，统计量不可用")
+        global_stats[f"mean{k}"] = round(float(values.mean()), 1)
+        global_stats[f"std{k}"] = round(std, 1)
+
+    ceilings = [t["ceiling"] for v in ANCHORS for t in takes[v] if "ceiling" in t]
+    if not ceilings:
+        raise ValueError("锚点测量缺少共振峰上限")
+    return {
+        "algorithmVersion": PERSONAL_STATS_VERSION,
+        "anchors": anchors,
+        "global": global_stats,
+        "speaker_max_formant": int(round(float(np.median(ceilings)))),
+    }
 
 
-def _aligned_steady(rec: Recording) -> tuple[float, float]:
-    syll = rec.aln.syllables[0]
-    return (syll.final.t0 + STEADY_LO * (syll.final.t1 - syll.final.t0),
-            syll.final.t0 + STEADY_HI * (syll.final.t1 - syll.final.t0))
-
+# ---------------- 对齐语料入口 ----------------
 
 def calibrate_vowel_space(recordings: dict[str, Recording | list[Recording]]) -> dict:
-    """对齐语料入口：每元音一条或多条 Recording（稳态区取韵母 30%–70%）。"""
+    """对齐语料入口：每元音一条或多条 Recording。整条帧按对齐韵母区间裁剪
+    后走与 measure_vowel_take 相同的稳态段选择，得到每条测量再复用同一统计
+    构建（每元音至少 2 条）。"""
     takes: dict[str, list[dict]] = {}
     for vowel, recs in recordings.items():
-        items = recs if isinstance(recs, list) else [recs]
-        takes[vowel] = [{"x": r.x, "sr": SR, "steady": _aligned_steady(r)} for r in items]
+        entries: list[dict] = []
+        for rec in (recs if isinstance(recs, list) else [recs]):
+            snd = common.to_sound(rec.x, SR)
+            track = _pitch_track(rec.x, SR)
+            final = rec.aln.syllables[0].final if rec.aln.syllables else None
+            ceiling, take, voiced_sec = _measure_sound(snd, track,
+                                                       final.t0 if final else None,
+                                                       final.t1 if final else None)
+            if take is None:
+                raise ValueError(f"元音 {vowel} 录音测量失败："
+                                 + (REASON_TOO_SHORT if voiced_sec < MIN_VOICED_SEC else REASON_UNMEASURABLE))
+            entries.append(_take_result(take, ceiling))
+        takes[vowel] = entries
     return calibrate_personal_vowel_space(takes)
+
+
+# ---------------- 登记边界换算（参考发音人 v2） ----------------
+
+def reference_speaker_v2(source: dict) -> dict:
+    """登记边界纯函数：换算为参考发音人 v2 存储结构（seed
+    _compute_speaker_baseline 产出的形状），参考发音人表的存储结构保持 v2。
+
+    输入两种口径：
+    - 按元音分组的逐条测量 dict[vowel, list[{f1, f2}]]（标定文本逐音节测量，
+      calibrate_path 使用）：每元音 F1/F2 取跨条中位数与跨条标准差（总体
+      标准差），nSamples 为条目数；
+    - 个人锚点结构（personal-anchors-v3，含 anchors 与 global）：每元音
+      f1Median→f1Mean、f2Median→f2Mean 直取，overall = global 的
+      mean1/std1/mean2/std2 换名。
+
+    overall 的标准差为 0 时按 seed 语义记 1.0（避免参考区 z 换算除零）。
+    """
+    if isinstance(source, dict) and "anchors" in source:
+        vowel_space: dict = {}
+        for vowel, entry in source["anchors"].items():
+            vowel_space[vowel] = {
+                "f1Mean": entry["f1Median"], "f2Mean": entry["f2Median"],
+                "f1Std": entry["f1Std"], "f2Std": entry["f2Std"],
+                "nSamples": entry["nSamples"],
+            }
+        overall = {"f1Mean": source["global"]["mean1"], "f2Mean": source["global"]["mean2"],
+                   "f1Std": source["global"]["std1"] or 1.0, "f2Std": source["global"]["std2"] or 1.0}
+    else:
+        vowel_space = {}
+        overall_medians: list[tuple[float, float]] = []
+        for vowel, items in source.items():
+            if not items:
+                continue
+            f1 = float(np.median([t["f1"] for t in items]))
+            f2 = float(np.median([t["f2"] for t in items]))
+            overall_medians.append((f1, f2))
+            vowel_space[vowel] = {
+                "f1Mean": round(f1, 1), "f2Mean": round(f2, 1),
+                "f1Std": round(float(np.std([t["f1"] for t in items])), 1),
+                "f2Std": round(float(np.std([t["f2"] for t in items])), 1),
+                "nSamples": len(items),
+            }
+        if not overall_medians:
+            raise ValueError("没有可用的元音测量")
+        f1_all = np.asarray([m[0] for m in overall_medians])
+        f2_all = np.asarray([m[1] for m in overall_medians])
+        overall = {"f1Mean": round(float(f1_all.mean()), 1),
+                   "f2Mean": round(float(f2_all.mean()), 1),
+                   "f1Std": round(float(f1_all.std()), 1) or 1.0,
+                   "f2Std": round(float(f2_all.std()), 1) or 1.0}
+    vowel_space["overall"] = overall
+    vowel_space["algorithmVersion"] = config.ALGORITHM_VERSION
+    return vowel_space

@@ -186,9 +186,9 @@ def _tone_vowel(fig, a, reference=None):
                     title=f'{s["symbol"]} · 调值 {tone["chao"] or ""}')
         tone_ax.text(.03, .04, f'音域 {a.f0_range[0]:.0f}–{a.f0_range[1]:.0f} Hz',
                      transform=tone_ax.transAxes, fontsize=11)
-        xy = [(float(hz_to_bark(p["f2Mean"]) - hz_to_bark(p["f1Mean"])),
-               float(hz_to_bark(p["f1Mean"])))
-              for _, p in anchors if p and "f2Mean" in p and "f1Mean" in p]
+        xy = [(float(hz_to_bark(p["f2Median"]) - hz_to_bark(p["f1Median"])),
+               float(hz_to_bark(p["f1Median"])))
+              for _, p in anchors if p and "f2Median" in p and "f1Median" in p]
         if len(xy) == 3:
             polygon = np.asarray(xy + [xy[0]])
             vowel_ax.plot(polygon[:, 0], polygon[:, 1], color="#9299a0", ls="--", lw=1.5)
@@ -411,7 +411,12 @@ def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
               and any(v is not None for v in s["vowel"]["F1_hz"])]
     tones = [s for _, s, parts in selected if "tone" in parts
              and any(f["hz"] is not None for f in s["_tone_frames"])]
-    norm = (a.rec.vowel_norm or {}).get("overall") or {}
+    norm_global = (a.rec.vowel_norm or {}).get("global")
+    if norm_global:
+        norm = {"f1Mean": norm_global["mean1"], "f2Mean": norm_global["mean2"],
+                "f1Std": norm_global["std1"], "f2Std": norm_global["std2"]}
+    else:
+        norm = (a.rec.vowel_norm or {}).get("overall") or {}
     norm_vowel = (any(s["reliability"]["vowel"] for s in vowels)
                   and all(norm.get(f"f{k}Std", 0) > 0 and f"f{k}Mean" in norm for k in (1, 2)))
     norm_tone = (a.f0_range_source == "personal_calibration"

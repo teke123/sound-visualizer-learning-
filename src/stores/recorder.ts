@@ -25,8 +25,8 @@ export type RecorderStatus =
 
 type PcmListener = (samples: Float32Array, startSample: number) => void
 
-/** 录音上限：正式录音 15s；标定短文 40s；标定单条元音 10s（目标发音约 0.5–1s） */
-export const RECORD_MAX_MS = { recording: 15_000, calibration: 40_000, calibrationVowel: 10_000 } as const
+/** 录音上限：正式录音 15s；标定短文 40s；标定单条元音 4s（第一声稳音拉长 3–4 秒，到时自动截断） */
+export const RECORD_MAX_MS = { recording: 15_000, calibration: 40_000, calibrationVowel: 4_000 } as const
 
 export const useRecorderStore = defineStore('recorder', () => {
   const status = ref<RecorderStatus>('idle')

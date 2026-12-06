@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
+import { QSpinner } from 'quasar'
 import { DEFAULT_RETRY_AFTER_MS, detectionApi, type PronunciationAdviceResult } from '@/api'
 
 const props = defineProps<{ recordingId: string; headingLevel: 'h2' | 'h3' }>()
@@ -46,7 +47,10 @@ watch([() => props.recordingId, visibility], ([id, state], _, onCleanup) => {
 <template>
   <section class="advice-section" aria-label="本次发音建议">
     <component :is="headingLevel">本次发音建议</component>
-    <p v-if="advice.status === 'pending'" class="advice-state">正在生成建议…</p>
+    <div v-if="advice.status === 'pending'" class="advice-loading" role="status" aria-live="polite">
+      <QSpinner class="advice-spinner" size="20px" color="primary" aria-hidden="true" />
+      <span>正在生成建议…</span>
+    </div>
     <div aria-live="polite">
       <p v-if="advice.status === 'unavailable'" class="advice-state">这次暂时无法生成发音建议。</p>
       <ul v-else-if="advice.status === 'ready'" class="advice-items">
@@ -77,6 +81,17 @@ watch([() => props.recordingId, visibility], ([id, state], _, onCleanup) => {
     font-size: 20px
   h3
     font-size: 17px
+
+.advice-loading
+  display: flex
+  align-items: center
+  gap: 8px
+  margin: 4px 0 0
+  font-size: 13.5px
+  color: var(--vs-sub)
+
+.advice-spinner
+  flex-shrink: 0
 
 .advice-state, .advice-items p
   margin: 4px 0 0

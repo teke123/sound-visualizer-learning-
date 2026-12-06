@@ -241,7 +241,8 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         for stem in stems:
             wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
             fm = analysis.extract_formants(wav_path)
-            stats = analysis.formant_stats_in_segments(fm, fm.vowel_segments)
+            stats = analysis.formant_stats_in_segments(
+                fm, fm.vowel_segments, transcode.read_pcm_samples(wav_path))
             if stats:
                 v_f1s.append(stats["f1Mean"])
                 v_f2s.append(stats["f2Mean"])

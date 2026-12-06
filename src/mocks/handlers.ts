@@ -9,6 +9,7 @@
 import { http, HttpResponse } from 'msw'
 import { stripToneMarks } from '@/phonology/mandarin'
 import type {
+  FormantTrajectoryFrame,
   LevelsResponse,
   MeContext,
   PronunciationAdviceResult,
@@ -29,7 +30,7 @@ import {
   VOWEL_TASKS,
 } from './fixtures'
 import { buildResult, deriveProgress, resetSession, state } from './state'
-import { TINY_PNG, freqForMediaId, makeMouthGlb, makeMouthSvg, makeToneWav } from './media'
+import { TINY_PNG, freqForMediaId, makeMouthSvg, makeToneWav } from './media'
 
 const requestId = () => `mock-${Math.random().toString(36).slice(2, 10)}`
 
@@ -73,26 +74,103 @@ function meContext(): MeContext {
   }
 }
 
+/** 元音条目测量摘要（CalibrationTakeMeasurement；由 take.measurements 提取） */
+function takeMeasurement(t: { ordinal: number; measurements: Record<string, unknown> }) {
+  return {
+    f1: Number(t.measurements.f1 ?? 0),
+    f2: Number(t.measurements.f2 ?? 0),
+    f3: Number(t.measurements.f3 ?? 0),
+    f4: Number(t.measurements.f4 ?? 0),
+    stability: Number(t.measurements.stability ?? 0),
+    ordinal: t.ordinal,
+  }
+}
+
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+/** 条间离散度（有效条目两两 F1/F2 相对差的 p50/max，演示用简化口径） */
+function dispersionOf(measurements: Array<ReturnType<typeof takeMeasurement>>) {
+  const f1s: number[] = []
+  const f2s: number[] = []
+  for (let i = 0; i < measurements.length; i += 1) {
+    for (let j = i + 1; j < measurements.length; j += 1) {
+      const a = measurements[i]!
+      const b = measurements[j]!
+      f1s.push(Math.abs(a.f1 - b.f1) / Math.max(a.f1, b.f1, 1e-9))
+      f2s.push(Math.abs(a.f2 - b.f2) / Math.max(a.f2, b.f2, 1e-9))
+    }
+  }
+  const pct = (values: number[], p: number) =>
+    values.length === 0 ? 0 : [...values].sort((a, b) => a - b)[Math.round(p * (values.length - 1))]!
+  return { nEffective: measurements.length, f1P50: pct(f1s, 0.5), f1Max: pct(f1s, 1), f2P50: pct(f2s, 0.5), f2Max: pct(f2s, 1) }
+}
+
 /** 组装会话视图（进度由 takes 派生，与后端口径一致） */
 function calibSessionView() {
   const session = state.calibSession
   if (!session) return null
   const acceptedOf = (vowel: string) =>
     session.takes.filter((t) => t.kind === 'vowel' && t.vowel === vowel && t.status === 'accepted').length
-  const vowels = VOWEL_TASKS.map((cfg) => ({
-    ...cfg,
-    acceptedTakes: acceptedOf(cfg.key),
-    done: acceptedOf(cfg.key) >= cfg.targetTakes,
-  }))
+  const vowels = VOWEL_TASKS.map((cfg) => {
+    const accepted = session.takes.filter(
+      (t) => t.kind === 'vowel' && t.vowel === cfg.key && t.status === 'accepted',
+    )
+    const measurements = accepted.map(takeMeasurement)
+    return {
+      ...cfg,
+      acceptedTakes: accepted.length,
+      done: accepted.length >= cfg.targetTakes,
+      takes: measurements,
+      ...(measurements.length > 0
+        ? {
+            f1Median: medianOf(measurements.map((m) => m.f1)),
+            f2Median: medianOf(measurements.map((m) => m.f2)),
+          }
+        : {}),
+      ...(measurements.length >= 2 ? { dispersion: dispersionOf(measurements) } : {}),
+    }
+  })
   const pitchAccepted = session.takes.some((t) => t.kind === 'pitch' && t.status === 'accepted')
-  const pendingVowel = vowels.find((v) => !v.done)
+  const pendingRow = session.takes.find((t) => t.status === 'pending')
   const nextTask = session.status === 'completed'
     ? null
-    : pendingVowel
-      ? { kind: 'vowel' as const, vowel: pendingVowel.key, ordinal: pendingVowel.acceptedTakes + 1 }
-      : pitchAccepted
-        ? null
-        : { kind: 'pitch' as const }
+    : pendingRow
+      ? { kind: 'vowel' as const, vowel: pendingRow.vowel, ordinal: pendingRow.ordinal, pendingDecision: true }
+      : vowels.find((v) => !v.done)
+        ? { kind: 'vowel' as const, vowel: vowels.find((v) => !v.done)!.key, ordinal: vowels.find((v) => !v.done)!.acceptedTakes + 1 }
+        : pitchAccepted
+          ? null
+          : { kind: 'pitch' as const }
+  let pendingTake = null
+  if (pendingRow && pendingRow.kind === 'vowel') {
+    const adopted = session.takes.filter(
+      (t) => t.kind === 'vowel' && t.vowel === pendingRow.vowel && t.status === 'accepted',
+    )
+    const candidate = takeMeasurement(pendingRow)
+    const medianF1 = medianOf(adopted.map((t) => Number(t.measurements.f1 ?? 0)))
+    const medianF2 = medianOf(adopted.map((t) => Number(t.measurements.f2 ?? 0)))
+    pendingTake = {
+      vowel: pendingRow.vowel,
+      take: {
+        audioId: pendingRow.audioId,
+        kind: pendingRow.kind,
+        vowel: pendingRow.vowel,
+        ordinal: pendingRow.ordinal,
+        status: pendingRow.status,
+        measurements: pendingRow.measurements,
+        createdAt: pendingRow.createdAt,
+      },
+      medianF1,
+      medianF2,
+      f1Diff: Math.abs(candidate.f1 - medianF1) / Math.max(candidate.f1, medianF1, 1e-9),
+      f2Diff: Math.abs(candidate.f2 - medianF2) / Math.max(candidate.f2, medianF2, 1e-9),
+    }
+  }
   return {
     sessionId: session.id,
     textVersion: CALIBRATION_TEXT.textVersion,
@@ -111,6 +189,7 @@ function calibSessionView() {
       measurements: t.measurements,
       createdAt: t.createdAt,
     })),
+    ...(pendingTake ? { pendingTake } : {}),
     ...(session.result
       ? {
           result: {
@@ -187,11 +266,6 @@ export const handlers = [
 
   http.get('/api/media/:id', ({ params }) => {
     const id = String(params.id)
-    if (id.startsWith('model3d-')) {
-      return new HttpResponse(makeMouthGlb(), {
-        headers: { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'no-cache' },
-      })
-    }
     if (id.startsWith('img-')) {
       const label = decodeURIComponent(id)
       return new HttpResponse(makeMouthSvg(label, '#cb3a2e'), {
@@ -254,34 +328,23 @@ export const handlers = [
     new HttpResponse(TINY_PNG, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } }),
   ),
 
-  // 发声质量五指标（任务07）：与后端 VoiceQualityResponse 同构的示例读数
-  http.post('/api/audio/:id/voice-quality', () =>
-    envelope({
-      algorithmVersion: 'algo-mock-1',
-      windowMs: 40,
-      hopMs: 25,
-      nfft: 8192,
-      binHz: 5.38,
-      startSec: 0,
-      endSec: 2.4,
-      durationSec: 2.4,
-      evaluatedFrames: 96,
-      voicedFrames: 71,
-      f0MedianHz: 176.5,
-      cppDb: 14.8,
-      hnrDb: 12.6,
-      h1StarMinusH2StarDb: 8.9,
-      h1StarMinusA1StarDb: 11.2,
-      spectralTiltDbPerKhz: -9.4,
-      markers: [
-        { key: 'H1', freqHz: 176.5, db: 0 },
-        { key: 'H2', freqHz: 353.0, db: -8.9 },
-        { key: 'H4', freqHz: 706.0, db: -15.3 },
-        { key: 'A1', freqHz: 500.4, db: -4.1 },
-      ],
-      formants: { f1: 612.3, b1: 88.2, f2: 1210.5, b2: 104.7, f3: 2620.1, b3: 168.9, source: 'measured' },
-    }),
-  ),
+  // 共振峰轨迹（Praat Burg 口径；少量合成帧演示轨迹图，首尾无声段以 null 帧断开）
+  http.get('/api/audio/:id/formant-trajectory', ({ params }) => {
+    const id = String(params.id)
+    const bias = freqForMediaId(id) % 60
+    const frames = Array.from({ length: 21 }, (_, i): FormantTrajectoryFrame | null => {
+      const u = i / 20
+      if (u <= 0.15 || u >= 0.85) return null
+      return {
+        t: Number((i * 0.04).toFixed(3)),
+        f1Hz: 780 + 14 * Math.sin(i) + bias * 2,
+        f2Hz: 1420 + 30 * Math.cos(i) + bias,
+        f3Hz: 2810 + bias,
+        f4Hz: 3760 + bias,
+      }
+    })
+    return envelope({ algorithmVersion: 'algo-mock-1', frames })
+  }),
 
   http.get('/api/audio/:id/spectrogram.png', () =>
     new HttpResponse(TINY_PNG, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } }),
@@ -311,6 +374,10 @@ export const handlers = [
       status: state.session.calibration.status,
       pitchRange: state.session.calibration.status === 'none' ? undefined : { fLo: 120, fHi: 260 },
       vowelSpaceReady: state.session.calibration.status !== 'none',
+      // 个人元音空间全局统计（四锚点等权 μ/σ，Hz；已标定时下发）
+      vowelSpaceGlobal: state.session.calibration.status === 'none'
+        ? undefined
+        : { mean1: 545.2, std1: 118.6, mean2: 1674.3, std2: 655.1, mean3: 2889.4, std3: 291.7, mean4: 3802.5, std4: 198.3 },
       vowelTasks: VOWEL_TASKS,
     }),
   ),
@@ -349,6 +416,10 @@ export const handlers = [
     if (view.nextTask?.kind !== body.kind || (body.kind === 'vowel' && view.nextTask.vowel !== body.vowel)) {
       return fail(422, 'VALIDATION_ERROR', '请按当前任务顺序录音')
     }
+    // 该元音有待决断条目时先决断（与后端同口径：决断未处理前不接受新录音）
+    if (body.kind === 'vowel' && session.takes.some((t) => t.kind === 'vowel' && t.vowel === body.vowel && t.status === 'pending')) {
+      return fail(422, 'VALIDATION_ERROR', '这个元音有一条录音等待决断')
+    }
     // 每几次提交演示一次质检不过（retry_take：本条重录，其余进度保留）
     state.submissionCounter += 1
     if (state.submissionCounter % 5 === 0) {
@@ -363,25 +434,71 @@ export const handlers = [
         session: view,
       })
     }
+    // 元音条目测量：每条 F1/F2 加一点确定性抖动，让中位数比对有真实数字
+    const jitter = (state.submissionCounter % 3) - 1
+    const measurements = body.kind === 'pitch'
+      ? { fLo: 118.4, fHi: 252.7, f0Median: 176.5, validFrames: 182, textVersion: CALIBRATION_TEXT.textVersion }
+      : { ok: true, f1: 320.5 + jitter * 68, f2: 2301.2 + jitter * 410, f3: 3560.8, f4: 4312.4, stability: 0.86 }
+    const ordinal = body.kind === 'vowel'
+      ? session.takes.filter((t) => t.vowel === body.vowel).length + 1
+      : 1
     session.takes.push({
       audioId: body.audioId,
       kind: body.kind,
       vowel: body.kind === 'vowel' ? body.vowel ?? null : null,
-      ordinal: body.kind === 'vowel'
-        ? session.takes.filter((t) => t.vowel === body.vowel).length + 1
-        : 1,
+      ordinal,
       status: 'accepted',
-      measurements: body.kind === 'pitch'
-        ? { fLo: 118.4, fHi: 252.7, f0Median: 176.5, validFrames: 182, textVersion: CALIBRATION_TEXT.textVersion }
-        : { f1: 320.5, f2: 2301.2, f3: 3560.8, f1Std: 8.2, f2Std: 21.4, f3Std: 44.9, nFrames: 42, voicedSec: 0.9, steady: [0.25, 0.61], ceiling: 5500 },
+      measurements,
       createdAt: new Date().toISOString(),
     })
+    // 元音第 2 条起演示一致性决断（pending_decision：等待人工 adopt/reject/discard_vowel）
+    if (body.kind === 'vowel' && state.submissionCounter % 4 === 0) {
+      const pending = session.takes.at(-1)!
+      pending.status = 'pending'
+      const adopted = session.takes.filter(
+        (t) => t.kind === 'vowel' && t.vowel === pending.vowel && t.status === 'accepted',
+      )
+      const medianF1 = medianOf(adopted.map((t) => Number(t.measurements.f1 ?? 0)))
+      const medianF2 = medianOf(adopted.map((t) => Number(t.measurements.f2 ?? 0)))
+      return envelope({
+        outcome: 'pending_decision',
+        reason: null,
+        signal: null,
+        take: null,
+        medianF1,
+        medianF2,
+        f1Diff: Math.abs(Number(pending.measurements.f1) - medianF1) / Math.max(Number(pending.measurements.f1), medianF1, 1e-9),
+        f2Diff: Math.abs(Number(pending.measurements.f2) - medianF2) / Math.max(Number(pending.measurements.f2), medianF2, 1e-9),
+        session: calibSessionView(),
+      })
+    }
     return envelope({
       outcome: 'accepted',
       reason: null,
       signal: null,
       session: calibSessionView(),
     })
+  }),
+
+  // 待决断条目的人工决断：adopt 采纳 / reject 作废本条重录 / discard_vowel 作废本元音全部
+  http.post('/api/pitch-calibration/sessions/:sessionId/decision', async ({ request, params }) => {
+    if (!currentUser()) return fail(401, 'AUTH_REQUIRED', '需要登录')
+    const view = calibSessionView()
+    if (!view || view.sessionId !== params.sessionId) return fail(404, 'NOT_FOUND', '标定会话不存在')
+    const session = state.calibSession!
+    if (session.status !== 'active') return fail(422, 'VALIDATION_ERROR', '标定会话已完成，请重新发起标定')
+    const body = (await request.json()) as { action: 'adopt' | 'reject' | 'discard_vowel' }
+    const pending = session.takes.filter((t) => t.status === 'pending')
+    if (pending.length === 0) return fail(422, 'VALIDATION_ERROR', '没有待决断的标定录音')
+    if (body.action === 'adopt') {
+      for (const t of pending) t.status = 'accepted'
+    } else if (body.action === 'reject') {
+      session.takes = session.takes.filter((t) => t.status !== 'pending')
+    } else {
+      const vowel = pending[0]!.vowel
+      session.takes = session.takes.filter((t) => t.vowel !== vowel)
+    }
+    return envelope(calibSessionView())
   }),
 
   http.post('/api/pitch-calibration/sessions/:sessionId/complete', ({ params }) => {

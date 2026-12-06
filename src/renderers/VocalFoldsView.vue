@@ -327,7 +327,7 @@ function updateDrive(dt: number): void {
     detectFromPlayer()
   }
 
-  const moving = !reducedMotion.value
+  const moving = reducedMotion.value !== 'reduce'
   const voicedTarget = moving && targetVoiced
   const amplitudeTarget = voicedTarget ? amplitudeScale(targetF0 || (F0_MIN_HZ + F0_MAX_HZ) / 2) : 0
   drive.closure += ((voicedTarget ? 1 : 0) - drive.closure) * Math.min(1, dt * 6)
@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
         <span class="state" :class="{ active: readoutVoiced }">{{ readoutVoiced ? '发声中' : '静息 · 呼吸位' }}</span>
         <span>基频 <strong>{{ readoutF0 === null ? '—' : `${readoutF0} Hz` }}</strong></span>
         <span v-if="readoutVoiced && readoutSlowFactor !== null">慢动作 ×{{ readoutSlowFactor }}</span>
-        <span v-if="reducedMotion">已按系统偏好暂停振动动画</span>
+        <span v-if="reducedMotion === 'reduce'">已按系统偏好暂停振动动画</span>
         <span class="hint">拖拽旋转 · 滚轮缩放</span>
       </template>
     </figcaption>
