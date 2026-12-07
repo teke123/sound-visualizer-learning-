@@ -359,6 +359,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
                         published=True,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
+                        review_status="published", creator="seed", version=1,
                         created_at=now(), updated_at=now()))
         db.commit()
         print(f"[seed] {level_id} 已开放（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")

@@ -1,4 +1,4 @@
-"""团队自用维护后台路由（简单口令登录；D-09 / FR-1401–1409）。
+﻿"""团队自用维护后台路由（简单口令登录；D-09 / FR-1401–1409）。
 
 后台修改保存即生效，前端直接读最新数据；关卡只有「已开放 / 未开放」
 一个开关。全部动作只调用各模块用例，不读用户私人录音。
@@ -31,6 +31,15 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 def _admin(request: Request, db: Session) -> str:
     return require_admin(db, admin_session_cookie(request))
+
+
+def _operator(request: Request, db: Session) -> str:
+    """审核留痕用的操作人：后台是共享口令，故允许 X-Operator 显式声明姓名。"""
+    _admin(request, db)
+    from urllib.parse import unquote
+
+    raw = (request.headers.get("X-Operator") or "admin").strip()
+    return unquote(raw) or "admin"
 
 
 # ---------------- 认证 ----------------
@@ -99,6 +108,8 @@ async def admin_overview(request: Request, db: Session = Depends(db_session)):
 @router.get("/levels")
 async def admin_levels(request: Request, db: Session = Depends(db_session)):
     _admin(request, db)
+    from app.content import review as review_uc
+
     out = []
     for lv in db.query(LevelRow).order_by(LevelRow.order).all():
         content = JSONText.load(lv.content, {})
@@ -107,6 +118,7 @@ async def admin_levels(request: Request, db: Session = Depends(db_session)):
             "published": lv.published, "skeletonPublic": lv.skeleton_public,
             "title": content.get("title"), "targetSound": content.get("targetSound"),
             "updatedAt": lv.updated_at.isoformat(),
+            **review_uc.review_view(lv),
         })
     return envelope(request, {"levels": out})
 
@@ -115,12 +127,15 @@ async def admin_levels(request: Request, db: Session = Depends(db_session)):
 async def admin_level_detail(request: Request, level_id: str,
                              db: Session = Depends(db_session)):
     _admin(request, db)
+    from app.content import review as review_uc
+
     lv = db.get(LevelRow, level_id)
     if lv is None:
         raise ApiError(404, "NOT_FOUND", "关卡不存在")
     return envelope(request, {
         "level": {"id": lv.id, "order": lv.order, "layer": lv.layer,
-                  "published": lv.published, "skeletonPublic": lv.skeleton_public},
+                  "published": lv.published, "skeletonPublic": lv.skeleton_public,
+                  **review_uc.review_view(lv)},
         "content": JSONText.load(lv.content, {}),
     })
 
@@ -132,8 +147,8 @@ class LevelContentBody(BaseModel):
 @router.put("/levels/{level_id}")
 async def admin_save_level(request: Request, level_id: str, body: LevelContentBody,
                            db: Session = Depends(db_session)):
-    _admin(request, db)
-    return envelope(request, content_uc.save_level(db, level_id, body.content))
+    operator = _operator(request, db)
+    return envelope(request, content_uc.save_level(db, level_id, body.content, operator=operator))
 
 
 @router.post("/levels/{level_id}/precheck")
@@ -156,6 +171,51 @@ async def admin_set_level_published(request: Request, level_id: str, body: Publi
                                     db: Session = Depends(db_session)):
     _admin(request, db)
     return envelope(request, content_uc.set_level_published(db, level_id, body.published))
+
+
+# ---------------- 人审四态（2.0） ----------------
+
+class RejectBody(BaseModel):
+    comment: str | None = None          # 兼容 reviewComment 写法
+    reviewComment: str | None = None
+
+
+@router.post("/levels/{level_id}/submit-review")
+async def admin_submit_review(request: Request, level_id: str,
+                              db: Session = Depends(db_session)):
+    from app.content import review as review_uc
+
+    operator = _operator(request, db)
+    return envelope(request, review_uc.submit_review(db, level_id, operator))
+
+
+@router.post("/levels/{level_id}/approve")
+async def admin_approve_level(request: Request, level_id: str,
+                              db: Session = Depends(db_session)):
+    from app.content import review as review_uc
+
+    operator = _operator(request, db)
+    return envelope(request, review_uc.approve(db, level_id, operator))
+
+
+@router.post("/levels/{level_id}/reject")
+async def admin_reject_level(request: Request, level_id: str, body: RejectBody | None = None,
+                             db: Session = Depends(db_session)):
+    from app.content import review as review_uc
+
+    operator = _operator(request, db)
+    comment = (body.comment if body and body.comment else
+               (body.reviewComment if body else None)) or ""
+    return envelope(request, review_uc.reject(db, level_id, operator, comment))
+
+
+@router.post("/levels/{level_id}/unpublish")
+async def admin_unpublish_level(request: Request, level_id: str,
+                                db: Session = Depends(db_session)):
+    from app.content import review as review_uc
+
+    operator = _operator(request, db)
+    return envelope(request, review_uc.unpublish(db, level_id, operator))
 
 
 # ---------------- 文章与分类 ----------------
@@ -421,3 +481,6 @@ async def admin_handle_wish(request: Request, wish_id: str, body: HandleBody,
     actor = _admin(request, db)
     return envelope(request, feedback_uc.handle_wish(
         db, wish_id=wish_id, status=body.status, admin_actor=actor))
+
+
+

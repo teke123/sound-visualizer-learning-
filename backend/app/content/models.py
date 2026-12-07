@@ -19,6 +19,14 @@ class LevelRow(Base):
     published: Mapped[bool] = mapped_column(default=False)          # 已开放 / 未开放
     skeleton_public: Mapped[bool] = mapped_column(default=True)     # 未开放时是否在地图显示骨架
     content: Mapped[str] = mapped_column(Text)                      # JSON（含 quiz/practice 稳定 id）
+    # 2.0 人审位（V2-AC01 前置）：草稿→待审→通过/驳回；published 为对外可见口径
+    review_status: Mapped[str] = mapped_column(String(16), default="published")
+    submitted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewer: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    creator: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)
 

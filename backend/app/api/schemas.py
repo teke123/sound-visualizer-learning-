@@ -48,7 +48,7 @@ class MeContext(BaseModel):
 class LevelSummary(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "initial", "syllable", "final"]
     type: str
     targetSound: str
     pinyin: str
@@ -62,7 +62,7 @@ class LevelSummary(BaseModel):
 class LevelSkeleton(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "initial", "syllable", "final"]
     targetSound: str
     availability: Literal["closed"]
 
@@ -147,7 +147,7 @@ class DetectionTask(BaseModel):
 class LevelDetail(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable"]
+    layer: Literal["vowel", "initial", "syllable", "final"]
     type: str
     targetSound: str
     pinyin: str

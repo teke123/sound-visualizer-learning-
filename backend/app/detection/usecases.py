@@ -266,7 +266,7 @@ def run_pipeline(recording_id: str) -> None:
 
         formant_dev = None
         formants_out = None
-        if level is not None and level.layer == "vowel":
+        if level is not None and level.layer in ("vowel", "final"):
             f_out = scoring_rules.analyze_formants(
                 str(path), prov, snapshot, (content.get("standardCurve") or {}).get("referenceRegion"))
             formants_out = f_out

@@ -86,6 +86,24 @@ def create_all() -> None:
     Base.metadata.create_all(_engine)
     _ensure_column("user", "dialect_background", "VARCHAR(32)")
     _ensure_column("user", "gender", "VARCHAR(16)")
+    # 2.0 人审位：老库补列后按 published 回填，保持两套口径一致
+    for col, ddl in (
+        ("review_status", "VARCHAR(16)"),
+        ("submitted_at", "DATETIME"),
+        ("reviewed_at", "DATETIME"),
+        ("reviewer", "VARCHAR(64)"),
+        ("review_comment", "TEXT"),
+        ("creator", "VARCHAR(64)"),
+        ("version", "INTEGER"),
+    ):
+        _ensure_column("level", col, ddl)
+    from sqlalchemy import text
+
+    with _engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE level SET review_status = CASE WHEN published = 1 THEN 'published' "
+            "ELSE 'draft' END WHERE review_status IS NULL"))
+        conn.execute(text("UPDATE level SET version = 1 WHERE version IS NULL"))
 
 
 # --- JSON 便捷序列化（SQLite 存 JSON 文本列）---

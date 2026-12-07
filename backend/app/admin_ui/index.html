@@ -32,6 +32,7 @@
   .tag.pub { background:#dcfce7; color:#166534; }
   .tag.off { background:#f1f5f9; color:#475569; }
   .tag.pend { background:#fef3c7; color:#92400e; }
+  .tag.rej { background:#fee2e2; color:#991b1b; }
   #login { max-width:360px; margin:80px auto; }
   .muted { color:var(--sub); font-size:12px; }
   .form-field { display:block; margin:12px 0; }
@@ -47,6 +48,7 @@
 <body>
 <header>
   <h1>看得见的声音 · 维护后台</h1>
+  <span class="who">审核人：<input id="op" placeholder="你的姓名" style="width:110px;padding:2px 6px"></span>
   <span class="who" id="who"></span>
 </header>
 <div id="login" class="card" style="display:none">
@@ -69,7 +71,11 @@
 const $ = (s)=>document.querySelector(s);
 const esc = (s)=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(path, opts={}){
-  const r = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts));
+  const opEl = document.querySelector('#op');
+  const op = opEl ? opEl.value.trim() : '';
+  const headers = {'Content-Type':'application/json'};
+  if(op) headers['X-Operator'] = encodeURIComponent(op);   // 中文需百分号编码
+  const r = await fetch(path, Object.assign({headers}, opts));
   const j = await r.json().catch(()=>({code:'PARSE',message:'无响应'}));
   if(!r.ok && j.code!=='CALIBRATION_FAIL') alert(`${j.code||r.status}: ${j.message||''}`);
   return j;
@@ -82,6 +88,8 @@ async function boot(){
   const ov = await api('/api/admin/overview');
   if(ov.code!=='OK'){ $('#login').style.display='block'; return; }
   $('#login').style.display='none'; $('#nav').style.display='flex'; $('#main').style.display='block';
+  const opEl = document.querySelector('#op');
+  if(opEl) opEl.value = localStorage.getItem('svs.operator') || '';
   $('#who').textContent = '已登录';
   render();
 }
@@ -121,19 +129,32 @@ async function renderOverview(){
 async function renderLevels(){
   const m=$('#main');
   const j = await api('/api/admin/levels');
-  const rows = j.data.levels.map(l=>`<tr>
+  const rows = j.data.levels.map(l=>{
+    const rs = l.reviewStatus||(l.published?'published':'draft');
+    const reviewTag = `<span class="tag ${REVIEW_CLASS[rs]||'off'}" title="审核人：${esc(l.reviewer||'—')}　审核时间：${esc((l.reviewedAt||'—').slice(0,16))}">${REVIEW_LABEL[rs]||rs}</span>`;
+    const comment = l.reviewComment ? `<div class="muted">驳回原因：${esc(l.reviewComment)}</div>` : '';
+    const reviewBtns = (rs==='draft'||rs==='rejected')
+      ? `<button class="btn" onclick="reviewAct('${l.id}','submit-review')">提交审核</button>`
+      : rs==='pending_review'
+        ? `<button class="btn ok" onclick="reviewAct('${l.id}','approve')">通过</button>
+           <button class="btn danger" onclick="reviewAct('${l.id}','reject')">驳回</button>`
+        : `<button class="btn" onclick="reviewAct('${l.id}','unpublish')">下架</button>`;
+    return `<tr>
     <td><b>${l.id}</b></td><td>${esc(l.title||'')}</td><td>${esc(l.targetSound||'')}</td>
     <td><span class="tag ${l.published?'pub':'off'}">${l.published?'已开放':'未开放'}</span></td>
+    <td>${reviewTag}${comment}</td>
+    <td class="muted">v${l.version||1}</td>
     <td>${(l.updatedAt||'').slice(0,10)}</td>
     <td>
       <button class="btn" onclick="editLevel('${l.id}')">编辑</button>
       <button class="btn ${l.published?'':'ok'}" onclick="toggleLevel('${l.id}',${!l.published})">
         ${l.published?'设为未开放':'设为已开放'}</button>
-    </td></tr>`).join('');
+      ${reviewBtns}
+    </td></tr>`;}).join('');
   m.innerHTML = `<div class="card"><h3>关卡（修改保存即生效；开放 / 未开放一个开关）</h3>
-    <table><tr><th>ID</th><th>标题</th><th>目标音</th><th>状态</th><th>更新时间</th><th>操作</th></tr>${rows}</table>
+    <table><tr><th>ID</th><th>标题</th><th>目标音</th><th>开放</th><th>审核</th><th>版本</th><th>更新时间</th><th>操作</th></tr>${rows}</table>
     ${j.data.levels.length?'':'<p class="muted">暂无关卡，请先导入关卡内容；导入后即可在此编辑和设置开放状态。</p>'}
-    <p class="muted">编辑字段、保存后用户端立即读取最新内容。</p></div>
+    <p class="muted">审核流程：草稿 →(提交审核) 待审核 →(通过) 已发布 / (驳回) 已驳回 → 修改后可重提；创建人不能审核自己录的关卡。</p></div>
     <div class="card" id="editor" style="display:none"><h3 id="ed-title"></h3><div id="ed-body"></div></div>`;
 }
 let levelDraft, articleDraft;
@@ -208,6 +229,29 @@ async function precheck(id){
 async function toggleLevel(id,published){
   const j = await api(`/api/admin/levels/${id}/published`,{method:'PUT',body:JSON.stringify({published})});
   if(j.code==='OK') render();
+}
+
+const REVIEW_LABEL = {draft:'草稿', pending_review:'待审核', rejected:'已驳回', published:'已发布'};
+const REVIEW_CLASS = {draft:'off', pending_review:'pend', rejected:'rej', published:'pub'};
+
+async function reviewAct(id, action){
+  const opEl = document.querySelector('#op');
+  if(opEl && !opEl.value.trim()){
+    const name = prompt('请填写审核人姓名（会记入审核留痕）');
+    if(!name || !name.trim()) return;
+    opEl.value = name.trim();
+    localStorage.setItem('svs.operator', opEl.value);
+  }
+  let body;
+  if(action==='reject'){
+    const c = prompt('驳回原因（必填，会记入审核意见）');
+    if(c===null) return;
+    if(!c.trim()){ alert('驳回必须填写原因'); return; }
+    body = JSON.stringify({comment:c.trim()});
+  }
+  const j = await api(`/api/admin/levels/${id}/${action}`, {method:'POST', body});
+  if(j.code !== 'OK'){ alert(j.message || '操作失败'); return; }
+  render();
 }
 
 async function renderArticles(){

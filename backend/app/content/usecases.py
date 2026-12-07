@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import numpy as np
 from sqlalchemy.orm import Session
@@ -18,7 +19,7 @@ from app.pinyin_utils import annotated_syllables, main_vowel, split_pinyin
 
 logger = logging.getLogger("svs.content")
 
-LAYER_LABEL = {"vowel": "单韵母", "initial": "声母", "syllable": "拼读"}
+LAYER_LABEL = {"vowel": "单韵母", "initial": "声母", "syllable": "拼读", "final": "韵母"}
 
 
 # ---------------- 读模型 ----------------
@@ -171,6 +172,14 @@ def _plain_pinyin(s: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+_TARGET_SOUND_SEP = re.compile(r"[、,，;；/\s]+")
+
+
+def _target_sound_tokens(raw: str | None) -> list[str]:
+    """多目标音关卡（如「an、ang」）拆成单个目标音，供搜索按音命中。"""
+    return [_plain_pinyin(t) for t in _TARGET_SOUND_SEP.split(raw or "") if t]
+
+
 def search_levels(db: Session, query: str) -> dict:
     query = (query or "").strip()
     if not query:
@@ -192,6 +201,9 @@ def search_levels(db: Session, query: str) -> dict:
         hay = _plain_pinyin(text_of(lv.id))
         score = 0
         if _plain_pinyin(c.get("targetSound") or "") == low:
+            score = 100
+        elif low in _target_sound_tokens(c.get("targetSound")):
+            # 易混对关卡（如 "an、ang"）以目标音本身分别命中：查 ang 应直接进该关
             score = 100
         elif _plain_pinyin(c.get("pinyin") or "") == low:
             score = 95
@@ -528,15 +540,21 @@ def prepare_level_content(db: Session, content: dict) -> dict:
 
 # ---------------- 保存与开放切换（保存即生效） ----------------
 
-def save_level(db: Session, level_id: str, content: dict) -> dict:
+def save_level(db: Session, level_id: str, content: dict, operator: str | None = None) -> dict:
     level = db.get(LevelRow, level_id)
     if level is None:
         raise ApiError(404, "NOT_FOUND", "关卡不存在")
+    from app.content import review as review_uc
+
+    review_uc.ensure_editable(level)          # 待审 / 已发布不允许改内容
     content = prepare_level_content(db, content)
     level.content = JSONText.dump(content)
+    level.version = (level.version or 1) + 1  # 每次内容编辑 +1，可追溯
+    if operator and not level.creator:
+        level.creator = operator
     level.updated_at = now()
     db.commit()
-    return {"levelId": level_id}
+    return {"levelId": level_id, "version": level.version}
 
 
 def set_level_published(db: Session, level_id: str, published: bool) -> dict:
@@ -550,6 +568,9 @@ def set_level_published(db: Session, level_id: str, published: bool) -> dict:
                            "关卡内容不完整：" + "；".join(missing),
                            data={"missing": missing})
     level.published = bool(published)
+    from app.content import review as review_uc
+
+    review_uc.sync_for_publish(level, bool(published))   # 与 review_status 保持同口径
     level.updated_at = now()
     db.commit()
     return {"levelId": level_id, "published": level.published}
