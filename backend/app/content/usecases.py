@@ -206,7 +206,6 @@ def level_sections(content: dict) -> dict:
              "altText": m.get("altText", ""), "component": m.get("component")}
             for m in (articulation_raw.get("media") or []) if m.get("mediaId")
         ],
-        "model3dMediaId": articulation_raw.get("model3dMediaId"),
     }
     detection_raw = content.get("detection") or {}
     detection = {
@@ -486,7 +485,6 @@ def _collect_media_ids(content: dict) -> set[str | None]:
     art = content.get("articulation") or {}
     for m in art.get("media") or []:
         ids.add(m.get("mediaId"))
-    ids.add(art.get("model3dMediaId"))
     det = content.get("detection") or {}
     ids.add(det.get("sampleMediaId"))
     return ids

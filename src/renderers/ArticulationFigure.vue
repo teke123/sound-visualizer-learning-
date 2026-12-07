@@ -17,7 +17,6 @@ const props = defineProps<{
 
 /** 交互动画内置组件注册表：component 键 → 懒加载组件（按需代码分割） */
 const INTERACTIVE_COMPONENTS: Record<string, Component> = {
-  'vocal-folds': defineAsyncComponent(() => import('./VocalFoldsView.vue')),
   // VTL 声道剖面与构音动画（数据载荷经媒体条目 mediaId 前缀携带，见 vocalTractData.ts 模块头）
   'vtl-profile': defineAsyncComponent(() => import('./VocalTractProfileView.vue')),
   'vtl-sequence': defineAsyncComponent(() => import('./VocalTractSequencePlayer.vue')),
@@ -31,21 +30,11 @@ const hasMedia = computed(() => (props.articulation?.media ?? []).length > 0)
 </script>
 
 <template>
-  <section class="articulation-figure" aria-label="构形">
+  <section v-if="hasMedia" class="articulation-figure" aria-label="构形">
     <h3 class="fig-title"><AppIcon name="mouth" size="sm" />看见口型</h3>
 
-    <div v-if="!hasMedia" class="figure-empty">
-      <svg width="176" height="108" viewBox="0 0 176 108" aria-hidden="true">
-        <ellipse cx="88" cy="54" rx="72" ry="46" fill="#fdf6ea" />
-        <ellipse cx="88" cy="64" rx="38" ry="19" fill="#faecd8" stroke="#e3c2a0" stroke-width="2.5" />
-        <path d="M61 64c8-12 46-12 54 0-8 12-46 12-54 0Z" fill="#e9b49e" />
-        <path d="M61 64h54" stroke="#c08068" stroke-width="1.6" />
-      </svg>
-      <p>本关暂无构形素材。</p>
-    </div>
-
     <!-- 内容媒体：交互动画组件 / 图 / 动画 / 视频 -->
-    <div v-if="hasMedia" class="media-view">
+    <div class="media-view">
       <figure v-for="item in articulation?.media ?? []" :key="item.mediaId" class="media-item" :class="{ interactive: interactiveComponent(item.component) }">
         <component
           :is="interactiveComponent(item.component)"
@@ -81,24 +70,6 @@ const hasMedia = computed(() => (props.articulation?.media ?? []).length > 0)
 .fig-title .ico,
 .fig-title .vs-ico
   color: var(--vs-brand)
-
-.figure-empty
-  color: var(--vs-sub)
-  padding: 16px 0
-  text-align: center
-  display: flex
-  flex-direction: column
-  align-items: center
-  gap: 8px
-  svg
-    max-width: 100%
-    height: auto
-  p
-    margin: 0
-    max-width: 100%
-    font-size: 12.5px
-    line-height: 1.7
-    overflow-wrap: anywhere
 
 .media-view
   display: grid
