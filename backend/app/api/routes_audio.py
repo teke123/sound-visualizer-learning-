@@ -376,7 +376,9 @@ async def get_pronunciation_advice(request: Request, recording_id: str,
     ).one_or_none()
     if row is None:
         raise ApiError(404, "NOT_FOUND", "发音建议不存在或不可见")
-    return envelope(request, {"status": row.status, "items": JSONText.load(row.items, [])})
+    return envelope(request, {"status": row.status, "items": JSONText.load(row.items, []),
+                              "scriptStatus": row.script_status,
+                              "script": JSONText.load(row.script, [])})
 
 
 @router.delete("/recordings/{recording_id}", response_model=Envelope[RecordingDeleted])

@@ -1145,8 +1145,6 @@ export interface components {
         Articulation: {
             /** Media */
             media?: components["schemas"]["ArticulationMedia"][] | null;
-            /** Model3Dmediaid */
-            model3dMediaId?: string | null;
         };
         /** ArticulationMedia */
         ArticulationMedia: {
@@ -1180,11 +1178,8 @@ export interface components {
             formants?: components["schemas"]["ResultFormants"] | null;
             vot?: components["schemas"]["ResultVot"] | null;
             pronunciationEvidence?: components["schemas"]["PronunciationEvidence"] | null;
-            /**
-             * Haspronunciationadvice
-             * @default false
-             */
-            hasPronunciationAdvice: boolean;
+            /** Llmstatus */
+            llmStatus?: ("pending" | "ready" | "unavailable" | "skipped") | null;
         };
         /** AudioUploadResponse */
         AudioUploadResponse: {
@@ -2647,6 +2642,13 @@ export interface components {
             status: "pending" | "ready" | "unavailable";
             /** Items */
             items?: (components["schemas"]["ExplainedPronunciationAdvice"] | components["schemas"]["UnassessablePronunciationAdvice"])[];
+            /**
+             * Scriptstatus
+             * @enum {string}
+             */
+            scriptStatus: "pending" | "ready" | "unavailable";
+            /** Script */
+            script?: components["schemas"]["FourStep"][] | null;
         };
         /** PronunciationEvidence */
         PronunciationEvidence: {

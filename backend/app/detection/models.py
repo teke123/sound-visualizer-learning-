@@ -48,3 +48,6 @@ class PronunciationAdviceRow(Base):
         String(64), ForeignKey("recording.id", ondelete="CASCADE"), primary_key=True)
     status: Mapped[str] = mapped_column(String(16))
     items: Mapped[str | None] = mapped_column(Text)
+    # 四步话术：与建议同一次大模型调用产出，状态独立（ready/unavailable）
+    script_status: Mapped[str] = mapped_column(String(16))
+    script: Mapped[str | None] = mapped_column(Text)

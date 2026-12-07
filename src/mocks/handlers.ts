@@ -599,9 +599,11 @@ export const handlers = [
   http.get('/api/recordings/:id/pronunciation-advice', ({ params }) => {
     if (!currentUser()) return fail(401, 'AUTH_REQUIRED', '需要登录')
     const stored = state.recordings.get(String(params.id))
-    if (!stored?.result?.hasPronunciationAdvice) return fail(404, 'NOT_FOUND', '发音建议不存在')
+    if (!stored?.result?.llmStatus || stored.result.llmStatus === 'skipped') {
+      return fail(404, 'NOT_FOUND', '发音建议不存在')
+    }
     if (Date.now() - stored.createdAt < PROCESSING_MS + 2000) {
-      return envelope({ status: 'pending', items: [] } satisfies PronunciationAdviceResult)
+      return envelope({ status: 'pending', items: [], scriptStatus: 'pending' } satisfies PronunciationAdviceResult)
     }
     const level = LEVEL_DETAILS[stored.recording.levelId]
     const target = { index: 0, text: level?.representativeChar ?? '',
@@ -610,7 +612,18 @@ export const handlers = [
       ? { ...target, status: 'unable_to_assess', reasonCode: 'poor_audio' } as const
       : { ...target, status: 'explained', analysis: '这次音高在末尾才开始下降，前半段基本持平。',
           nextAction: '从音节前半段就开始往下读，听一听下降有没有贯穿整个音节。' } as const
-    return envelope({ status: 'ready', items: [item] } satisfies PronunciationAdviceResult)
+    const script = [
+      { phenomenon: '音高走势偏平', possibleCause: '可能跟呼吸支撑和声带松紧有关',
+        cue: '读之前先吸一口气，让声音自然起伏。', practice: '把目标音慢慢连读三遍，留意起伏。', wordingSource: 'llm' },
+      { phenomenon: '整体可懂度高', possibleCause: '声韵调框架已经稳定',
+        cue: '保持现在的语速和音量。', practice: '换一个句子自然朗读一遍巩固。', wordingSource: 'llm' },
+      { phenomenon: '收音干净', possibleCause: '录音环境安静，距离合适',
+        cue: '下次保持同样的录音姿势。', practice: '睡前再听一遍自己的录音对比示范。', wordingSource: 'llm' },
+      { phenomenon: '音节完整', possibleCause: '没有漏读或多读',
+        cue: '继续按提示词完整朗读。', practice: '把整句放慢一半再读一次。', wordingSource: 'llm' },
+    ]
+    return envelope({ status: 'ready', items: [item],
+      scriptStatus: 'ready', script } satisfies PronunciationAdviceResult)
   }),
 
   http.delete('/api/recordings/:id', ({ params }) => {

@@ -37,10 +37,4 @@ def generate_json(system: str, text: str, audio: Path, image: bytes | None, *,
     if not candidates or candidates[0].get("finishReason") != "STOP":
         raise LLMSchemaError("模型未完整返回结构化发音建议")
     parts = candidates[0].get("content", {}).get("parts", [])
-    result = validate(json.loads("".join(p.get("text", "") for p in parts if not p.get("thought"))), schema)
-    for item in result.values():
-        if item["status"] == "explained" and not all(
-            item[field].strip() for field in ("analysis", "nextAction")
-        ):
-            raise LLMSchemaError("模型返回空白发音建议")
-    return result
+    return validate(json.loads("".join(p.get("text", "") for p in parts if not p.get("thought"))), schema)

@@ -345,7 +345,8 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     wav(path, pa.rec.x)
     monkeypatch.setattr(usecases, 'audio_path', lambda audio: path)
     syll = pa.aln.syllables[0]
-    prov = ProviderResult(config.PROVIDER_VERSION, syllables=[SyllableEval(
+    prov = ProviderResult(config.PROVIDER_VERSION, overall_score=60.0,
+                          syllables=[SyllableEval(
         text=syll.text, pinyin=syll.symbol, t0=syll.t0, t1=syll.t1, tone_value=syll.tone,
         tone_ok=False,
         detail={'phones':[{'content':p.label, 'part':p.part, 'begPos':p.t0*100, 'endPos':p.t1*100,
@@ -377,7 +378,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
             assert db.get(PronunciationAdviceRow, f'rec{i}').status == 'pending'
             result = JSONText.load(db.get(RecordingRow, f'rec{i}').result_payload)
             AssessmentResult.model_validate(result)
-            assert result['hasPronunciationAdvice']
+            assert result['llmStatus'] == 'pending'
             evidence = result['pronunciationEvidence']
             assert evidence['status'] == 'ready'
             assert evidence['measurements']['reference'] is None
@@ -389,13 +390,49 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
         'BASE_URL': 'https://api.inferera.com', 'MODEL': 'gemini-4-hydrogen', 'API_KEY': 'test',
     }.items():
         monkeypatch.setenv(f'LLM_PRONUNCIATION_{name}', value)
+    steps = [{'phenomenon': 'p', 'possibleCause': 'c', 'cue': 'u', 'practice': 'r'}] * 4
     mock_model = Mock(return_value={
-        's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'}})
+        's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
+        'script': {'steps': steps}})
     monkeypatch.setattr(advice, 'generate_json', mock_model)
     advice._run(*waiting.call_args.args)
     assert mock_model.call_args.args[3].startswith(b'\x89PNG')
     with sessions() as db:
         row = db.get(PronunciationAdviceRow, 'rec1')
         assert row.status == 'ready'
+        assert row.script_status == 'ready'
+        stored = JSONText.load(row.script)
+        assert len(stored) == 4 and all(s['wordingSource'] == 'llm' for s in stored)
         assert JSONText.load(row.items)[0]['reasonCode'] == 'insufficient_evidence'
+    # 话术结构畸形：建议 ready 而话术独立降级
+    mock_model = Mock(return_value={
+        's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
+        'script': {'steps': [{'phenomenon': 'x'}]}})
+    monkeypatch.setattr(advice, 'generate_json', mock_model)
+    advice._run(*waiting.call_args_list[0].args)
+    with sessions() as db:
+        row = db.get(PronunciationAdviceRow, 'rec0')
+        assert row.status == 'ready'
+        assert row.script_status == 'unavailable'
+        assert JSONText.load(row.script) is None
     engine.dispose()
+
+
+def test_high_score_skip_thresholds():
+    from app.detection import pronunciation_advice as advice
+    assert advice.high_score({'overall': 85.0, 'phone': None, 'tone': None})
+    assert advice.high_score({'overall': 92.5, 'phone': 90.0, 'tone': 88.0})
+    assert not advice.high_score({'overall': 84.9, 'phone': None, 'tone': None})
+    assert not advice.high_score({'overall': None, 'phone': 90.0, 'tone': 90.0})
+    assert not advice.high_score(None)
+
+
+def test_script_steps_validation():
+    from app.detection import pronunciation_advice as advice
+    good = [{'phenomenon': 'a', 'possibleCause': 'b', 'cue': 'c', 'practice': 'd'}] * 4
+    expected = [{**s, 'wordingSource': 'llm'} for s in good]
+    assert advice._script_steps({'script': {'steps': good}}) == expected
+    assert advice._script_steps({'script': {'steps': good[:3]}}) is None
+    assert advice._script_steps({}) is None
+    empty_practice = [{**good[0], 'practice': ''}] + good[1:]
+    assert advice._script_steps({'script': {'steps': empty_practice}}) is None

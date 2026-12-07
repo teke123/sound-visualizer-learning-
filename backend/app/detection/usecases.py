@@ -296,11 +296,12 @@ def run_pipeline(recording_id: str) -> None:
                 "tone_start_high", "tone_start_low"}]
         formants_report, formant_dev = _formants_report(db, level, content, measured)
 
+        dialect = user_dialect(db, rec.user_id)
         phenomena, four_steps, score = scoring_rules.build_phenomena_and_four_steps(
             provider=prov, curve_phenomena_items=curve_tags,
             formant_deviation=formant_dev, level_content=content,
             fallback_templates=GLOBAL_FOUR_STEP_FALLBACKS,
-            dialect_background=user_dialect(db, rec.user_id),
+            dialect_background=dialect,
         )
 
         set_stage("finalizing")
@@ -328,11 +329,21 @@ def run_pipeline(recording_id: str) -> None:
             "formants": formants_report,
             "pronunciationEvidence": evidence,
         }
-        advice = pronunciation_advice.plan_request(
-            prov, det, [p for p in content.get("practice") or [] if isinstance(p, str)],
-        ) if pronunciation_advice.configured() else None
-        if advice is not None:
-            result["hasPronunciationAdvice"] = True
+        advice = None
+        if pronunciation_advice.high_score(score):
+            # 高分：整体已达标，不再调用大模型（话术与建议一并跳过）
+            result["llmStatus"] = "skipped"
+        elif pronunciation_advice.configured():
+            advice = pronunciation_advice.plan_request(
+                prov, det, [p for p in content.get("practice") or [] if isinstance(p, str)],
+                phenomena=phenomena, score=score,
+                level_layer=level.layer if level else "general",
+                target_sound=level.target_sound if level else None,
+                dialect=dialect,
+            )
+            result["llmStatus"] = "pending" if advice is not None else "unavailable"
+        else:
+            result["llmStatus"] = "unavailable"
         completed = _finalize_completed(db, rec, result, cacheable={
             "provider": _provider_payload(prov), "reading": reading,
         })
@@ -504,8 +515,9 @@ def _finalize_completed(db: Session, rec: RecordingRow, result: dict,
     rec.completed_at = now()
     rec.result_payload = JSONText.dump(result)
     rec.result_created_at = now()
-    if result.get("hasPronunciationAdvice"):
-        db.add(PronunciationAdviceRow(recording_id=rec.id, status="pending"))
+    if result.get("llmStatus") == "pending":
+        db.add(PronunciationAdviceRow(recording_id=rec.id, status="pending",
+                                      script_status="pending"))
     if cacheable is not None:
         audio = db.get(AudioRow, rec.audio_id)
         if audio is not None:

@@ -15,14 +15,16 @@
  * 由各页自行保留；处理中/失败/404 分支属页面外围，也不在此组件内。
  */
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { QCard, QCardSection } from 'quasar'
-import { audioFileUrl, audioSpectrogramPngUrl, mediaUrl, type AssessmentResult, type FourStep } from '@/api'
+import {
+  DEFAULT_RETRY_AFTER_MS, detectionApi, audioFileUrl, audioSpectrogramPngUrl, mediaUrl,
+  type AssessmentResult, type FourStep, type PronunciationAdviceResult,
+} from '@/api'
 import QualityVerdict from './QualityVerdict.vue'
 import ScoreCard from './ScoreCard.vue'
 import PhenomenaList from './PhenomenaList.vue'
 import FeedbackScriptCompare from './FeedbackScriptCompare.vue'
-import PronunciationEvidence from './PronunciationEvidence.vue'
-import PronunciationAdvice from './PronunciationAdvice.vue'
 import LobanovVowelSpace from '@/components/LobanovVowelSpace.vue'
 import FormantTrajectorySection from './FormantTrajectorySection.vue'
 
@@ -72,12 +74,56 @@ watch(
 )
 
 /**
- * 大模型话术（AC01）：后端话术接口（/api/llm/chat 的四步改写）尚未接入，
- * 先按「不可用 → 回落规则模板」呈现；接口到位后在此填 llmSteps 即可，
- * 卡片结构与结论字段都不用改。
+ * 大模型反馈（AC01）：话术与按音节建议由后端同一次任务异步产出
+ * （GET /recordings/{id}/pronunciation-advice），result.llmStatus 为 pending 时
+ * 在此轮询，数据经 props 进统一反馈卡；skipped（高分）与 unavailable 不轮询。
  */
+type LlmStatus = NonNullable<AssessmentResult['llmStatus']>
+
 const llmSteps = ref<FourStep[] | null>(null)
-const llmStatus = 'unavailable' as const
+const llmStatus = ref<LlmStatus>('unavailable')
+const advice = ref<PronunciationAdviceResult>({
+  status: 'unavailable', items: [], scriptStatus: 'unavailable', script: null,
+})
+const visibility = useDocumentVisibility()
+
+watch(() => props.result, (r) => {
+  const s = r?.llmStatus ?? 'unavailable'
+  llmStatus.value = s
+  llmSteps.value = null
+  const init: PronunciationAdviceResult['status'] = s === 'pending' ? 'pending' : 'unavailable'
+  advice.value = { status: init, items: [], scriptStatus: init, script: null }
+}, { immediate: true })
+
+watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docState], _, onCleanup) => {
+  if (docState !== 'visible' || llmStatus.value !== 'pending') return
+  const controller = new AbortController()
+  let timer: number | undefined
+  onCleanup(() => {
+    controller.abort()
+    window.clearTimeout(timer)
+  })
+
+  async function fetchFeedback() {
+    try {
+      const { data } = await detectionApi.getPronunciationAdvice(id, controller.signal)
+      if (controller.signal.aborted) return
+      advice.value = data
+      llmSteps.value = data.script ?? null
+      llmStatus.value = data.scriptStatus
+      if (data.status === 'pending' || data.scriptStatus === 'pending') {
+        timer = window.setTimeout(() => void fetchFeedback(), DEFAULT_RETRY_AFTER_MS)
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        advice.value = { status: 'unavailable', items: [], scriptStatus: 'unavailable', script: null }
+        llmStatus.value = 'unavailable'
+      }
+    }
+  }
+
+  void fetchFeedback()
+}, { immediate: true })
 </script>
 
 <template>
@@ -170,9 +216,7 @@ const llmStatus = 'unavailable' as const
     </QCardSection>
   </QCard>
 
-  <!-- 现象与四步话术（AC01）：规则模板与大模型改写两栏并排，结论字段一致 -->
-  <PronunciationEvidence v-if="result.pronunciationEvidence" :evidence="result.pronunciationEvidence" />
-
+  <!-- 现象与统一反馈卡（AC01）：规则模板与大模型产出（话术+按音节建议）两栏并排，卡片底部为发音证据区 -->
   <PhenomenaList v-if="result.phenomena" :phenomena="result.phenomena" />
 
   <FeedbackScriptCompare
@@ -180,13 +224,8 @@ const llmStatus = 'unavailable' as const
     :rule-steps="result.fourSteps"
     :llm-steps="llmSteps"
     :llm-status="llmStatus"
-    :heading-level="headingLevel ?? 'h2'"
-  />
-
-  <!-- 大模型发音建议（按音节给偏误分析与练习动作，独立于四步话术） -->
-  <PronunciationAdvice
-    v-if="result.hasPronunciationAdvice"
-    :recording-id="recordingId"
+    :advice="advice"
+    :evidence="result.pronunciationEvidence"
     :heading-level="headingLevel ?? 'h2'"
   />
 </template>

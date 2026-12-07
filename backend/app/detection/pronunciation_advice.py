@@ -11,6 +11,7 @@ from sqlalchemy import update
 
 from app.db import JSONText, get_session
 from app.detection.models import PronunciationAdviceRow, RecordingRow
+from app.llm.errors import LLMSchemaError
 from app.llm.gemini import generate_json
 from app.pinyin_utils import annotated_syllables
 from app.platform.executor import BoundedExecutor
@@ -19,6 +20,8 @@ logger = logging.getLogger("svs")
 _executor = BoundedExecutor(workers=2, queue_limit=8)
 PARTS = ("initial", "final", "tone")
 REASONS = ("poor_audio", "insufficient_evidence", "conflicting_evidence")
+# 卷面总分达到该值视为高分：本次整体已达标，不再调用大模型（话术与建议一并跳过）
+HIGH_SCORE_SKIP = 85.0
 
 SYSTEM_PROMPT = """你是普通话发音教练。只处理输出 Schema 指定的音节和部位。键 sN_part 中 N 是从 0 开始的音节编号，initial、final、tone 分别表示声母、韵母、声调。passed 是讯飞判定通过的部位，无需点评。
 practice 是页面上的发音要领。禁止重复通用说明中的标准定义。
@@ -28,6 +31,8 @@ practice 是页面上的发音要领。禁止重复通用说明中的标准定�
 能辨认具体偏差时，返回 explained。analysis 用一句话描述本次录音中听到或看到的偏差；nextAction 给一个下一遍就能做的调整。可以建议怎样动舌或调整口型，但不要把录音无法确认的动作写成事实。
 
 录音质量不足、可用证据不足，或证据矛盾且无法消解时，返回 unable_to_assess，选择最贴切的 reasonCode，不写分析或建议。逐项判断，一项无法判断不影响其他项。
+
+另外返回 script：面向学习者的四步反馈，依次为①现象（这次实际读成了什么样）②可能原因（为什么会这样）③可感知提示（下一遍怎么注意）④安全短练习（一个马上能做的小练习）。内容只依据输入里的现象、分数和录音证据，讲法可以自由发挥，但不要编造现象之外的问题；现象为空时按通过的情况写肯定与巩固建议。
 用简明中文，只返回符合 Schema 的 JSON。"""
 
 
@@ -38,12 +43,15 @@ class AdviceRequest:
     parts_by_index: dict[int, set[str]]
 
 
-def plan_request(provider, detection: dict, practice: list[str]) -> AdviceRequest | None:
+def plan_request(provider, detection: dict, practice: list[str], *, phenomena: list[dict],
+                 score: dict | None, level_layer: str, target_sound: str | None,
+                 dialect: str | None) -> AdviceRequest | None:
     """Use explicit phone results; missing diagnostics do not count as passed.
 
     音节/词层 dp_message 非 0（漏/增/回/替整个音节）时部位判定不可信，
     该音节不出证据；音素层 dp 非 0（如韵母被替换）只判所在部位错，
-    声调仍以该音素 perr_msg 为准。"""
+    声调仍以该音素 perr_msg 为准。phenomena/score/关卡信息/方言背景供四步
+    话术（script）生成使用，不影响建议目标的选择。"""
     if not provider.provider_version.startswith("xfyun") or provider.reading.get("disordered"):
         return None
     try:
@@ -95,7 +103,16 @@ def plan_request(provider, detection: dict, practice: list[str]) -> AdviceReques
                 parts_by_index.setdefault(index, set()).add(part)
     if not targets:
         return None
-    return AdviceRequest({"syllables": syllables, "practice": practice}, targets, parts_by_index)
+    context = {
+        "syllables": syllables,
+        "practice": practice,
+        "phenomena": [{"tag": p["tag"], "description": p["description"],
+                       "syllable": p.get("syllable")} for p in phenomena],
+        "score": score,
+        "level": {"layer": level_layer, "targetSound": target_sound},
+        "dialectBackground": dialect,
+    }
+    return AdviceRequest(context, targets, parts_by_index)
 
 
 def response_schema(targets: dict[str, dict]) -> dict:
@@ -111,7 +128,13 @@ def response_schema(targets: dict[str, dict]) -> dict:
         object_of({"status": enum("explained"), "analysis": sentence, "nextAction": sentence}),
         object_of({"status": enum("unable_to_assess"), "reasonCode": enum(*REASONS)}),
     ]
-    return object_of({key: {"anyOf": branches} for key in targets})
+    four_step = object_of({"phenomenon": sentence, "possibleCause": sentence,
+                           "cue": sentence, "practice": sentence})
+    properties = {key: {"anyOf": branches} for key in targets}
+    properties["script"] = object_of({
+        "steps": {"type": "array", "items": four_step, "minItems": 4, "maxItems": 4},
+    })
+    return object_of(properties)
 
 
 def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
@@ -138,12 +161,34 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
         schema=response_schema(request.targets), model=model, api_key=key, base_url=base,
         timeout=float(os.environ.get("LLM_PRONUNCIATION_TIMEOUT", "45")),
     )
-    return [{**target, **response[key]} for key, target in request.targets.items()]
+    for item in response.values():
+        if item.get("status") == "explained" and not all(
+                item[field].strip() for field in ("analysis", "nextAction")):
+            raise LLMSchemaError("模型返回空白发音建议")
+    items = [{**target, **response[key]} for key, target in request.targets.items()]
+    return items, _script_steps(response)
+
+
+def _script_steps(response: dict) -> list[dict] | None:
+    """话术结构兜底校验：Schema 已约束，此处只挡模型输出畸形时的落库。"""
+    steps = (response.get("script") or {}).get("steps")
+    fields = ("phenomenon", "possibleCause", "cue", "practice")
+    if not isinstance(steps, list) or len(steps) != 4 or not all(
+            isinstance(s, dict) and all(isinstance(s.get(k), str) and s.get(k) for k in fields)
+            for s in steps):
+        return None
+    return [{**s, "wordingSource": "llm"} for s in steps]
 
 
 def configured() -> bool:
     return all(os.environ.get(f"LLM_PRONUNCIATION_{name}", "").strip()
                for name in ("BASE_URL", "MODEL", "API_KEY"))
+
+
+def high_score(score: dict | None) -> bool:
+    """卷面总分达到 HIGH_SCORE_SKIP 视为高分（缺分项/无分数不算高分）。"""
+    return (score is not None and score.get("overall") is not None
+            and score["overall"] >= HIGH_SCORE_SKIP)
 
 
 def _pending_update(recording_id: str):
@@ -155,10 +200,15 @@ def _pending_update(recording_id: str):
     )
 
 
-def _finish(recording_id: str, status: str, items: list[dict] | None = None) -> None:
+def _finish(recording_id: str, status: str, items: list[dict] | None = None,
+            script_status: str | None = None, script: list[dict] | None = None) -> None:
     with get_session() as db:
-        db.execute(_pending_update(recording_id).values(
-            status=status, items=JSONText.dump(items) if items is not None else None))
+        values: dict = {"status": status,
+                        "items": JSONText.dump(items) if items is not None else None}
+        if script_status is not None:
+            values["script_status"] = script_status
+            values["script"] = JSONText.dump(script)
+        db.execute(_pending_update(recording_id).values(**values))
         db.commit()
 
 
@@ -168,21 +218,23 @@ def _run(recording_id: str, request: AdviceRequest, path: Path, measured) -> Non
         if rec is None or rec.deleted_at is not None:
             return
     try:
-        items = generate(request, path, measured)
+        items, steps = generate(request, path, measured)
     except Exception as exc:
         # Model/provider errors can carry request or response content.
-        logger.warning("录音 %s 的发音建议生成失败 (%s)", recording_id, type(exc).__name__)
-        _finish(recording_id, "unavailable")
+        logger.warning("录音 %s 的大模型反馈生成失败 (%s)", recording_id, type(exc).__name__)
+        _finish(recording_id, "unavailable", script_status="unavailable")
         return
-    _finish(recording_id, "ready", items)
+    _finish(recording_id, "ready", items,
+            script_status="ready" if steps is not None else "unavailable", script=steps)
 
 
 def enqueue(recording_id: str, request: AdviceRequest, path: Path, measured) -> None:
     if _executor.try_submit(_run, recording_id, request, path, measured) is None:
-        _finish(recording_id, "unavailable")
+        _finish(recording_id, "unavailable", script_status="unavailable")
 
 
 def recover_pending(db) -> None:
     db.execute(update(PronunciationAdviceRow).where(
-        PronunciationAdviceRow.status == "pending").values(status="unavailable"))
+        PronunciationAdviceRow.status == "pending").values(status="unavailable",
+                                                           script_status="unavailable"))
     db.commit()

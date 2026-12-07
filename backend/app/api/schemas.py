@@ -96,7 +96,6 @@ class ArticulationMedia(BaseModel):
 
 class Articulation(BaseModel):
     media: Optional[List[ArticulationMedia]] = None
-    model3dMediaId: Optional[str] = None
 
 
 class PhonemeArticulationEntry(BaseModel):
@@ -748,6 +747,9 @@ class PronunciationAdviceResult(BaseModel):
     status: Literal["pending", "ready", "unavailable"]
     items: List[Annotated[ExplainedPronunciationAdvice | UnassessablePronunciationAdvice,
                           Field(discriminator="status")]] = Field(default_factory=list)
+    # 四步话术：与建议同一次大模型调用产出，状态独立
+    scriptStatus: Literal["pending", "ready", "unavailable"]
+    script: Optional[List[FourStep]] = None
 
 
 class AssessmentResult(BaseModel):
@@ -762,7 +764,8 @@ class AssessmentResult(BaseModel):
     formants: Optional[ResultFormants] = None
     vot: Optional[ResultVot] = None
     pronunciationEvidence: Optional[PronunciationEvidence] = None
-    hasPronunciationAdvice: bool = False
+    # 大模型反馈任务状态：skipped=高分跳过 / pending=生成中 / ready=完成 / unavailable=不可用
+    llmStatus: Optional[Literal["pending", "ready", "unavailable", "skipped"]] = None
 
 
 class RecordingWithResult(BaseModel):
