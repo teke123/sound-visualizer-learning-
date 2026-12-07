@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * LayerMap：P03 闯关定位图（FR-401/402/404，FD-13）。
- * 固定四层：单韵母 → 鼻韵母 → 声母 → 拼读；已开放可点进；骨架仅身份 + 「未开放」；
+ * 分层按关卡数据生成（单韵母 → 声母 → 拼读 → 鼻韵母），有几层数据渲染几层；
+ * 已开放可点进；骨架仅身份 + 「未开放」；
  * 不承载专业说明与 IPA；完成标记来自进度门面。
  */
 import { computed } from 'vue'
@@ -25,17 +26,28 @@ interface MapNode {
   completed: boolean
 }
 
-const LAYERS: Array<{ key: LevelSummary['layer']; name: string; desc: string }> = [
-  { key: 'vowel', name: '单韵母', desc: '先把嘴巴和舌头的固定姿势练稳' },
-  { key: 'final', name: '鼻韵母', desc: '再练带鼻音收尾的韵母' },
-  { key: 'initial', name: '声母', desc: '再看气从哪里出、舌头挡在哪儿' },
-  { key: 'syllable', name: '拼读', desc: '最后把声母和韵母连起来读' },
-]
+const LAYER_META: Record<string, { name: string; desc: string }> = {
+  vowel: { name: '单韵母', desc: '先把嘴巴和舌头的固定姿势练稳' },
+  initial: { name: '声母', desc: '再看气从哪里出、舌头挡在哪儿' },
+  syllable: { name: '拼读', desc: '最后把声母和韵母连起来读' },
+  final: { name: '鼻韵母', desc: '前鼻音 an / en 与后鼻音 ang / eng' },
+}
 
-const layers = computed(() =>
-  LAYERS.map((layer) => {
+const LAYER_ORDER = ['vowel', 'initial', 'syllable', 'final']
+
+const layers = computed(() => {
+  const keys = Array.from(
+    new Set([...props.levels, ...props.skeletons].map((item) => String(item.layer))),
+  ).sort((a, b) => {
+    const ia = LAYER_ORDER.indexOf(a)
+    const ib = LAYER_ORDER.indexOf(b)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
+  })
+
+  return keys.map((key, index) => {
+    const meta = LAYER_META[key] ?? { name: key, desc: '' }
     const published: MapNode[] = [...props.levels]
-      .filter((level) => level.layer === layer.key)
+      .filter((level) => String(level.layer) === key)
       .sort((a, b) => a.order - b.order)
       .map((level) => ({
         id: level.id,
@@ -45,7 +57,7 @@ const layers = computed(() =>
         completed: props.completedIds.has(level.id),
       }))
     const skeleton: MapNode[] = props.skeletons
-      .filter((item) => item.layer === layer.key)
+      .filter((item) => String(item.layer) === key)
       .sort((a, b) => a.order - b.order)
       .map((item) => ({
         id: item.id,
@@ -55,9 +67,9 @@ const layers = computed(() =>
         completed: false,
       }))
     const nodes = [...published, ...skeleton].sort((a, b) => a.order - b.order)
-    return { ...layer, nodes, openCount: published.length }
-  }),
-)
+    return { key, index, ...meta, nodes, openCount: published.length }
+  })
+})
 </script>
 
 <template>
