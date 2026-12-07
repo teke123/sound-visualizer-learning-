@@ -502,10 +502,18 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考元音区（单韵母关共振峰参考）
+    # 参考元音区（共振峰参考）：单韵母关直接用目标音；韵母关取评测音节的主元音
     reference_region = None
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
+    if vowel_space and target_vowel not in vowel_space:
+        det = content.get("detection") or {}
+        try:
+            entries = annotated_syllables(det.get("evaluationText") or "",
+                                          det.get("evaluationPinyin") or "")
+            target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
+        except ValueError:
+            target_vowel = ""
     if vowel_space and target_vowel in vowel_space:
         ref_v = vowel_space[target_vowel]
         overall = vowel_space.get("overall") or {"f1Std": 100, "f2Std": 200}
