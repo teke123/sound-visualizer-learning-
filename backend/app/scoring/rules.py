@@ -1,5 +1,6 @@
-"""规则引擎：现象标签与四步反馈、五度曲线分析、共振峰对比、朗读检错报告
+"""规则引擎：现象标签与四步反馈（含共振峰偏差现象）、五度曲线分析、朗读检错报告
 （FR-1004/1005/1006/1007；四步文字来自人工审定模板，同一分析结果输出一致）。
+共振峰对比的数值计算在 detection.usecases（z 空间偏差），本模块只按阈值出现象。
 """
 from __future__ import annotations
 
@@ -8,9 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app.acoustics import analysis
-from app.acoustics.analysis import (
-    F0Result, detect_onset_span, extract_formants, formant_stats_in_segments,
-)
+from app.acoustics.analysis import F0Result, detect_onset_span
 from app.scoring.provider import ProviderResult
 
 # 现象标签全集（与内容组约定，模板按 tag 匹配）
@@ -133,26 +132,27 @@ def _not_available_curve(snapshot: dict, note: str) -> dict:
 
 
 def analyze_user_curve(wav_path: str, provider: ProviderResult,
-                       snapshot: dict, standard_curve: dict | None) -> dict:
+                       snapshot: dict, standard_curve: dict | None, *, measured=None, track=None) -> dict:
     """结果主对比曲线：与标准示范同一条 F0 管线（filtered AC + 四步清洗 +
     degree 1-5 五度坐标），音域按受理时快照冻结
     （FR-1006）。整段录音有任一可绘制音节即返回 ok。"""
     from app.acoustics import f0_pipeline
 
     f_lo, f_hi = snapshot["fLo"], snapshot["fHi"]
-    if standard_curve is None:
-        return _not_available_curve(snapshot, "本关暂无标准曲线")
-    try:
-        track = f0_pipeline.extract_track(wav_path)
-    except f0_pipeline.F0PipelineError as e:
-        return _not_available_curve(snapshot, str(e))
+    if track is None:
+        try:
+            track = f0_pipeline.extract_track(wav_path)
+        except f0_pipeline.F0PipelineError as e:
+            return _not_available_curve(snapshot, str(e))
     bounds = ([(s.t0, s.t1) for s in provider.syllables]
               or [(0.0, track.duration)])
-    processed = f0_pipeline.process_syllables(track, bounds, f_lo, f_hi)
+    processed = ([s["_tone_segment"] for s in measured.syllables] if measured is not None
+                 else f0_pipeline.process_syllables(track, bounds, f_lo, f_hi))
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in processed):
         return _not_available_curve(snapshot, "录音里没有提取到可用的音高曲线")
 
+    standard_curve = standard_curve or {}
     ref_segments = list(standard_curve.get("segments", []))
     _REF_FIELDS = ("frames", "t0", "t1", "analysisStart", "analysisEnd", "duration",
                    "analysisDuration", "comparisonPoints", "chao", "shape",
@@ -162,12 +162,8 @@ def analyze_user_curve(wav_path: str, provider: ProviderResult,
         syll = provider.syllables[i] if i < len(provider.syllables) else None
         ref_in = ref_segments[i] if i < len(ref_segments) else None
         ref_side = None
-        if ref_in is not None:
-            if ref_in.get("frames") is not None:
-                ref_side = {k: ref_in[k] for k in _REF_FIELDS if k in ref_in}
-            elif ref_in.get("points"):     # 历史 0-5 T 值曲线（版本转换见前端）
-                ref_side = {"points": ref_in["points"],
-                            "t0": ref_in.get("t0"), "t1": ref_in.get("t1")}
+        if ref_in is not None and ref_in.get("frames") is not None:
+            ref_side = {k: ref_in[k] for k in _REF_FIELDS if k in ref_in}
         segments.append({
             "syllable": (syll.text if syll else seg.get("syllable")) or "",
             "toneValue": syll.tone_value if syll else None,
@@ -271,39 +267,6 @@ def curve_phenomena(curve: dict) -> list[dict]:
     return out
 
 
-def analyze_formants(wav_path: str, provider: ProviderResult, snapshot: dict,
-                     reference_region: dict | None) -> dict:
-    """单韵母关共振峰对比：按本人元音空间归一化（FR-1005）。"""
-    space = snapshot.get("vowelSpace") or {}
-    overall = space.get("overall") if isinstance(space, dict) else None
-    if not overall or not reference_region:
-        return {"status": "not_available", "reason": "尚未标定元音空间，暂不能对比共振峰"}
-
-    formants = extract_formants(wav_path)
-    stats = formant_stats_in_segments(formants, [(s.t0, s.t1) for s in provider.syllables])
-    if not stats:
-        return {"status": "not_available", "reason": "未能提取有效共振峰"}
-
-    def normalize(f1: float, f2: float) -> list[float]:
-        s1, s2 = max(overall["f1Std"], 1.0), max(overall["f2Std"], 1.0)
-        return [round((f1 - overall["f1Mean"]) / s1, 3), round((f2 - overall["f2Mean"]) / s2, 3)]
-
-    user = normalize(stats["f1Mean"], stats["f2Mean"])
-    ref = reference_region.get("center") or [0.0, 0.0]
-    dev = float(np.linalg.norm(np.array(user) - np.array(ref)))
-    return {
-        "status": "ok",
-        "space": "normalized",
-        "user": {"f1": user[0], "f2": user[1], "raw": {"f1Mean": stats["f1Mean"], "f2Mean": stats["f2Mean"]}},
-        "referenceRegion": {
-            "center": ref,
-            "radius": reference_region.get("radius", 1.5),
-            "vowel": reference_region.get("vowel"),
-        },
-        "deviation": round(dev, 3),
-    }
-
-
 # 声母送气分类（FR-1005 送气对比；哪些关出该视图由 layer 控制，见 detection 管线）
 INITIAL_ASPIRATION = {
     "p": "aspirated", "t": "aspirated", "k": "aspirated",
@@ -340,19 +303,13 @@ def analyze_vot(user_wav: str, user_f0: F0Result, reference_wav: str,
 
 
 def _score_breakdown(provider: ProviderResult) -> dict:
-    """分数拆分：整体分来自供应商整卷总分；声母/韵母/声调为音节级
-    三项判定（initial_ok/final_ok/tone_ok）的通过率（百分比，1 位小数），
-    无音节时三个分项为 None。分项是主要展示维度，整体分为次要。"""
-    syllables = provider.syllables
-    if not syllables:
-        return {"overall": provider.overall_score,
-                "initial": None, "final": None, "tone": None}
-    n = len(syllables)
+    """分数拆分：全部取讯飞卷面分——overall=total_score；phone=phone_score
+    （声韵分，讯飞不区分声母/韵母）；tone=tone_score。卷面缺某分项时该项
+    为 None（前端显示「本关不比」）。分项是主要展示维度，整体分为次要。"""
     return {
         "overall": provider.overall_score,
-        "initial": round(100.0 * sum(1 for s in syllables if s.initial_ok) / n, 1),
-        "final": round(100.0 * sum(1 for s in syllables if s.final_ok) / n, 1),
-        "tone": round(100.0 * sum(1 for s in syllables if s.tone_ok) / n, 1),
+        "phone": provider.scores.get("phone_score"),
+        "tone": provider.scores.get("tone_score"),
     }
 
 
@@ -367,7 +324,7 @@ def build_phenomena_and_four_steps(
 ) -> tuple[list[dict], list[dict], dict | None]:
     """现象（本关允许标签）→ 四步（本关模板优先，全局兜底）→ 分数。
 
-    分数（整体 + 声母/韵母/声调分项）只在 "score" 属于本关 allowedMetrics
+    分数（整体 + 讯飞声韵/声调卷面分项）只在 "score" 属于本关 allowedMetrics
     时输出。dialect_background（FR-1007）：登记过的背景在对应环节现象的 cue
     后追加一句常见偏误提示，不改现象与分数；未登记背景不追加。
     """

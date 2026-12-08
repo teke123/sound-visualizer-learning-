@@ -4,7 +4,7 @@
  * 在此一次性建立 quiz / practice / assessment 流程（level 引用稳定）。
  */
 import { computed, onBeforeUnmount, ref, toRef } from 'vue'
-import { detectionApi, mediaUrl, type LevelDetail } from '@/api'
+import { detectionApi, mediaUrl, type LevelDetail, type VowelSpaceGlobalStats } from '@/api'
 import { useAssessmentFlow } from '@/features/assessment'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
@@ -15,6 +15,8 @@ import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
 import FeedbackWidget from '@/components/FeedbackWidget.vue'
 import InlineResultSection from './InlineResultSection.vue'
+import { toneNumberOf } from '@/phonology/mandarin'
+import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
 
 const props = defineProps<{ level: LevelDetail }>()
@@ -48,13 +50,28 @@ function onReRecord() {
 
 const calibrating = computed(() => flow.state.value === 'calibrating')
 
-/** 实时反馈主视图按关卡层聚焦：声母关看送气/摩擦包络，其余看音高轨迹（FR-907） */
-const realtimeFocus = computed<'pitch' | 'onset'>(() => (props.level.layer === 'initial' ? 'onset' : 'pitch'))
+/**
+ * 录音入口的登录判定：/api/me/context 返回前先按「可录音」渲染，
+ * 避免已登录用户在第一帧看到「登录后录音」；真正未登录的点击会被流程拦到登录引导。
+ */
+const canRecord = computed(() => !contextStore.loaded || contextStore.isAuthenticated)
+
+/** 实时反馈主视图按关卡层聚焦：声母关看送气/摩擦包络，单韵母关看元音空间，其余看音高轨迹（FR-907） */
+const realtimeFocus = computed<'pitch' | 'onset' | 'vowel'>(() => {
+  if (props.level.layer === 'initial') return 'onset'
+  if (props.level.layer === 'vowel') return 'vowel'
+  return 'pitch'
+})
 /** 目标调型：从关卡 pinyin 声调符号推导，推不出则不画五度刻度 */
 const realtimeTargetTone = computed(() => toneOfPinyin(props.level.pinyin))
 
-/** 个人音域（已标定时读一次并冻结，练习期间不重建；docs §1/§6.1） */
+/** 共振峰轨迹图参数：语料韵母键 + 声调（复合韵母关同样有参考曲线） */
+const trajectoryVowel = computed(() => corpusKeyOfFinal(props.level.targetSound))
+const trajectoryTone = computed(() => toneNumberOf(props.level.pinyin) || 1)
+
+/** 个人音域与元音空间全局统计（已标定时读一次并冻结，练习期间不重建；docs §1/§6.1） */
 const realtimeRangeHz = ref<PitchRangeHz | null>(null)
+const realtimeVowelSpaceGlobal = ref<VowelSpaceGlobalStats | null>(null)
 function loadRealtimeRange() {
   if (!contextStore.isAuthenticated) return Promise.resolve()
   return detectionApi
@@ -64,6 +81,7 @@ function loadRealtimeRange() {
       if (r && typeof r.fLo === 'number' && typeof r.fHi === 'number' && r.fLo < r.fHi) {
         realtimeRangeHz.value = { fLo: r.fLo, fHi: r.fHi }
       }
+      realtimeVowelSpaceGlobal.value = info.data.vowelSpaceGlobal ?? null
     })
     .catch(() => {
       /* 未标定/读取失败：回落自适应窗口 */
@@ -100,7 +118,12 @@ onBeforeUnmount(() => recorder.release())
     <!-- 窄屏（<1024px）滚动到 #record 时的顶部紧凑参照栏（docs §3.1 响应式退化），自身 fixed 定位 -->
     <CompactReferenceBar :level="level" />
 
-    <LevelView :level="level" :media-resolver="mediaUrl" :has-result="Boolean(activeRecordingId)">
+    <LevelView
+      :level="level"
+      :media-resolver="mediaUrl"
+      :has-result="Boolean(activeRecordingId)"
+      :range-hz="realtimeRangeHz"
+    >
       <template #assessment>
         <RecorderPanel
           :state="flow.state.value"
@@ -111,10 +134,15 @@ onBeforeUnmount(() => recorder.release())
           :error="flow.flowError.value"
           :busy="flow.busy.value"
           :recorder-error="recorder.error"
+          :authenticated="canRecord"
           :focus="realtimeFocus"
           :target-tone="realtimeTargetTone"
           :range-hz="realtimeRangeHz"
+          :trajectory-vowel="trajectoryVowel"
+          :trajectory-tone="trajectoryTone"
+          :anchors="realtimeVowelSpaceGlobal"
           @begin="beginRecording"
+          @login="flow.goLogin"
           @retry-mic="flow.requestMic"
           @start="startRecording"
           @stop="flow.stopRecording"
@@ -128,6 +156,8 @@ onBeforeUnmount(() => recorder.release())
           v-if="activeRecordingId"
           :recording-id="activeRecordingId"
           :level-id="level.id"
+          :trajectory-vowel="trajectoryVowel"
+          :trajectory-tone="trajectoryTone"
           @re-record="onReRecord"
         />
       </template>
@@ -149,4 +179,16 @@ onBeforeUnmount(() => recorder.release())
 <style scoped lang="sass">
 .level-learn
   padding-bottom: 4px
+
+/* 桌面工作台：整页高度固定为一屏，LevelView 占满剩余高度，
+   下一关与反馈入口留在底部；滚动只发生在 LevelView 右栏内部。 */
+@media (min-width: 1024px)
+  .level-learn
+    height: calc(100dvh - 64px)
+    display: flex
+    flex-direction: column
+    padding-bottom: 0
+
+  .level-learn > :not(.level-view)
+    flex: none
 </style>

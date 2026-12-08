@@ -70,14 +70,16 @@ SYNC_WINDOW_SECONDS: float = float(os.environ.get("SVS_SYNC_WINDOW", "8"))
 HARD_DEADLINE_SECONDS: float = float(os.environ.get("SVS_HARD_DEADLINE", "30"))  # 自受理起
 # 标定路由等待上限：与录音硬截止解耦（标定不受调度器 sweep 约束，
 # 借用 HARD_DEADLINE 会让慢 Provider 场景下标定先于检测误超时）
-CALIBRATION_TIMEOUT_SECONDS: float = float(os.environ.get("SVS_CALIBRATION_TIMEOUT", "45"))
 RETRY_AFTER_SECONDS: int = 2           # 202 响应 Retry-After
 EXECUTOR_WORKERS: int = int(os.environ.get("SVS_EXECUTOR_WORKERS", "4"))
 EXECUTOR_QUEUE_LIMIT: int = int(os.environ.get("SVS_EXECUTOR_QUEUE", "32"))
 
 # 声学算法版本：filtered AC F0 管线（五度 degree 1-5 坐标）；
 # acx-2.0.3：特征读取接口（extract_f0/extract_formants）统一到 f0_pipeline 后递增，作废旧特征缓存
-ALGORITHM_VERSION: str = "acx-2.0.3+tp0.1.0+pm0.5.0d16"
+# acx-2.0.4：共振峰提取统一到 acoustics.formants 并扩到 F1–F4 与带宽 B1–B4 后递增，作废旧特征缓存
+# acx-2.0.5：录音规范化采样率改为 48 kHz（VoxFigura 引擎口径）、元音共振峰统计对齐
+# VoxFigura 测量配方、新增 SwiftF0 并行基频提取，作废旧特征缓存与旧录音的内容哈希
+ALGORITHM_VERSION: str = "acx-2.0.5+tp0.1.0+pm0.5.0d16"
 
 # F0 管线纠偏开关（可在同一批录音上分别评测定参）
 F0_RESCUE_ENABLED: bool = os.environ.get("SVS_F0_RESCUE", "1") not in ("0", "false", "no")
@@ -108,7 +110,10 @@ XFYUN_TIMEOUT_SEC: float = float(os.environ.get("XFYUN_TIMEOUT_SEC", "20"))   # 
 RATE_LIMITS: dict[str, tuple[int, int]] = {
     "upload": (30, 300),
     "recording_submit": (20, 300),
-    "calibration": (10, 600),
+    # 多录音标定：一次会话通常九条录音，补录时更多
+    "calibration_session": (10, 600),
+    "calibration_take": (40, 600),
+    "calibration_complete": (20, 600),
     "feature_read": (60, 300),
     "feedback": (10, 600),
     "wish": (10, 600),

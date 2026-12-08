@@ -78,15 +78,26 @@ def build_exam_text(evaluation_text: str, pinyin: str | None = None,
 
 
 def _read_pcm(wav_path: str) -> bytes:
+    """在评分服务边界生成 16 kHz 内存副本，分析音频保持 48 kHz。"""
     try:
         with wave.open(wav_path, "rb") as w:
             spec = (w.getnchannels(), w.getsampwidth(), w.getframerate())
-            if spec != (1, 2, 16000):
+            if spec[:2] != (1, 2):
                 raise ProviderError(
                     "bad_response",
-                    f"音频须为 16k/16bit/单声道 WAV，实际 {spec[2]}Hz/{spec[1] * 8}bit/"
+                    f"音频须为 16bit/单声道 WAV，实际 {spec[2]}Hz/{spec[1] * 8}bit/"
                     f"{spec[0]}ch: {wav_path}")
-            return w.readframes(w.getnframes())
+            raw = w.readframes(w.getnframes())
+            if spec[2] == 16000:
+                return raw
+            import math
+            import numpy as np
+            from scipy.signal import resample_poly
+
+            divisor = math.gcd(spec[2], 16000)
+            pcm = resample_poly(np.frombuffer(raw, dtype="<i2").astype(float),
+                                16000 // divisor, spec[2] // divisor)
+            return np.clip(np.rint(pcm), -32768, 32767).astype("<i2").tobytes()
     except ProviderError:
         raise
     except (wave.Error, OSError) as e:
@@ -377,18 +388,19 @@ def parse_full(xml_text: str) -> dict:
 
 
 def _syll_flags(syl: dict) -> tuple[bool, bool, bool]:
-    """音节级判定：dp_message 非 0（漏/增/回/替）全错；否则按 phone 层
-    is_yun/perr_msg 合成（声母 1=错；韵母 1 韵错、2 调错、3 均错）。"""
+    """音节级判定：音节层 dp_message 非 0（漏/增/回/替）= 内容整体对不上，
+    三项全错；音素层 dp 非 0（如替换）只判所在部位错，声调仅在该音素
+    perr_msg 明确报 2/3 时判错。perr_msg 口径：声母 1=错；韵母 1 韵错、
+    2 调错、3 均错。"""
     initial_ok = final_ok = tone_ok = True
     if syl["dpMessage"] != 0:
         return False, False, False
     for p in syl["phones"]:
-        if p["dpMessage"] != 0:
-            initial_ok = final_ok = tone_ok = False
-        if p["isYun"] == 0 and p["perrMsg"] not in (0, None):
-            initial_ok = False
+        if p["isYun"] == 0:
+            if p["dpMessage"] != 0 or p["perrMsg"] not in (0, None):
+                initial_ok = False
         if p["isYun"] == 1:
-            if p["perrMsg"] in (1, 3):
+            if p["dpMessage"] != 0 or p["perrMsg"] in (1, 3):
                 final_ok = False
             if p["perrMsg"] in (2, 3):
                 tone_ok = False
@@ -460,9 +472,10 @@ def _result_from_parsed(parsed: dict) -> ProviderResult:
                 initial_ok=w["initialOk"], final_ok=w["finalOk"], tone_ok=w["toneOk"],
                 tone_value=w.get("toneValue") if w.get("toneValue") is not None else syl.get("toneValue"),
                 detail={"dpMessage": w["dpMessage"], "dpMessageName": w["dpMessageName"],
+                        "syllableDpMessage": syl.get("dpMessage", 0),
                         "phones": [
                             {k: p[k] for k in
-                             ("content", "part", "perrMsg", "perrMsgName", "perrLevelMsg", "monoTone")}
+                             ("content", "part", "begPos", "endPos", "dpMessage", "perrMsg", "perrMsgName", "perrLevelMsg", "monoTone")}
                             for p in syl.get("phones", [])
                         ]},
             ))
@@ -476,9 +489,10 @@ def _result_from_parsed(parsed: dict) -> ProviderResult:
                     initial_ok=syl["initialOk"], final_ok=syl["finalOk"], tone_ok=syl["toneOk"],
                     tone_value=syl.get("toneValue"),
                     detail={"dpMessage": syl["dpMessage"], "dpMessageName": syl["dpMessageName"],
+                            "wordDpMessage": w["dpMessage"],
                             "phones": [
                                 {k: p[k] for k in
-                                 ("content", "part", "perrMsg", "perrMsgName", "perrLevelMsg", "monoTone")}
+                                 ("content", "part", "begPos", "endPos", "dpMessage", "perrMsg", "perrMsgName", "perrLevelMsg", "monoTone")}
                                 for p in syl.get("phones", [])
                             ]},
                 ))
@@ -509,5 +523,7 @@ class XfyunProvider(ScoringProvider):
     version = "xfyun-ise-1.0"
 
     def evaluate(self, wav_path: str, evaluation_text: str,
-                 pinyin: str | None = None) -> ProviderResult:
-        return evaluate_raw(wav_path, evaluation_text, pinyin=pinyin)["result"]
+                 pinyin: str | None = None,
+                 category: str | None = None) -> ProviderResult:
+        return evaluate_raw(wav_path, evaluation_text, pinyin=pinyin,
+                            category=category)["result"]

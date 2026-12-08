@@ -79,13 +79,11 @@ def _ensure_column(table: str, column: str, ddl_type: str) -> None:
 
 
 def create_all() -> None:
-    # 1.0 以 create_all 建库（新库、无迁移历史）；引入 Alembic 是 2.0 演进项
+    """建全表。开发阶段以删库重建（seed.py --reset）演进结构，无迁移历史。"""
     from app import models_registry  # noqa: F401  确保全部表已注册
 
     init_engine()
     Base.metadata.create_all(_engine)
-    _ensure_column("user", "dialect_background", "VARCHAR(32)")
-    _ensure_column("user", "gender", "VARCHAR(16)")
     # 2.0 人审位：老库补列后按 published 回填，保持两套口径一致
     for col, ddl in (
         ("review_status", "VARCHAR(16)"),

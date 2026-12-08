@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import logging
-import re
 
 import numpy as np
 from sqlalchemy.orm import Session
 
 from app import config
 from app.content.models import (
-    ArticleRow, CalibrationTextRow, CategoryRow, LevelRow, MediaAssetRow,
-    ReferenceSpeakerRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelConfusableRow, LevelRow,
+    MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, now
 from app.platform.envelope import ApiError
@@ -19,7 +18,73 @@ from app.pinyin_utils import annotated_syllables, main_vowel, split_pinyin
 
 logger = logging.getLogger("svs.content")
 
-LAYER_LABEL = {"vowel": "单韵母", "initial": "声母", "syllable": "拼读", "final": "韵母"}
+LAYER_LABEL = {"vowel": "单韵母", "final": "鼻韵母", "initial": "声母", "syllable": "拼读"}
+
+# VTL 发音媒体的 mediaId 载荷前缀（与 src/renderers/vocalTractData.ts 同口径）：
+# 交互组件按 mediaId 载荷取烘焙数据，不经媒体解析器取流，
+# 因此这类 mediaId 不是媒体资产引用，媒体存在性检查应跳过。
+VTL_POSE_MEDIA_PREFIX = "vtl-pose:"
+VTL_SYLLABLE_MEDIA_PREFIX = "vtl-syllable:"
+_PAYLOAD_MEDIA_PREFIXES = (VTL_POSE_MEDIA_PREFIX, VTL_SYLLABLE_MEDIA_PREFIX)
+
+
+# ---------------- 内容文档与列的拆分/拼装 ----------------
+
+# 保存时从内容文档抽到列上的键：搜索列（title/targetSound/pinyin）、
+# 外键列（detection.sampleMediaId/detection.referenceSpeakerId）、
+# 关联表（confusables），以及与 level 表列双写的冗余键
+_LEVEL_COLUMN_KEYS = ("title", "targetSound", "pinyin")
+_LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "skeletonPublic")
+
+
+def split_level_content(content: dict) -> dict:
+    """从完整内容文档抽取列值（返回给 LevelRow 用的字段字典）；content 被就地瘦身。"""
+    det = content.get("detection") or {}
+    cols = {
+        "title": content.pop("title", None),
+        "target_sound": content.pop("targetSound", None),
+        "pinyin": content.pop("pinyin", None),
+        "sample_media_id": det.pop("sampleMediaId", None),
+        "reference_speaker_id": det.pop("referenceSpeakerId", None),
+    }
+    if det:
+        content["detection"] = det
+    else:
+        content.pop("detection", None)
+    content.pop("confusables", None)
+    for key in _LEVEL_DOUBLED_KEYS:
+        content.pop(key, None)
+    return cols
+
+
+def level_full_content(db: Session, level: LevelRow) -> dict:
+    """列与混淆项关联拼回完整内容文档（保存回显、预检、管理端编辑的统一视图）。"""
+    content = JSONText.load(level.content, {})
+    content["title"] = level.title
+    content["targetSound"] = level.target_sound
+    content["pinyin"] = level.pinyin
+    det = content.get("detection") or {}
+    det["sampleMediaId"] = level.sample_media_id
+    det["referenceSpeakerId"] = level.reference_speaker_id
+    content["detection"] = det
+    content["confusables"] = confusable_ids_of(db, level.id)
+    return content
+
+
+def confusable_ids_of(db: Session, level_id: str) -> list[str]:
+    rows = (db.query(LevelConfusableRow)
+            .filter(LevelConfusableRow.level_id == level_id)
+            .order_by(LevelConfusableRow.confusable_level_id).all())
+    return [r.confusable_level_id for r in rows]
+
+
+def _sync_confusables(db: Session, level_id: str, other_ids: list[str] | None) -> None:
+    """以提交的混淆项列表为准重建该关卡的关联行（保存即生效）。"""
+    (db.query(LevelConfusableRow)
+     .filter(LevelConfusableRow.level_id == level_id)
+     .delete(synchronize_session=False))
+    for other_id in sorted(set(other_ids or [])):
+        db.add(LevelConfusableRow(level_id=level_id, confusable_level_id=other_id))
 
 
 # ---------------- 读模型 ----------------
@@ -56,10 +121,10 @@ def level_summary(db: Session, level: LevelRow) -> dict:
         "order": level.order,
         "layer": level.layer,
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
-        "targetSound": content.get("targetSound") or "",
-        "pinyin": content.get("pinyin") or "",
+        "targetSound": level.target_sound or "",
+        "pinyin": level.pinyin or "",
         "representativeChar": content.get("representativeChar") or "",
-        "title": content.get("title") or "",
+        "title": level.title or "",
         "phonology": _phonology_of(content),
         "demoMediaId": demo_media,
         "availability": availability_of(level),
@@ -72,18 +137,36 @@ def levels_response(db: Session) -> dict:
     open_ids = {lv.id for lv in levels}
     skeleton = [
         {"id": lv.id, "order": lv.order, "layer": lv.layer,
-         "targetSound": JSONText.load(lv.content, {}).get("targetSound") or "",
+         "targetSound": lv.target_sound or "",
          "availability": "closed"}
         for lv in db.query(LevelRow).order_by(LevelRow.order).all()
         if not lv.published and lv.skeleton_public
     ]
-    pairs = []
-    for lv in levels:
-        content = JSONText.load(lv.content, {})
-        for other_id in content.get("confusables") or []:
-            if other_id in open_ids and other_id > lv.id:
-                pairs.append({"a": lv.id, "b": other_id})
+    pairs = [
+        {"a": row.level_id, "b": row.confusable_level_id}
+        for row in db.query(LevelConfusableRow).all()
+        if row.confusable_level_id > row.level_id
+        and row.level_id in open_ids and row.confusable_level_id in open_ids
+    ]
     return {"levels": summaries, "skeleton": skeleton, "confusablePairs": pairs}
+
+
+def phoneme_articulation_entries() -> list[dict]:
+    """全音素发音媒体库条目（内容种子 → 发音库详情侧栏）。
+
+    声母键含 y/w/ɥ 零声母拼写与仅作韵尾的 ŋ，韵母键含舌尖 -i 前后两变体，
+    与 src/phonology/mandarin.ts 及静态烘焙索引同口径；mediaId 为
+    vtl-pose:/vtl-syllable: 载荷键，不指向媒体资产。
+    """
+    from app.content_seed_data import PHONEME_ARTICULATION_MEDIA
+
+    entries: list[dict] = []
+    for sound_type, group in (("initial", PHONEME_ARTICULATION_MEDIA["initials"]),
+                              ("final", PHONEME_ARTICULATION_MEDIA["finals"])):
+        for sound_key, media in group.items():
+            entries.append({"soundType": sound_type, "soundKey": sound_key,
+                            "media": [dict(m) for m in media]})
+    return entries
 
 
 def _nav(db: Session, level: LevelRow, content: dict) -> dict:
@@ -93,7 +176,7 @@ def _nav(db: Session, level: LevelRow, content: dict) -> dict:
     prev_id = ids[idx - 1] if idx > 0 else None
     next_id = ids[idx + 1] if 0 <= idx < len(ids) - 1 else None
     opened = set(ids)
-    confusables = [c for c in (content.get("confusables") or []) if c in opened]
+    confusables = [c for c in confusable_ids_of(db, level.id) if c in opened]
     return {"prev": prev_id, "next": next_id, "confusables": confusables}
 
 
@@ -123,7 +206,6 @@ def level_sections(content: dict) -> dict:
              "altText": m.get("altText", ""), "component": m.get("component")}
             for m in (articulation_raw.get("media") or []) if m.get("mediaId")
         ],
-        "model3dMediaId": articulation_raw.get("model3dMediaId"),
     }
     detection_raw = content.get("detection") or {}
     detection = {
@@ -151,10 +233,10 @@ def level_detail(db: Session, level_id: str) -> dict:
         "order": level.order,
         "layer": level.layer,
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
-        "targetSound": content.get("targetSound"),
-        "pinyin": content.get("pinyin"),
+        "targetSound": level.target_sound,
+        "pinyin": level.pinyin,
         "representativeChar": content.get("representativeChar"),
-        "title": content.get("title"),
+        "title": level.title,
         "tags": content.get("tags") or [],
         "phonology": _phonology_of(content),
         "nav": _nav(db, level, content),
@@ -172,14 +254,6 @@ def _plain_pinyin(s: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
-_TARGET_SOUND_SEP = re.compile(r"[、,，;；/\s]+")
-
-
-def _target_sound_tokens(raw: str | None) -> list[str]:
-    """多目标音关卡（如「an、ang」）拆成单个目标音，供搜索按音命中。"""
-    return [_plain_pinyin(t) for t in _TARGET_SOUND_SEP.split(raw or "") if t]
-
-
 def search_levels(db: Session, query: str) -> dict:
     query = (query or "").strip()
     if not query:
@@ -187,10 +261,10 @@ def search_levels(db: Session, query: str) -> dict:
     levels = open_levels(db)
     contents: dict[str, dict] = {lv.id: JSONText.load(lv.content, {}) for lv in levels}
 
-    def text_of(cid: str) -> str:
-        c = contents[cid]
+    def text_of(lv: LevelRow) -> str:
+        c = contents[lv.id]
         return " ".join(filter(None, [
-            c.get("targetSound"), c.get("pinyin"), c.get("title"),
+            lv.target_sound, lv.pinyin, lv.title,
             c.get("representativeChar"), " ".join(c.get("tags") or []),
         ]))
 
@@ -198,25 +272,23 @@ def search_levels(db: Session, query: str) -> dict:
     results = []
     for lv in levels:
         c = contents[lv.id]
-        hay = _plain_pinyin(text_of(lv.id))
+        hay = _plain_pinyin(text_of(lv))
+        target_sound = lv.target_sound or ""
         score = 0
-        if _plain_pinyin(c.get("targetSound") or "") == low:
+        if _plain_pinyin(target_sound) == low:
             score = 100
-        elif low in _target_sound_tokens(c.get("targetSound")):
-            # 易混对关卡（如 "an、ang"）以目标音本身分别命中：查 ang 应直接进该关
-            score = 100
-        elif _plain_pinyin(c.get("pinyin") or "") == low:
+        elif _plain_pinyin(lv.pinyin or "") == low:
             score = 95
         elif c.get("representativeChar") == query:
             score = 90
-        elif low in _plain_pinyin(c.get("pinyin") or "") or _plain_pinyin(c.get("pinyin") or "") in low:
+        elif low in _plain_pinyin(lv.pinyin or "") or _plain_pinyin(lv.pinyin or "") in low:
             score = 70
         elif any(t.lower() == low for t in (c.get("tags") or [])):
             score = 65
         elif low in hay:
             score = 50
         else:
-            score = _pinyin_match(query, c)
+            score = _pinyin_match(low, target_sound)
         if score > 0:
             results.append((score, lv))
     results.sort(key=lambda x: (-x[0], x[1].order))
@@ -225,8 +297,7 @@ def search_levels(db: Session, query: str) -> dict:
     if not matched:
         seen: set[str] = set()
         for lv in levels:
-            c = contents[lv.id]
-            ts = (c.get("targetSound") or "")
+            ts = (lv.target_sound or "")
             if ts and _plain_pinyin(ts) in low and lv.id not in seen:
                 near.append(level_summary(db, lv))
                 seen.add(lv.id)
@@ -238,11 +309,11 @@ def search_levels(db: Session, query: str) -> dict:
     return {"results": matched, "near": near, "query": query}
 
 
-def _pinyin_match(query: str, content: dict) -> int:
+def _pinyin_match(query: str, target_sound: str) -> int:
     """汉字查询 → 拼音声母/韵母映射到关卡（pypinyin）。"""
     from pypinyin import Style, pinyin
 
-    target = _plain_pinyin(content.get("targetSound") or "")
+    target = _plain_pinyin(target_sound)
     if not target:
         return 0
     for ch in query:
@@ -288,9 +359,7 @@ def delete_category(db: Session, category_id: int) -> dict:
     row = db.get(CategoryRow, category_id)
     if row is None:
         raise ApiError(404, "NOT_FOUND", "分类不存在")
-    used = sum(
-        1 for a in db.query(ArticleRow).all()
-        if (JSONText.load(a.content, {}) or {}).get("category") == row.name)
+    used = db.query(ArticleRow).filter(ArticleRow.category_id == category_id).count()
     if used:
         raise ApiError(409, "INVALID_STATE", f"仍有 {used} 篇文章使用该分类，请先改分类")
     db.delete(row)
@@ -298,17 +367,27 @@ def delete_category(db: Session, category_id: int) -> dict:
     return {"deleted": True}
 
 
+def _category_names(db: Session, category_ids: set[int | None]) -> dict[int | None, str]:
+    if not category_ids:
+        return {}
+    rows = db.query(CategoryRow).filter(CategoryRow.id.in_(category_ids)).all()
+    names = {r.id: r.name for r in rows}
+    return {cid: names.get(cid, "") for cid in category_ids}
+
+
 def articles_list(db: Session, category: str | None = None) -> dict:
     rows = (db.query(ArticleRow).filter(ArticleRow.published.is_(True))
             .order_by(ArticleRow.updated_at.desc()).all())
+    names = _category_names(db, {a.category_id for a in rows})
     out = []
     for a in rows:
-        c = JSONText.load(a.content, {})
-        if category and c.get("category") != category:
+        if category and names[a.category_id] != category:
             continue
+        c = JSONText.load(a.content, {})
         open_ids_now = {lv.id for lv in open_levels(db)}
         out.append({
-            "slug": a.slug, "title": c.get("title", ""), "category": c.get("category", ""),
+            "slug": a.slug, "title": c.get("title", ""),
+            "category": names[a.category_id],
             "summary": c.get("summary", ""),
             "demoMediaId": c.get("demoMediaId"),
             "relatedLevelIds": [lid for lid in (c.get("relatedLevelIds") or [])
@@ -322,13 +401,14 @@ def article_detail(db: Session, slug: str) -> dict:
     if a is None or not a.published:
         raise ApiError(404, "NOT_FOUND", "文章不存在")
     c = JSONText.load(a.content, {})
+    cat = db.get(CategoryRow, a.category_id) if a.category_id else None
     open_ids_now = {lv.id for lv in open_levels(db)}
     related = [lid for lid in (c.get("relatedLevelIds") or []) if lid in open_ids_now]
     unavailable = [lid for lid in (c.get("relatedLevelIds") or []) if lid not in open_ids_now]
     return {
         "slug": a.slug,
         "title": c.get("title", ""),
-        "category": c.get("category", ""),
+        "category": cat.name if cat else "",
         "summary": c.get("summary", ""),
         "markdown": c.get("markdown", ""),
         "demo": {"mediaId": c.get("demoMediaId"), "text": c.get("demoText", "")},
@@ -384,35 +464,13 @@ def precheck_level(db: Session, content: dict) -> list[str]:
     prof = content.get("professional") or {}
     if not prof.get("description"):
         missing.append("缺少专业与声学说明")
-    # 引用的媒体必须存在且未删除
+    # 引用的媒体必须存在且未删除（vtl-pose:/vtl-syllable: 载荷键不是媒体引用，跳过）
     all_media = _collect_media_ids(content)
     for mid in all_media:
-        if mid:
+        if mid and not mid.startswith(_PAYLOAD_MEDIA_PREFIXES):
             asset = db.get(MediaAssetRow, mid)
             if asset is None or asset.deleted_at is not None:
                 missing.append(f"媒体不存在：{mid}")
-    return missing
-
-
-def precheck_article(db: Session, content: dict) -> list[str]:
-    missing = []
-    if not content.get("title"):
-        missing.append("缺少标题")
-    if not content.get("category"):
-        missing.append("缺少分类")
-    else:
-        if db.query(CategoryRow).filter(CategoryRow.name == content["category"]).count() == 0:
-            missing.append(f"分类不存在：{content['category']}")
-    if not content.get("markdown") or len(content["markdown"]) < 30:
-        missing.append("正文过短")
-    if not content.get("demoMediaId"):
-        missing.append("缺少可播放示范")
-    if not (content.get("references") or []):
-        missing.append("缺少参考资料（FR-506）")
-    if not (content.get("practice") or []):
-        missing.append("缺少短练习")
-    if content.get("demoMediaId") and db.get(MediaAssetRow, content["demoMediaId"]) is None:
-        missing.append("示范媒体不存在")
     return missing
 
 
@@ -427,7 +485,6 @@ def _collect_media_ids(content: dict) -> set[str | None]:
     art = content.get("articulation") or {}
     for m in art.get("media") or []:
         ids.add(m.get("mediaId"))
-    ids.add(art.get("model3dMediaId"))
     det = content.get("detection") or {}
     ids.add(det.get("sampleMediaId"))
     return ids
@@ -454,6 +511,34 @@ def _split_voiced_equal(voiced: list[list[float]], n: int) -> list[tuple[float, 
         consumed += b - a
     segments.append((start, float(voiced[-1][1])))
     return segments
+
+
+def _reference_region(vowel_space: dict, vowel: str) -> dict | None:
+    """参考元音在参考发音人 overall 统计下的 z 空间置信区（67% 覆盖率椭圆顶点）。
+
+    参考值须含每元音标准差与样本数（v2，见 seed._compute_speaker_baseline）；
+    否则返回 None，不下发替代参考区。
+    """
+    from app.acoustics import vowel_stats
+
+    overall = vowel_space.get("overall") or {}
+    ref_v = vowel_space.get(vowel) or {}
+    o1, o2 = overall.get("f1Std"), overall.get("f2Std")
+    f1_std, f2_std = ref_v.get("f1Std"), ref_v.get("f2Std")
+    n = ref_v.get("nSamples") or 0
+    if not (overall.get("f1Mean") is not None and overall.get("f2Mean") is not None
+            and o1 and o2 and f1_std and f2_std
+            and n >= vowel_stats.MIN_ELLIPSE_SAMPLES):
+        return None
+    center = [
+        round((ref_v["f1Mean"] - overall["f1Mean"]) / o1, 3),
+        round((ref_v["f2Mean"] - overall["f2Mean"]) / o2, 3),
+    ]
+    # 每元音标准差换到 z 空间（除以 overall 同名标准差），协方差为对角阵
+    covariance = [[(f1_std / o1) ** 2, 0.0], [0.0, (f2_std / o2) ** 2]]
+    vertices = vowel_stats.confidence_ellipse(center, covariance, n)
+    return {"vowel": vowel, "center": center,
+            "points": [[round(float(x), 3), round(float(y), 3)] for x, y in vertices]}
 
 
 def compute_standard_curve(db: Session, content: dict) -> dict | None:
@@ -502,26 +587,22 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考元音区（共振峰参考）：单韵母关直接用目标音；韵母关取评测音节的主元音
+    # 参考元音区（单韵母关共振峰参考）：参考值一律 v2（含每元音标准差），
+    # 下发 67% 覆盖率的 z 空间置信椭圆顶点；缺标准差或样本不足时不下发参考区
+    # （结果侧共振峰对比按不可用处理，不用固定圆替代）。
     reference_region = None
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
-    if vowel_space and target_vowel not in vowel_space:
-        det = content.get("detection") or {}
-        try:
-            entries = annotated_syllables(det.get("evaluationText") or "",
-                                          det.get("evaluationPinyin") or "")
+    if vowel_space:
+        if target_vowel not in vowel_space:
+            det = content.get("detection") or {}
+            try:
+                entries = annotated_syllables(det.get("evaluationText") or "",
+                                              det.get("evaluationPinyin") or "")
+            except ValueError:
+                entries = []
             target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
-        except ValueError:
-            target_vowel = ""
-    if vowel_space and target_vowel in vowel_space:
-        ref_v = vowel_space[target_vowel]
-        overall = vowel_space.get("overall") or {"f1Std": 100, "f2Std": 200}
-        center = [
-            round((ref_v["f1Mean"] - overall.get("f1Mean", ref_v["f1Mean"])) / max(overall.get("f1Std", 100), 1), 3),
-            round((ref_v["f2Mean"] - overall.get("f2Mean", ref_v["f2Mean"])) / max(overall.get("f2Std", 200), 1), 3),
-        ]
-        reference_region = {"vowel": target_vowel, "center": center, "radius": 1.5}
+        reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
         "algorithmVersion": acx.ALGORITHM_VERSION,
@@ -555,7 +636,12 @@ def save_level(db: Session, level_id: str, content: dict, operator: str | None =
     from app.content import review as review_uc
 
     review_uc.ensure_editable(level)          # 待审 / 已发布不允许改内容
-    content = prepare_level_content(db, content)
+    confusables = content.get("confusables")
+    content = prepare_level_content(db, content)   # 标准曲线计算需要完整文档
+    cols = split_level_content(content)
+    for key, value in cols.items():
+        setattr(level, key, value)
+    _sync_confusables(db, level_id, confusables)
     level.content = JSONText.dump(content)
     level.version = (level.version or 1) + 1  # 每次内容编辑 +1，可追溯
     if operator and not level.creator:
@@ -570,7 +656,8 @@ def set_level_published(db: Session, level_id: str, published: bool) -> dict:
     if level is None:
         raise ApiError(404, "NOT_FOUND", "关卡不存在")
     if published:
-        missing = precheck_level(db, JSONText.load(level.content, {}))
+        # content JSON 已拆列存储，预检查必须用列 + 关联拼回的完整内容文档
+        missing = precheck_level(db, level_full_content(db, level))
         if missing:
             raise ApiError(422, "VALIDATION_ERROR",
                            "关卡内容不完整：" + "；".join(missing),
@@ -585,17 +672,25 @@ def set_level_published(db: Session, level_id: str, published: bool) -> dict:
 
 
 def save_article(db: Session, slug: str, content: dict, *, create: bool = False) -> dict:
+    # 分类按名字解析为外键；填写了不存在的分类名一律拒绝（草稿同标准）
+    category_name = content.pop("category", None)
+    cat = None
+    if category_name:
+        cat = db.query(CategoryRow).filter(CategoryRow.name == category_name).one_or_none()
+        if cat is None:
+            raise ApiError(422, "VALIDATION_ERROR", f"分类不存在：{category_name}")
     if create:
         slug = (slug or "").strip()
         if not slug or db.get(ArticleRow, slug) is not None:
             raise ApiError(409, "INVALID_STATE", "slug 缺失或已存在")
-        db.add(ArticleRow(slug=slug, published=False,
+        db.add(ArticleRow(slug=slug, published=False, category_id=cat.id if cat else None,
                           content=JSONText.dump(content),
                           created_at=now(), updated_at=now()))
     else:
         article = db.get(ArticleRow, slug)
         if article is None:
             raise ApiError(404, "NOT_FOUND", "文章不存在")
+        article.category_id = cat.id if cat else None
         article.content = JSONText.dump(content)
         article.updated_at = now()
     db.commit()

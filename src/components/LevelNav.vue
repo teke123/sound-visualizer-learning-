@@ -40,13 +40,13 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 <template>
   <nav class="level-nav" aria-label="关卡导航">
     <div class="nav-slot nav-prev">
-      <QBtn v-if="prev?.available" outline no-caps color="blue-grey-4" text-color="blue-grey-9" class="nav-link" :to="`/learn/${prev.id}`">
+      <QBtn v-if="prev?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="`/learn/${prev.id}`">
         <span class="nav-text">
           <span class="nav-label">← {{ prev.label }}</span>
           <span class="nav-title">{{ prev.title }}</span>
         </span>
       </QBtn>
-      <QBtn v-else-if="prev" outline no-caps color="blue-grey-4" text-color="blue-grey-9" class="nav-link" disable>
+      <QBtn v-else-if="prev" outline no-caps color="primary" text-color="primary" class="nav-link" disable>
         <span class="nav-text">
           <span class="nav-label">← {{ prev.label }}</span>
           <span class="nav-title">{{ prev.title }}（暂不可进入）</span>
@@ -54,13 +54,13 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
       </QBtn>
     </div>
     <div class="nav-slot nav-next">
-      <QBtn v-if="next?.available" outline no-caps color="blue-grey-4" text-color="blue-grey-9" class="nav-link" :to="`/learn/${next.id}`">
+      <QBtn v-if="next?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="`/learn/${next.id}`">
         <span class="nav-text">
           <span class="nav-label">{{ next.label }} →</span>
           <span class="nav-title">{{ next.title }}</span>
         </span>
       </QBtn>
-      <QBtn v-else-if="next" outline no-caps color="blue-grey-4" text-color="blue-grey-9" class="nav-link" disable>
+      <QBtn v-else-if="next" outline no-caps color="primary" text-color="primary" class="nav-link" disable>
         <span class="nav-text">
           <span class="nav-label">{{ next.label }} →</span>
           <span class="nav-title">{{ next.title }}（暂不可进入）</span>
@@ -71,12 +71,13 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 </template>
 
 <style scoped lang="sass">
-/* 页底整行模块：两列等宽均分，左右锚定对称；宽度跟随页面容器，不受关卡页两栏限制 */
+/* 页底整行模块：两列等宽均分，左右锚定对称；宽度跟随页面容器，不受关卡页两栏限制。
+   按钮内容单行紧凑排布，压低底部占用，给主题内容让出更多空间。 */
 .level-nav
   display: grid
   grid-template-columns: 1fr 1fr
   gap: 12px
-  margin-top: 28px
+  margin-top: 12px
 
 .nav-slot
   display: flex
@@ -97,19 +98,15 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 
 .nav-text
   display: flex
-  flex-direction: column
-  align-items: flex-start
-  gap: 2px
+  flex-direction: row
+  align-items: center
+  gap: 6px
   min-width: 0
   max-width: 100%
 
-.nav-next
-  .nav-text
-    align-items: flex-end
-
 .nav-label
   font-size: 12px
-  color: #90a4ae
+  color: var(--vs-mute)
 
 .nav-title
   font-size: 15px

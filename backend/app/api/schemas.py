@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from typing import Generic, List, Literal, Optional, TypeVar
+from typing import Annotated, Any, Dict, Generic, List, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -48,7 +48,7 @@ class MeContext(BaseModel):
 class LevelSummary(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable", "final"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     type: str
     targetSound: str
     pinyin: str
@@ -62,7 +62,7 @@ class LevelSummary(BaseModel):
 class LevelSkeleton(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable", "final"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     targetSound: str
     availability: Literal["closed"]
 
@@ -89,14 +89,28 @@ class ArticulationMedia(BaseModel):
     mediaId: str
     kind: Literal["image", "animation", "video"]
     altText: str
-    # 交互动画由前端内置组件渲染（如 ma-sagittal 正中矢状面动画）；
+    # 交互动画由前端内置组件渲染（如 vtl-sequence 构音动画序列）；
     # 缺省时按静态图/视频直出。媒体资产本身仍是该动画的规范存档。
     component: Optional[str] = None
 
 
 class Articulation(BaseModel):
     media: Optional[List[ArticulationMedia]] = None
-    model3dMediaId: Optional[str] = None
+
+
+class PhonemeArticulationEntry(BaseModel):
+    """全音素发音媒体条目（发音库详情侧栏）：单声母/韵母的构形媒体列表。
+
+    mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（前端交互组件按载荷取烘焙数据），
+    不指向媒体资产；soundKey 与前端音系表（mandarin.ts）键名一致。
+    """
+    soundType: Literal["initial", "final"]
+    soundKey: str
+    media: List[ArticulationMedia]
+
+
+class PhonemeArticulationResponse(BaseModel):
+    entries: List[PhonemeArticulationEntry]
 
 
 class DemoItem(BaseModel):
@@ -147,7 +161,7 @@ class DetectionTask(BaseModel):
 class LevelDetail(BaseModel):
     id: str
     order: int
-    layer: Literal["vowel", "initial", "syllable", "final"]
+    layer: Literal["vowel", "final", "initial", "syllable"]
     type: str
     targetSound: str
     pinyin: str
@@ -250,10 +264,30 @@ class F0Response(BaseModel):
     voicedRatio: Optional[float] = None
 
 
+class SwiftF0Response(BaseModel):
+    """SwiftF0 基频轨迹（与 Praat 管线并行的第二提取器，口径同 VoxFigura）。"""
+    algorithmVersion: str
+    model: str                      # "SwiftF0"
+    hopMs: int                      # 20（50 Hz 帧率）
+    rangeHz: List[float]            # 模型原生频率范围 [46.875, 2093.75]
+    frames: List[F0Frame]
+    voicedRanges: Optional[List[List[float]]] = None
+    voicedRatio: Optional[float] = None
+    jumpDensity: Optional[float] = None
+    reliable: Optional[bool] = None
+    note: Optional[str] = None
+
+
 class FormantFrame(BaseModel):
     t: float
     f1: Optional[float] = None
     f2: Optional[float] = None
+    f3: Optional[float] = None
+    f4: Optional[float] = None
+    b1: Optional[float] = None   # 共振峰带宽（Hz）；未定义或取值不合理时为 null
+    b2: Optional[float] = None
+    b3: Optional[float] = None
+    b4: Optional[float] = None
 
 
 class FormantsResponse(BaseModel):
@@ -262,9 +296,84 @@ class FormantsResponse(BaseModel):
     vowelSegments: Optional[List[List[float]]] = None  # 每段 [start, end] 秒
 
 
+class FormantTrajectoryFrame(BaseModel):
+    """共振峰轨迹单帧（保留真实时间戳，时间归一化由前端做）。"""
+    t: float
+    f1Hz: float
+    f2Hz: float
+    f3Hz: Optional[float] = None   # 高于 f2Hz 才给出（抑制跟踪串线）
+    f4Hz: Optional[float] = None   # 高于 max(f2Hz, f3Hz) 才给出
+
+
+class FormantTrajectoryResponse(BaseModel):
+    algorithmVersion: str
+    frames: List[Optional[FormantTrajectoryFrame]]   # 无声/无效帧为 null 占位
+
+
+class VoiceQualityMarker(BaseModel):
+    """叠加平均谱上的谐波标记位置。"""
+    key: str          # H1 | H2 | H4 | A1 | A2 | A3
+    freqHz: float
+    db: float
+
+
+class VoiceQualityFormants(BaseModel):
+    """谐波差校正所用的共振峰口径（Hz）。"""
+    f1: Optional[float] = None
+    b1: Optional[float] = None
+    f2: Optional[float] = None
+    b2: Optional[float] = None
+    f3: Optional[float] = None
+    b3: Optional[float] = None
+    source: str       # measured（Burg 实测中位数）
+
+
+class VoiceQualityResponse(BaseModel):
+    """发声质量五指标（CPP / HNR / H1*−H2* / H1*−A1* / 谱倾斜）与所用参数。"""
+    algorithmVersion: str
+    windowMs: float
+    hopMs: float
+    nfft: int
+    binHz: float
+    startSec: float
+    endSec: float
+    durationSec: Optional[float] = None
+    evaluatedFrames: int
+    voicedFrames: int
+    f0MedianHz: Optional[float] = None
+    cppDb: Optional[float] = None
+    hnrDb: Optional[float] = None
+    h1StarMinusH2StarDb: Optional[float] = None
+    h1StarMinusA1StarDb: Optional[float] = None
+    spectralTiltDbPerKhz: Optional[float] = None
+    markers: List[VoiceQualityMarker] = []
+    formants: Optional[VoiceQualityFormants] = None
+
+
 class PitchRange(BaseModel):
     fLo: float
     fHi: float
+
+
+class VowelTaskConfig(BaseModel):
+    """标定任务配置：边缘元音展示文字与目标条数（个人标定流程改造方案）。"""
+    key: str
+    displayText: str
+    pinyin: str
+    ipa: str
+    targetTakes: int
+
+
+class VowelSpaceGlobalStats(BaseModel):
+    """个人元音空间全局统计：四锚点等权的各共振峰 μ/σ（Hz）。"""
+    mean1: float
+    std1: float
+    mean2: float
+    std2: float
+    mean3: float
+    std3: float
+    mean4: float
+    std4: float
 
 
 class PitchCalibrationInfo(BaseModel):
@@ -273,7 +382,9 @@ class PitchCalibrationInfo(BaseModel):
     status: Literal["none", "personal"]
     pitchRange: Optional[PitchRange] = None
     vowelSpaceReady: Optional[bool] = None
+    vowelSpaceGlobal: Optional[VowelSpaceGlobalStats] = None
     updatedAt: Optional[str] = None
+    vowelTasks: Optional[List[VowelTaskConfig]] = None
 
 
 class CalibrationOkResult(BaseModel):
@@ -297,9 +408,91 @@ class CalibrationFailSignal(BaseModel):
     duration: Optional[CalibrationSignalCheckAdvice] = None
 
 
-class CalibrationFailResult(BaseModel):
-    reason: str
+class CalibrationNextTask(BaseModel):
+    kind: Literal["vowel", "pitch"]
+    vowel: Optional[str] = None
+    ordinal: Optional[int] = None
+    pendingDecision: Optional[bool] = None   # 该元音有待决断条目，先决断再录音
+
+
+class CalibrationTakeView(BaseModel):
+    audioId: str
+    kind: Literal["vowel", "pitch"]
+    vowel: Optional[str] = None
+    ordinal: int
+    status: Literal["accepted", "replaced", "pending"]
+    measurements: Dict[str, Any]
+    createdAt: Optional[str] = None
+
+
+class CalibrationTakeMeasurement(BaseModel):
+    """已采纳条目的测量摘要（会话进度视图）。"""
+    f1: float
+    f2: float
+    f3: float
+    f4: float
+    stability: float
+    ordinal: int
+
+
+class CalibrationAnchorDispersion(BaseModel):
+    """锚点条间离散度：有效条目两两 F1/F2 相对差的分布（把自然波动量化为可见量）。"""
+    nEffective: int
+    f1P50: float
+    f1Max: float
+    f2P50: float
+    f2Max: float
+
+
+class CalibrationVowelProgress(VowelTaskConfig):
+    acceptedTakes: int
+    done: bool
+    takes: List[CalibrationTakeMeasurement]
+    f1Median: Optional[float] = None    # 有效条目跨条中位数（≥1 条时）
+    f2Median: Optional[float] = None
+    dispersion: Optional[CalibrationAnchorDispersion] = None   # ≥2 条时
+
+
+class CalibrationPendingTake(BaseModel):
+    """待人工决断的条目：附与已采纳条目中位数的比对数值。"""
+    vowel: str
+    take: CalibrationTakeView
+    medianF1: float
+    medianF2: float
+    f1Diff: float
+    f2Diff: float
+
+
+class CalibrationSessionView(BaseModel):
+    sessionId: str
+    textVersion: str
+    passageText: str
+    status: Literal["active", "completed"]
+    calcState: Literal["idle", "processing", "done", "failed"]
+    lastError: Optional[str] = None
+    vowels: List[CalibrationVowelProgress]
+    passageAccepted: bool
+    nextTask: Optional[CalibrationNextTask] = None
+    takes: List[CalibrationTakeView]
+    pendingTake: Optional[CalibrationPendingTake] = None
+    result: Optional[CalibrationOkResult] = None
+
+
+class CalibrationTakeOutcome(BaseModel):
+    outcome: Literal["accepted", "retry_take", "additional_take_required", "pending_decision"]
+    reason: Optional[str] = None
     signal: Optional[CalibrationFailSignal] = None
+    take: Optional[CalibrationTakeView] = None
+    medianF1: Optional[float] = None    # pending_decision：与已采纳中位数的比对数值
+    medianF2: Optional[float] = None
+    f1Diff: Optional[float] = None
+    f2Diff: Optional[float] = None
+    session: CalibrationSessionView
+
+
+class CalibrationDecisionBody(BaseModel):
+    """pending 条目的人工决断：adopt 采纳 / reject 重录 / discard_vowel 作废本元音全部。"""
+    action: Literal["adopt", "reject", "discard_vowel"]
 
 
 # ------------------------------- 录音与结果 ---------------------------------
@@ -344,12 +537,20 @@ class DurationCheck(BaseModel):
     advice: Optional[str] = None
 
 
+class BandwidthCheck(BaseModel):
+    """频带截断（蓝牙 HFP 窄带识别）：cutoffHz 为语音谱的有效上边界。"""
+    cutoffHz: Optional[float] = None
+    pass_: Optional[bool] = Field(None, alias="pass")
+    advice: Optional[str] = None
+
+
 class QualitySignal(BaseModel):
     verdict: Optional[Literal["pass", "fail"]] = None
     volume: Optional[VolumeCheck] = None
     noise: Optional[NoiseCheck] = None
     clipping: Optional[ClippingCheck] = None
     duration: Optional[DurationCheck] = None
+    bandwidth: Optional[BandwidthCheck] = None
 
 
 class QualityReading(BaseModel):
@@ -471,9 +672,9 @@ class FormantUser(BaseModel):
 
 
 class FormantRegion(BaseModel):
-    center: Optional[List[float]] = None
-    radius: Optional[float] = None
     vowel: Optional[str] = None
+    center: Optional[List[float]] = None
+    points: Optional[List[List[float]]] = None   # 参考区置信椭圆顶点（67% 覆盖率，z 空间）
 
 
 class ResultFormants(BaseModel):
@@ -503,12 +704,52 @@ class ResultVot(BaseModel):
 
 
 class ScoreBreakdown(BaseModel):
-    """分数拆分：声母/韵母/声调为音节级三项判定通过率（主要展示维度），
-    overall 为供应商整卷总分（次要）。无音节时分项为空。"""
+    """分数拆分：分项为讯飞卷面分——phone 为声韵分（讯飞不区分声母/韵母）、
+    tone 为声调分，overall 为整卷总分（次要展示维度）。卷面缺分项时为空。"""
     overall: float
-    initial: Optional[float] = None
-    final: Optional[float] = None
+    phone: Optional[float] = None
     tone: Optional[float] = None
+
+
+class PronunciationImage(BaseModel):
+    name: str
+    mime_type: Literal["image/png"] = "image/png"
+    data_url: str
+
+
+class PronunciationEvidence(BaseModel):
+    status: Literal["ready", "unavailable"]
+    reason: Optional[str] = None
+    measurements: Optional[dict] = None
+    images: List[PronunciationImage] = Field(default_factory=list)
+    llm_input: Optional[dict] = None
+
+
+class PronunciationAdviceTarget(BaseModel):
+    index: int
+    text: str
+    pinyin: str
+    part: Literal["initial", "final", "tone"]
+
+
+class ExplainedPronunciationAdvice(PronunciationAdviceTarget):
+    status: Literal["explained"]
+    analysis: str
+    nextAction: str
+
+
+class UnassessablePronunciationAdvice(PronunciationAdviceTarget):
+    status: Literal["unable_to_assess"]
+    reasonCode: Literal["poor_audio", "insufficient_evidence", "conflicting_evidence"]
+
+
+class PronunciationAdviceResult(BaseModel):
+    status: Literal["pending", "ready", "unavailable"]
+    items: List[Annotated[ExplainedPronunciationAdvice | UnassessablePronunciationAdvice,
+                          Field(discriminator="status")]] = Field(default_factory=list)
+    # 四步话术：与建议同一次大模型调用产出，状态独立
+    scriptStatus: Literal["pending", "ready", "unavailable"]
+    script: Optional[List[FourStep]] = None
 
 
 class AssessmentResult(BaseModel):
@@ -522,6 +763,9 @@ class AssessmentResult(BaseModel):
     curve: Optional[ResultCurve] = None
     formants: Optional[ResultFormants] = None
     vot: Optional[ResultVot] = None
+    pronunciationEvidence: Optional[PronunciationEvidence] = None
+    # 大模型反馈任务状态：skipped=高分跳过 / pending=生成中 / ready=完成 / unavailable=不可用
+    llmStatus: Optional[Literal["pending", "ready", "unavailable", "skipped"]] = None
 
 
 class RecordingWithResult(BaseModel):
@@ -610,7 +854,3 @@ class DeletedResponse(BaseModel):
 
 class FeedbackResponse(BaseModel):
     feedbackId: str
-
-
-class WishResponse(BaseModel):
-    wishId: str

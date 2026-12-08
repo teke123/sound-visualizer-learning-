@@ -1,14 +1,15 @@
-"""声学分析内核：本地信号维质检（音量/噪声/截幅/时长/静音比）、F0 提取
-（统一走 f0_pipeline 滤波自相关管线）、自适应声道长度共振峰提取（Burg）、
-送气段/清辅音起始检测（VOT）与曲线可靠性把关。
+"""声学分析内核：本地信号维质检（音量/噪声/截幅/时长/静音比/频带截断）、F0 提取
+（统一走 f0_pipeline 滤波自相关管线）、共振峰与带宽提取（统一走 acoustics.formants
+共振峰测量核心）、送气段/清辅音起始检测（VOT）与曲线可靠性把关。
 
 F0 与归一化方法论结合 tone_py（Rose 1987; Zhu 1999; Xu & Zhang 2024）：
 - 提取：f0_pipeline 的 Praat 滤波自相关（To Pitch (filtered ac)），50–800 Hz /
   10 ms（参数与开关集中在 f0_pipeline 与 config），旧 65–420 Hz 路径已下线；
 - 标定音域：新 F0 管线可靠 Hz 的 P3–P97 分位数外扩 6%，用作固定五度音域；
 - 五度映射：f0_pipeline.hz_to_degree（对数域，fLo→1、中点→3、fHi→5）；
-- 共振峰：按嗓音基频中位数自动选择声道 ceiling（男声 <165Hz 用 5000Hz，女声用 5500Hz），
-  统计时取元音稳态中段（20%–80%）中位数，避开声母协同发音过渡段；
+- 共振峰：Burg 提取 F1–F4 与带宽 B1–B4，按嗓音基频中位数自动选择声道 ceiling
+  （男声 <165Hz 用 5000Hz，女声用 5500Hz），统计时取元音稳态中段（20%–80%）
+  中位数，避开声母协同发音过渡段；
 - 可靠性：有效有声帧数（≥12 帧）+ 八度跳变密度组合判定，兼容长清辅音+短促去声音节。
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import numpy as np
 
 from app import config
 from app.acoustics import f0_pipeline, transcode
+from app.acoustics import formants as formant_core
 
 # F0 帧网格（毫秒），与 f0_pipeline.HOP_SEC 一致；特征接口的 hopMs 输出用
 F0_HOP_MS = 10.0
@@ -31,6 +33,20 @@ SNR_DB_MIN = 10.0                     # 噪声：语音峰值 vs 环境底噪
 SILENCE_RATIO_MAX = 0.92              # 静音比
 DURATION_RANGE_RECORDING = (0.3, 30.0)
 DURATION_RANGE_CALIBRATION = (1.5, 40.0)
+DURATION_RANGE_CALIBRATION_VOWEL = (0.3, 10.0)   # 个人标定单条元音录音
+
+# 各用途的时长重录指引（未列出的用途用通用文案）
+_DURATION_SHORT_ADVICE = {
+    "calibration_vowel": "录音太短，请自然、平稳地延长元音后再停止录音",
+}
+_DURATION_LONG_ADVICE = {
+    "calibration_vowel": "录音过长，请只录一个元音的延长发音",
+}
+# 频带截断（蓝牙耳机免提 HFP 窄带录音识别）：48 kHz 规范化录音中擦音/送气
+# 在 8 kHz 以上仍有能量；蓝牙通话协议把采集限制到 8/16 kHz，转码后高频全空
+BANDWIDTH_CUTOFF_HZ_MIN = 8500.0
+BANDWIDTH_ROLLOFF_DB = -45.0          # 相对语音谱峰的判定线
+BANDWIDTH_FRAME = 4096                # 频谱分析窗长
 
 
 @dataclass
@@ -41,6 +57,7 @@ class SignalCheckResult:
     clipping: dict = field(default_factory=dict)
     duration: dict = field(default_factory=dict)
     silence: dict = field(default_factory=dict)
+    bandwidth: dict = field(default_factory=dict)
     failures: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -51,12 +68,41 @@ class SignalCheckResult:
             "clipping": self.clipping,
             "duration": self.duration,
             "silence": self.silence,
+            "bandwidth": self.bandwidth,
             "failedDimensions": self.failures,
         }
 
 
 def _dbfs(x: float) -> float:
     return float(20 * np.log10(max(x, 1e-10)))
+
+
+def _spectral_cutoff_hz(samples: np.ndarray, sample_rate: int) -> float:
+    """语音段 max-hold 频谱的有效上边界（最后一个高于「谱峰 - 45 dB」的频点）。
+
+    逐频点取响度接近峰值的语音帧做最大保持，避免平均谱被元音主导而漏掉
+    擦音帧的高频能量；正常录音返回奈奎斯特附近，蓝牙 HFP 窄带录音转码后
+    高频全空，返回 8 kHz 左右。无有效帧（过短/全静音）时返回奈奎斯特，
+    交由时长与静音维度处理。
+    """
+    frame = BANDWIDTH_FRAME
+    n_frames = len(samples) // frame
+    if n_frames == 0:
+        return sample_rate / 2
+    window = np.hanning(frame)
+    framed = samples[: n_frames * frame].reshape(n_frames, frame)
+    rms = np.sqrt(np.mean(framed ** 2, axis=1))
+    loud = rms >= rms.max() * 10 ** (-30.0 / 20.0) if rms.max() > 0 else np.ones(n_frames, dtype=bool)
+    if not loud.any():
+        loud = np.ones(n_frames, dtype=bool)
+    spectrum = np.max(np.abs(np.fft.rfft(framed[loud] * window, axis=1)), axis=0)
+    freqs = np.fft.rfftfreq(frame, 1.0 / sample_rate)
+    db = 20 * np.log10(spectrum + 1e-10)
+    # 谱峰参考带取 80 Hz–6 kHz（元音共振峰区），避免直流偏置或孤立高频毛刺冒充峰值
+    reference = (freqs >= 80.0) & (freqs <= 6000.0)
+    peak_db = float(db[reference].max()) if reference.any() else float(db.max())
+    above = freqs[db >= peak_db + BANDWIDTH_ROLLOFF_DB]
+    return float(above[-1]) if len(above) else 0.0
 
 
 def check_signal(wav_path: Path, *, purpose: str, expected_duration: float | None = None) -> SignalCheckResult:
@@ -68,6 +114,7 @@ def check_signal(wav_path: Path, *, purpose: str, expected_duration: float | Non
 
     # 时长
     lo, hi = (DURATION_RANGE_CALIBRATION if purpose == "calibration"
+              else DURATION_RANGE_CALIBRATION_VOWEL if purpose == "calibration_vowel"
               else DURATION_RANGE_RECORDING)
     dur_pass = lo <= duration <= hi
     result.duration = {
@@ -78,9 +125,11 @@ def check_signal(wav_path: Path, *, purpose: str, expected_duration: float | Non
     if not dur_pass:
         result.failures.append("duration")
         if duration < lo:
-            result.duration["advice"] = "录音太短，请等提示读完再停止录音"
+            result.duration["advice"] = _DURATION_SHORT_ADVICE.get(
+                purpose, "录音太短，请等提示读完再停止录音")
         else:
-            result.duration["advice"] = "录音过长，请只朗读提示的内容"
+            result.duration["advice"] = _DURATION_LONG_ADVICE.get(
+                purpose, "录音过长，请只朗读提示的内容")
 
     # 截幅
     clip_ratio = float(np.mean(np.abs(samples) >= 0.985)) if len(samples) else 0.0
@@ -142,6 +191,21 @@ def check_signal(wav_path: Path, *, purpose: str, expected_duration: float | Non
     if not sil_pass:
         result.failures.append("silence")
 
+    # 频带截断：蓝牙耳机被网页调用麦克风时会切到 HFP 免提窄带（8/16 kHz 采集 +
+    # 高强度有损压缩），转码后 8 kHz 以上频谱全空，擦音/送气等高频特征丢失。
+    # 仅提示不计入 failures / verdict（FR-1301 不设阻断式门禁；频带不影响 F0
+    # 提取与标定，标定门禁不应误伤窄带录音）
+    cutoff_hz = _spectral_cutoff_hz(samples, transcode.SAMPLE_RATE)
+    bw_pass = cutoff_hz >= BANDWIDTH_CUTOFF_HZ_MIN
+    result.bandwidth = {
+        "cutoffHz": round(cutoff_hz),
+        "pass": bw_pass,
+        "advice": None if bw_pass else (
+            f"录音高频信息缺失（有效频带约 {cutoff_hz / 1000:.1f} kHz），常见于蓝牙耳机的"
+            "通话模式，请改用手机自带麦克风或外接麦克风重录"
+        ),
+    }
+
     if result.failures:
         result.verdict = "fail"
     return result
@@ -171,6 +235,11 @@ def extract_f0(wav_path: Path) -> F0Result:
         # 与旧实现一致：过短录音返回空结果 + 提示文案
         return F0Result([], [], 0.0, 0.0, False, "录音太短，无法提取音高")
 
+    return f0_result_from_track(track)
+
+
+def f0_result_from_track(track: f0_pipeline.PitchTrack) -> F0Result:
+    """将一次提取的 F0 复用于产品曲线与声学证据。"""
     t = track.times
     f0 = track.f0            # 主轨 Hz，NaN＝无声（50–800Hz 限幅已在管线内完成）
     voiced = np.isfinite(f0)
@@ -237,17 +306,27 @@ def robust_pitch_range(f0_hz: np.ndarray) -> tuple[float, float] | None:
 
 # ---------------- 共振峰 ----------------
 
+# 元音共振峰统计配方（对齐 VoxFigura scripts/measure_ipa_vowel_formants.py measure_sound）
+FORMANT_CORE_FRACTION = (0.30, 0.70)   # 分析核心区：每段的 30%–70%
+FORMANT_F1_RANGE_HZ = (100.0, 1500.0)  # F1 合理范围
+FORMANT_F2_GAP_HZ = 45.0               # F2 至少高于 F1 该值
+FORMANT_F2_MAX_HZ = 4000.0             # F2 上限
+FORMANT_LEVEL_FLOOR_RATIO = 0.35       # 帧电平下限：段内中位帧电平的该比例
+FORMANT_MAD_FLOOR_HZ = (75.0, 150.0)   # MAD 剔除阈值的每共振峰下限（F1、F2）
+FORMANT_MIN_STABLE_FRAMES = 4          # 稳定帧不足该数视为测量失败
+
 @dataclass
 class FormantResult:
-    frames: list[dict]        # [{t, f1?, f2?}]
+    frames: list[dict]        # [{t, f1?–f4?, b1?–b4?}]（无声帧只有 t；未定义的项不出现）
     vowel_segments: list[list[float]]
 
 
 def extract_formants(wav_path: Path, *, max_formant: float | None = None) -> FormantResult:
-    """Praat Burg 共振峰（F1/F2），按有声段给出元音段。
+    """Praat Burg 共振峰（F1–F4 与带宽 B1–B4），按有声段给出元音段。
     有声判定与嗓音基频中位数复用统一 F0 管线（f0_pipeline 滤波自相关）：
     未显式指定 max_formant 时，根据音频基频中位数自动判定声道长度 ceiling：
-    男声（median F0 < 165 Hz）用 5000 Hz，女声（≥ 165 Hz）用 5500 Hz。"""
+    男声（median F0 < 165 Hz）用 5000 Hz，女声（≥ 165 Hz）用 5500 Hz。
+    带宽只在对应共振峰有定义且取值在合理范围内时输出。"""
     import parselmouth
 
     snd = parselmouth.Sound(str(wav_path))
@@ -259,25 +338,23 @@ def extract_formants(wav_path: Path, *, max_formant: float | None = None) -> For
     if max_formant is None:
         voiced_f0 = f0[voiced]
         med_f0 = float(np.median(voiced_f0)) if voiced_f0.size > 0 else 200.0
-        max_formant = 5000.0 if med_f0 < 165.0 else 5500.0
+        max_formant = formant_core.default_ceiling(med_f0)
 
-    formant = snd.to_formant_burg(time_step=F0_HOP_MS / 1000.0,
-                                  max_number_of_formants=5.0,
-                                  maximum_formant=max_formant,
-                                  window_length=0.025, pre_emphasis_from=50.0)
+    # 与 F0 帧同一 10 ms 网格上逐帧取值
+    fm = formant_core.to_formant_burg(snd, max_formant, time_step=F0_HOP_MS / 1000.0)
+    numbers = range(1, formant_core.N_FORMANTS + 1)
 
     frames = []
     for i, ti in enumerate(t):
         fr = {"t": round(float(ti), 3)}
         if voiced[i]:
-            f1 = formant.get_value_at_time(1, float(ti))
-            f2 = formant.get_value_at_time(2, float(ti))
-            f1 = None if (f1 is None or f1 != f1 or f1 <= 0) else round(float(f1), 1)
-            f2 = None if (f2 is None or f2 != f2 or f2 <= 0) else round(float(f2), 1)
-            if f1:
-                fr["f1"] = f1
-            if f2:
-                fr["f2"] = f2
+            for k in numbers:
+                f = fm.get_value_at_time(k, float(ti))
+                b = fm.get_bandwidth_at_time(k, float(ti))
+                if f is not None and np.isfinite(f) and f > 0:
+                    fr[f"f{k}"] = round(float(f), 1)
+                    if b is not None and formant_core.bandwidth_plausible(b):
+                        fr[f"b{k}"] = round(float(b), 1)
         frames.append(fr)
 
     segments: list[list[float]] = []
@@ -294,32 +371,60 @@ def extract_formants(wav_path: Path, *, max_formant: float | None = None) -> For
     return FormantResult(frames=frames, vowel_segments=segments)
 
 
-def formant_stats_in_segments(formants: FormantResult, segments: list[list[float]]) -> dict:
-    """给定时间段内的稳态元音 F1/F2 统计（元音空间标定与对比用）：
-    取段内中间 20%–80% 稳态窗口并用中位数代表中心，消除声母除阻协同发音过渡段干扰。"""
-    matched = []
-    for fr in formants.frames:
-        if "f1" in fr and "f2" in fr:
-            for seg in segments:
-                if seg[0] <= fr["t"] <= seg[1]:
-                    matched.append(fr)
-                    break
-    if not matched:
+def formant_stats_in_segments(formants: FormantResult, segments: list[list[float]],
+                              samples: np.ndarray) -> dict:
+    """给定时间段内的稳态元音 F1/F2 统计（元音空间标定与对比用）。
+
+    配方与 VoxFigura 的录音元音共振峰测量一致（scripts/measure_ipa_vowel_formants.py
+    measure_sound）：每段取 30%–70% 核心区内的帧；F1 限 100–1500 Hz、F2 须高于 F1
+    至 45 Hz 且不超过 4000 Hz；帧电平（±12.5 ms RMS 窗）不低于段内中位帧电平的 35%；
+    以中位数为中心按 MAD 剔除离群帧（阈值取 75/150 Hz 与 4·MAD 的较大者），
+    稳定帧不足 4 帧视为测量失败返回空。
+    """
+    sr = transcode.SAMPLE_RATE
+    matched: list[tuple[float, float]] = []
+    levels: list[float] = []
+    for seg in segments:
+        core_lo = seg[0] + FORMANT_CORE_FRACTION[0] * (seg[1] - seg[0])
+        core_hi = seg[0] + FORMANT_CORE_FRACTION[1] * (seg[1] - seg[0])
+        for fr in formants.frames:
+            t = fr["t"]
+            if not (seg[0] <= t <= seg[1] and core_lo <= t <= core_hi):
+                continue
+            if "f1" not in fr or "f2" not in fr:
+                continue
+            f1, f2 = fr["f1"], fr["f2"]
+            if not (FORMANT_F1_RANGE_HZ[0] <= f1 <= FORMANT_F1_RANGE_HZ[1]):
+                continue
+            if not (f1 + FORMANT_F2_GAP_HZ <= f2 <= FORMANT_F2_MAX_HZ):
+                continue
+            half = round(sr * 0.0125)
+            center = round(t * sr)
+            window = samples[max(0, center - half):center + half + 1]
+            level = float(np.sqrt(np.mean(window ** 2))) if len(window) else 0.0
+            matched.append((f1, f2))
+            levels.append(level)
+    if len(matched) < FORMANT_MIN_STABLE_FRAMES:
         return {}
-    if len(matched) >= 6:
-        lo_idx = int(len(matched) * 0.2)
-        hi_idx = max(lo_idx + 2, int(len(matched) * 0.8))
-        core = matched[lo_idx:hi_idx]
-    else:
-        core = matched
-    f1s = [fr["f1"] for fr in core]
-    f2s = [fr["f2"] for fr in core]
+    # 电平门：低于段内中位帧电平 35% 的弱能量帧不参与（协同发音过渡段）
+    median_level = float(np.median(levels))
+    kept = np.asarray([pair for pair, level in zip(matched, levels)
+                       if level >= FORMANT_LEVEL_FLOOR_RATIO * median_level])
+    if len(kept) < FORMANT_MIN_STABLE_FRAMES:
+        return {}
+    center = np.median(kept, axis=0)
+    mad = np.median(np.abs(kept - center), axis=0)
+    stable = kept[np.all(np.abs(kept - center)
+                         <= np.maximum(FORMANT_MAD_FLOOR_HZ, 4 * mad), axis=1)]
+    if len(stable) < FORMANT_MIN_STABLE_FRAMES:
+        return {}
+    f1s, f2s = stable[:, 0], stable[:, 1]
     return {
         "f1Mean": round(float(np.median(f1s)), 1),
         "f2Mean": round(float(np.median(f2s)), 1),
         "f1Std": round(float(np.std(f1s)), 1),
         "f2Std": round(float(np.std(f2s)), 1),
-        "nFrames": len(matched),
+        "nFrames": len(stable),
     }
 
 
@@ -402,7 +507,11 @@ def adaptive_f0_range(f0: F0Result) -> tuple[float, float] | None:
     - 若录音为单字平调（如阴平单韵母/声母关，起伏窄），以其中位数 F0 锚定该发音人的
       自然音高中心，按标准半音跨度（下探 7 半音、上浮 4 半音）构建个人自适应五度音域，
       避免回落到固定 95–260Hz 导致女高音全顶在 5 度或男低音全压在 1 度。"""
-    hz = np.array([fr["hz"] for fr in f0.frames if "hz" in fr], dtype=float)
+    return adaptive_range_from_hz(np.array([fr["hz"] for fr in f0.frames if "hz" in fr], dtype=float))
+
+
+def adaptive_range_from_hz(hz: np.ndarray) -> tuple[float, float] | None:
+    """adaptive_f0_range 的数组版本：输入单次录音的有声帧 Hz。"""
     if hz.size < 12:
         return None
     lo, hi = (float(v) for v in np.percentile(hz, [5, 95]))

@@ -18,7 +18,7 @@ from app import config
 from app.acoustics import analysis, f0_pipeline, transcode
 from app.content import usecases as content_uc
 from app.content.models import (
-    CalibrationTextRow, LevelRow, MediaAssetRow,
+    CalibrationTextRow, LevelConfusableRow, LevelRow, MediaAssetRow,
     ReferenceSpeakerRow,
 )
 from app.db import JSONText, create_all, get_session, now
@@ -146,23 +146,17 @@ def seed_calibration_text(db) -> None:
     print(f"[seed] 标定文本：{CALIBRATION_TEXT['text']}")
 
 
-# ---------------- ma 构形媒体（2D 正中矢状动画 / 三维模型） ----------------
+# ---------------- 构形媒体（ma 三维资产 + 全部关卡 VTL 发音媒体） ----------------
 
 # (引用键, backend/assets/ma 下文件名, 资产 kind, mime)
 MA_ARTICULATION_ASSETS: list[tuple[str, str, str, str]] = [
-    ("ma_sagittal_2d", "ma-sagittal.html", "animation", "text/html"),
     ("ma_articulation_model", "ma-articulation.glb", "model", "model/gltf-binary"),
 ]
 
-MA_LEVEL_IDS = ("L30", "L31", "L32", "L33")
 
-
-def seed_ma_articulation_media(db) -> dict[str, str]:
+def _register_articulation_assets(db) -> dict[str, str]:
     """导入 backend/assets/ma 的 ma 发音动作媒体并登记资产（按文件名幂等），
-    返回引用键 → mediaId。随后把解析结果写进 L30–L33 的 articulation 段，
-    已存在的关卡也覆盖（新建与老库同一条路径）。"""
-    from app.content_seed_data import LEVELS
-
+    返回引用键 → mediaId。"""
     assets_dir = Path(__file__).parent / "assets" / "ma"
     refs: dict[str, str] = {}
     for ref, filename, kind, mime in MA_ARTICULATION_ASSETS:
@@ -191,20 +185,28 @@ def seed_ma_articulation_media(db) -> dict[str, str]:
             db.commit()
             print(f"[seed] ma 构形媒体登记：ma_{filename} → {row.id}")
         refs[ref] = row.id
+    return refs
+
+
+def seed_articulation_media(db) -> None:
+    """按内容种子的 articulation 模板写回全部关卡的构形段（新建与老库同一条路径，
+    已存在的关卡也覆盖）。
+
+    - 媒体条目的 mediaId 为 vtl-pose:/vtl-syllable: 前缀载荷键（不指向媒体资产），原样透传；
+    - model3dRef 解析成登记资产（ma 三维模型）的 mediaId。
+    """
+    from app.content_seed_data import LEVELS
+
+    refs = _register_articulation_assets(db)
 
     for item in LEVELS:
         level_id = item["id"]
-        if level_id not in MA_LEVEL_IDS:
-            continue
         level = db.get(LevelRow, level_id)
         if level is None:
             continue
         template = item.get("articulation") or {}
-        art = {
-            "media": [{k: v for k, v in m.items() if k != "ref"}
-                      | {"mediaId": refs[m["ref"]]}
-                      for m in template.get("media", [])]
-        }
+        media = [dict(m) for m in template.get("media", [])]
+        art: dict = {"media": media}
         model_ref = template.get("model3dRef")
         if model_ref:
             art["model3dMediaId"] = refs[model_ref]
@@ -213,12 +215,13 @@ def seed_ma_articulation_media(db) -> dict[str, str]:
         level.content = JSONText.dump(content)
         level.updated_at = now()
         db.commit()
-        print(f"[seed] {level_id} 构形接入 ma 发音动作（2D 动画 / 三维模型）")
-    return refs
+        print(f"[seed] {level_id} 构形媒体就绪"
+              f"（{', '.join(m.get('component', m.get('kind', 'media')) for m in media)}）")
 
 
 def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, float, dict]:
-    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space。"""
+    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space
+    （v2：每元音 F1/F2 均值与标准差 + 样本数，overall 统计，algorithmVersion）。"""
     hz_all: list[float] = []
     for stem in _PITCH_POOL_STEMS:
         wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
@@ -238,16 +241,21 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         for stem in stems:
             wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
             fm = analysis.extract_formants(wav_path)
-            stats = analysis.formant_stats_in_segments(fm, fm.vowel_segments)
+            stats = analysis.formant_stats_in_segments(
+                fm, fm.vowel_segments, transcode.read_pcm_samples(wav_path))
             if stats:
                 v_f1s.append(stats["f1Mean"])
                 v_f2s.append(stats["f2Mean"])
         if v_f1s:
-            f1_m = round(float(np.mean(v_f1s)), 1)
-            f2_m = round(float(np.mean(v_f2s)), 1)
-            vowel_space[vowel] = {"f1Mean": f1_m, "f2Mean": f2_m}
-            f1_all.append(f1_m)
-            f2_all.append(f2_m)
+            vowel_space[vowel] = {
+                "f1Mean": round(float(np.mean(v_f1s)), 1),
+                "f2Mean": round(float(np.mean(v_f2s)), 1),
+                "f1Std": round(float(np.std(v_f1s)), 1),
+                "f2Std": round(float(np.std(v_f2s)), 1),
+                "nSamples": len(v_f1s),
+            }
+            f1_all.append(vowel_space[vowel]["f1Mean"])
+            f2_all.append(vowel_space[vowel]["f2Mean"])
 
     vowel_space["overall"] = {
         "f1Mean": round(float(np.mean(f1_all)), 1),
@@ -255,6 +263,7 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         "f1Std": round(float(np.std(f1_all)), 1) or 1.0,
         "f2Std": round(float(np.std(f2_all)), 1) or 1.0,
     }
+    vowel_space["algorithmVersion"] = config.ALGORITHM_VERSION
     return f_lo, f_hi, vowel_space
 
 
@@ -299,6 +308,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
     from app.content_seed_data import LEVELS
 
     items = LEVELS if open_count is None else LEVELS[:open_count]
+    pending_confusables: list[tuple[str, str]] = []
     for item in items:
         level_id = item["id"]
         if db.get(LevelRow, level_id) is not None:
@@ -354,15 +364,25 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         # 标准曲线（基于真实参考示范与真实发音人基线计算）
         content = content_uc.prepare_level_content(db, content)
         curve_segments = len((content.get("standardCurve") or {}).get("segments") or [])
+        cols = content_uc.split_level_content(content)
 
         db.add(LevelRow(id=level_id, order=item["order"], layer=item["layer"],
                         published=True,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
                         review_status="published", creator="seed", version=1,
-                        created_at=now(), updated_at=now()))
+                        created_at=now(), updated_at=now(), **cols))
+        # 混淆项可能引用尚未插入的关卡（前向引用），全部关卡就绪后统一建关联
+        pending_confusables.extend(
+            (level_id, other_id) for other_id in sorted(set(item.get("confusables") or [])))
         db.commit()
         print(f"[seed] {level_id} 已开放（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
+
+    for level_id, other_id in pending_confusables:
+        db.add(LevelConfusableRow(level_id=level_id, confusable_level_id=other_id))
+    db.commit()
+    if pending_confusables:
+        print(f"[seed] 关卡混淆项关联：{len(pending_confusables)} 条")
 
 
 def main() -> None:
@@ -385,7 +405,7 @@ def main() -> None:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
         seed_levels(db, corpus, speakers, open_count)
-        seed_ma_articulation_media(db)
+        seed_articulation_media(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:
         db.close()

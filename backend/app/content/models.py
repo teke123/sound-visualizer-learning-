@@ -1,10 +1,14 @@
 """content 模块表：关卡/文章（单一开放开关，保存即生效）、分类、媒体、
-参考发音人、标定文本、声道剖面预设。"""
+参考发音人、标定文本、关卡混淆项关联。
+
+拆列原则：只有需要搜索的与需要外键引用的字段拆成普通列，
+其余内容留在 content JSON 文档中（读写整篇、保存时抽列拼装）。
+"""
 from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import DateTime, Float, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -18,7 +22,17 @@ class LevelRow(Base):
     layer: Mapped[str] = mapped_column(String(16))                  # vowel|initial|syllable
     published: Mapped[bool] = mapped_column(default=False)          # 已开放 / 未开放
     skeleton_public: Mapped[bool] = mapped_column(default=True)     # 未开放时是否在地图显示骨架
-    content: Mapped[str] = mapped_column(Text)                      # JSON（含 quiz/practice 稳定 id）
+    # 搜索列（search_levels）
+    title: Mapped[str | None] = mapped_column(String(128))
+    target_sound: Mapped[str | None] = mapped_column(String(32))
+    pinyin: Mapped[str | None] = mapped_column(String(32))
+    # 外键引用列
+    sample_media_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("media_asset.id", ondelete="RESTRICT"))
+    reference_speaker_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("reference_speaker.id", ondelete="RESTRICT"))
+    # 内容文档 JSON（demos/quizzes/practice/articulation/detection/tags 等整篇）
+    content: Mapped[str] = mapped_column(Text)
     # 2.0 人审位（V2-AC01 前置）：草稿→待审→通过/驳回；published 为对外可见口径
     review_status: Mapped[str] = mapped_column(String(16), default="published")
     submitted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
@@ -31,11 +45,25 @@ class LevelRow(Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)
 
 
+class LevelConfusableRow(Base):
+    """关卡混淆项（对称关系，按各关卡提交的列表原样存储）。"""
+
+    __tablename__ = "level_confusable"
+
+    level_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+    confusable_level_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+
+
 class ArticleRow(Base):
     __tablename__ = "article"
 
     slug: Mapped[str] = mapped_column(String(128), primary_key=True)
     published: Mapped[bool] = mapped_column(default=False)
+    category_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("category.id", ondelete="RESTRICT"))
+    # 文章内容文档 JSON（title/summary/markdown/demo/relatedLevelIds 等整篇）
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)

@@ -3,22 +3,30 @@
  * ResultBody：检测结果完成态的公共主体（FR-1001–1008）。
  * 关卡页内嵌结果区（InlineResultSection）与独立结果页（ResultPage）共用，
  * 避免同一展示结构两处复制维护：
- *   质量 → 分数 → 音高曲线 / 共振峰 / VOT / 频谱图 → 现象与四步。
+ *   质量 → 分数 → 音高曲线 / 共振峰 / 元音空间与轨迹 / VOT / 频谱图 → 现象与四步。
  * 两页的少量差异经展示参数与插槽消化，不加行为开关：
  *   headingLevel——区块标题层级（独立页 h2、页内 h3）；
  *   formantHeight——共振峰图高度（页内取紧凑值，独立页用图表默认）；
+ *   trajectoryVowel / trajectoryTone——调用方从关卡内容推导的语料韵母键与
+ *   声调，提供时追加「元音空间（Lobanov 归一化）」与「共振峰轨迹」两卡；
  *   #after-quality 插槽——独立结果页的未标定引导插在质量提示与分数之间（原位置）；
  *   #score-actions 插槽——页内结果在分数旁并排放回放按钮（提供时分数区为横排）。
  * 回放按钮与底部行动区两页摆放位置不同（页内在分数旁、独立页在「回放与下一步」），
  * 由各页自行保留；处理中/失败/404 分支属页面外围，也不在此组件内。
  */
-import { defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { QCard, QCardSection } from 'quasar'
-import { audioFileUrl, audioSpectrogramPngUrl, mediaUrl, type AssessmentResult } from '@/api'
+import {
+  DEFAULT_RETRY_AFTER_MS, detectionApi, audioFileUrl, audioSpectrogramPngUrl, mediaUrl,
+  type AssessmentResult, type FourStep, type PronunciationAdviceResult,
+} from '@/api'
 import QualityVerdict from './QualityVerdict.vue'
 import ScoreCard from './ScoreCard.vue'
 import PhenomenaList from './PhenomenaList.vue'
-import FourStepsList from './FourStepsList.vue'
+import FeedbackScriptCompare from './FeedbackScriptCompare.vue'
+import LobanovVowelSpace from '@/components/LobanovVowelSpace.vue'
+import FormantTrajectorySection from './FormantTrajectorySection.vue'
 
 const ToneCurveChart = defineAsyncComponent(() => import('@/renderers/ToneCurveChart.vue'))
 const FormantChart = defineAsyncComponent(() => import('@/renderers/FormantChart.vue'))
@@ -35,7 +43,25 @@ const props = defineProps<{
   headingLevel?: 'h2' | 'h3'
   /** 共振峰图高度（px）：页内结果取紧凑值，独立页用图表默认 */
   formantHeight?: number
+  /** 语料韵母键（corpusKeyOfFinal 的结果）：提供时显示 Lobanov 元音空间与轨迹卡 */
+  trajectoryVowel?: string | null
+  /** 目标声调（轨迹参考曲线按 韵母+声调 取用） */
+  trajectoryTone?: number
 }>()
+
+/* Lobanov 元音空间的用户点：个人锚点口径 z 分数（F2 z 横轴、F1 z 纵轴）；
+   raw.f1Mean / f2Mean 作 Hz 附注。无 ok 数据时不画用户点。 */
+const userPoint = computed(() => {
+  const formants = props.result.formants
+  if (formants?.status !== 'ok' || !formants.user) return null
+  return {
+    x: formants.user.f2 ?? 0,
+    y: formants.user.f1 ?? 0,
+    f1Hz: formants.user.raw?.f1Mean ?? undefined,
+    f2Hz: formants.user.raw?.f2Mean ?? undefined,
+  }
+})
+const hasUserPoint = computed(() => userPoint.value !== null)
 
 // 频谱图按 audioId 读取派生图片，加载失败时给说明而不是留破图；
 // 结果（录音）变化时组件内自动重置，免去各页各自处理
@@ -46,6 +72,58 @@ watch(
     spectrogramError.value = false
   },
 )
+
+/**
+ * 大模型反馈（AC01）：话术与按音节建议由后端同一次任务异步产出
+ * （GET /recordings/{id}/pronunciation-advice），result.llmStatus 为 pending 时
+ * 在此轮询，数据经 props 进统一反馈卡；skipped（高分）与 unavailable 不轮询。
+ */
+type LlmStatus = NonNullable<AssessmentResult['llmStatus']>
+
+const llmSteps = ref<FourStep[] | null>(null)
+const llmStatus = ref<LlmStatus>('unavailable')
+const advice = ref<PronunciationAdviceResult>({
+  status: 'unavailable', items: [], scriptStatus: 'unavailable', script: null,
+})
+const visibility = useDocumentVisibility()
+
+watch(() => props.result, (r) => {
+  const s = r?.llmStatus ?? 'unavailable'
+  llmStatus.value = s
+  llmSteps.value = null
+  const init: PronunciationAdviceResult['status'] = s === 'pending' ? 'pending' : 'unavailable'
+  advice.value = { status: init, items: [], scriptStatus: init, script: null }
+}, { immediate: true })
+
+watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docState], _, onCleanup) => {
+  if (docState !== 'visible' || llmStatus.value !== 'pending') return
+  const controller = new AbortController()
+  let timer: number | undefined
+  onCleanup(() => {
+    controller.abort()
+    window.clearTimeout(timer)
+  })
+
+  async function fetchFeedback() {
+    try {
+      const { data } = await detectionApi.getPronunciationAdvice(id, controller.signal)
+      if (controller.signal.aborted) return
+      advice.value = data
+      llmSteps.value = data.script ?? null
+      llmStatus.value = data.scriptStatus
+      if (data.status === 'pending' || data.scriptStatus === 'pending') {
+        timer = window.setTimeout(() => void fetchFeedback(), DEFAULT_RETRY_AFTER_MS)
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        advice.value = { status: 'unavailable', items: [], scriptStatus: 'unavailable', script: null }
+        llmStatus.value = 'unavailable'
+      }
+    }
+  }
+
+  void fetchFeedback()
+}, { immediate: true })
 </script>
 
 <template>
@@ -66,7 +144,7 @@ watch(
   <QCard v-if="result.curve" flat bordered class="result-section" aria-label="音高曲线对比">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">音高曲线对比</component>
-      <p class="curve-note">实线是这次录音，虚线是标准参考；已按你的音域换算到统一标度；点线段表示该片段置信度较低。</p>
+      <p class="curve-note">曲线按本次音域换算为五度值，展示各音节的音高变化。</p>
       <ToneCurveChart :curve="result.curve" :audio-id="audioId" :recording-id="recordingId" />
     </QCardSection>
   </QCard>
@@ -79,9 +157,38 @@ watch(
     </QCardSection>
   </QCard>
 
-  <!-- 送气段波形对比（声母关） -->
-  <QCard v-if="result.vot" flat bordered class="result-section" aria-label="送气段波形对比">
+  <!-- 元音空间（Lobanov 归一化）：参考说话人语料 + 本次位置（个人锚点口径 z 分数） -->
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section" aria-label="元音空间（Lobanov 归一化）">
     <QCardSection>
+      <component :is="headingLevel ?? 'h2'">元音空间（Lobanov 归一化）</component>
+      <p class="curve-note">
+        参考说话人语料按个人锚点归一化：淡色小点为各发音人录音，椭圆为每个元音的 67% 置信范围，
+        橙色点为本次录音的位置（横轴 F2 z、纵轴 F1 z，与参考系同域可直接比较）。
+      </p>
+      <p v-if="!hasUserPoint" class="curve-note">本次结果没有可用的元音位置测量。</p>
+      <LobanovVowelSpace
+        :highlight-final="trajectoryVowel ?? null"
+        :user-point="userPoint"
+        :height="300"
+      />
+    </QCardSection>
+  </QCard>
+
+  <!-- 共振峰轨迹（Lobanov 归一化）：后端轨迹帧 vs 语料参考带（数据由分区组件自取） -->
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section" aria-label="共振峰轨迹（Lobanov 归一化）">
+    <QCardSection>
+      <component :is="headingLevel ?? 'h2'">共振峰轨迹（Lobanov 归一化）</component>
+      <p class="curve-note">本次发音各共振峰随时间的变化（蓝色带为参考说话人的均值 ± 1 个标准差范围）。</p>
+      <FormantTrajectorySection
+        :audio-id="audioId"
+        :trajectory-vowel="trajectoryVowel ?? null"
+        :trajectory-tone="trajectoryTone"
+      />
+    </QCardSection>
+  </QCard>
+
+  <!-- 送气段波形对比（声母关） -->
+  <QCard v-if="result.vot" flat bordered class="result-section" aria-label="送气段波形对比">    <QCardSection>
       <component :is="headingLevel ?? 'h2'">送气段波形对比（VOT）</component>
       <p class="curve-note">横轴是时间，高亮区域是清辅音（送气/摩擦）噪声段，竖线是嗓音起始；两者间隔即 VOT——送气声母这段明显更长。</p>
       <VotWaveformChart
@@ -109,24 +216,38 @@ watch(
     </QCardSection>
   </QCard>
 
-  <!-- 现象与四步 -->
+  <!-- 现象与统一反馈卡（AC01）：规则模板与大模型产出（话术+按音节建议）两栏并排，卡片底部为发音证据区 -->
   <PhenomenaList v-if="result.phenomena" :phenomena="result.phenomena" />
-  <FourStepsList v-if="result.fourSteps" :steps="result.fourSteps" />
+
+  <FeedbackScriptCompare
+    v-if="result.fourSteps"
+    :rule-steps="result.fourSteps"
+    :llm-steps="llmSteps"
+    :llm-status="llmStatus"
+    :advice="advice"
+    :evidence="result.pronunciationEvidence"
+    :heading-level="headingLevel ?? 'h2'"
+  />
 </template>
 
 <style scoped lang="sass">
 .result-section
   h2
-    font-size: 18px
+    font-size: 20px
+    font-weight: 900
+    letter-spacing: -0.3px
     margin: 0 0 10px
   h3
-    font-size: 16px
+    font-size: 17px
+    font-weight: 800
+    letter-spacing: -0.2px
     margin: 0 0 8px
 
 .curve-note
   font-size: 13px
-  color: #78909c
+  color: var(--vs-sub)
   margin: 0 0 8px
+  line-height: 1.7
 
 .score-row
   display: flex
@@ -137,5 +258,6 @@ watch(
 .spectrogram-img
   max-width: 100%
   border-radius: 8px
-  background: #fff
+  background: var(--vs-card)
+
 </style>

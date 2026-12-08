@@ -10,23 +10,29 @@ import asyncio
 import datetime
 import hashlib
 import logging
+from typing import TYPE_CHECKING
 
+import numpy as np
 from sqlalchemy.orm import Session
 
 from app import config
-from app.acoustics import analysis
+from app.acoustics import analysis, f0_pipeline, vowel_stats
 from app.acoustics.models import AudioRow
 from app.acoustics.usecases import audio_path
-from app.content.models import LevelRow, MediaAssetRow
+from app.content.models import LevelRow, ReferenceSpeakerRow
 from app.content_seed_data import GLOBAL_FOUR_STEP_FALLBACKS
 from app.db import JSONText, get_session, now
-from app.detection.models import AssessmentResultRow, RecordingRow
+from app.detection import pronunciation_advice
+from app.detection.models import PronunciationAdviceRow, RecordingRow
 from app.ids import new_id
 from app.platform.envelope import ApiError
-from app.scoring.models import PitchRangeSnapshotRow
+from app.scoring.models import PitchRangeRow
 from app.scoring.provider import ProviderError
 from app.scoring import rules as scoring_rules
 from app.scoring import usecases as scoring_uc
+
+if TYPE_CHECKING:
+    from app.acoustics.pronunciation_figures import Analysis
 
 logger = logging.getLogger("svs.detection")
 
@@ -96,27 +102,26 @@ def submit_recording(db: Session, *, user, audio_id: str, level_id: str,
             raise ApiError(409, "IDEMPOTENCY_CONFLICT",
                            "同一 submissionId 只能绑定同一提交内容")
         if existing.status == "completed":
-            result = db.query(AssessmentResultRow).filter(
-                AssessmentResultRow.recording_id == existing.id).one_or_none()
             return SubmitOutcome(200, existing,
-                                 JSONText.load(result.payload) if result else None)
+                                 JSONText.load(existing.result_payload)
+                                 if existing.result_payload else None)
         if existing.status == "processing":
             return SubmitOutcome(202, existing, None)
 
     # 新建或可重试失败复活：受理时固定音域快照（deadline 同步记录）
     effective = scoring_uc.get_personal_range(db, user_id=user.id)
     if effective is not None:
-        snapshot = scoring_uc.create_snapshot(
-            db, user_id=user.id,
+        snapshot = scoring_uc.create_range_row(
+            db, user_id=user.id, kind="submission_snapshot",
             f_lo=effective["fLo"], f_hi=effective["fHi"],
             vowel_space=effective.get("vowelSpace"),
-            created_from={"kind": "calibration_baseline",
-                          "basis": effective.get("basisCalibrationId")},
+            created_from={"kind": "personal_calibration"},
         )
     else:
         f_lo, f_hi = config.DEFAULT_ADULT_F0_RANGE
-        snapshot = scoring_uc.create_snapshot(
-            db, user_id=user.id, f_lo=f_lo, f_hi=f_hi,
+        snapshot = scoring_uc.create_range_row(
+            db, user_id=user.id, kind="submission_snapshot",
+            f_lo=f_lo, f_hi=f_hi,
             vowel_space=None, created_from={"kind": "default_adult_range"},
         )
     if existing is not None and existing.retryable:   # failed(retryable) 同键重试
@@ -187,9 +192,8 @@ async def wait_sync_window(outcome: SubmitOutcome) -> SubmitOutcome:
         if rec is not None:
             outcome.recording = rec
             if rec.status == "completed":
-                result = db.query(AssessmentResultRow).filter(
-                    AssessmentResultRow.recording_id == rec.id).one_or_none()
-                outcome.result = JSONText.load(result.payload) if result else None
+                outcome.result = (JSONText.load(rec.result_payload)
+                                  if rec.result_payload else None)
                 outcome.status = 200
         return outcome
     finally:
@@ -222,7 +226,12 @@ def run_pipeline(recording_id: str) -> None:
         # 质量指标照常计算，仅作提示（FR-1301）
         set_stage("analyzing")
         signal = analysis.check_signal(path, purpose="recording")
-        f0res = analysis.extract_f0(path)
+        try:
+            track = f0_pipeline.extract_track(path)
+        except f0_pipeline.F0PipelineError:
+            track = None
+        f0res = analysis.f0_result_from_track(track) if track is not None else analysis.F0Result(
+            [], [], 0.0, 0.0, False, "请延长录音以提取音高")
 
         set_stage("scoring")
         reading: dict | None = None
@@ -245,7 +254,7 @@ def run_pipeline(recording_id: str) -> None:
                 return
             reading = scoring_rules.reading_report(prov)
 
-        snapshot_row = db.get(PitchRangeSnapshotRow, rec.range_snapshot_id)
+        snapshot_row = db.get(PitchRangeRow, rec.range_snapshot_id)
         if snapshot_row is None:
             # 受理时必然已写入快照（submit_recording）；缺失属数据完整性破坏，
             # 不用兜底音域静默换算，交外层异常处理标可重试失败（重试生成新快照）
@@ -260,37 +269,54 @@ def run_pipeline(recording_id: str) -> None:
                 snapshot_row.created_from = JSONText.dump({"kind": "recording_adaptive"})
                 db.commit()
         snapshot = scoring_uc.snapshot_dict(snapshot_row)
+        from app.acoustics.pronunciation_figures import analyze, load_recording
+        from app.acoustics.pronunciation_figures.inputs import alignment_from_provider
+        measured = None
+        evidence_error = None
+        try:
+            alignment = alignment_from_provider(prov, path, audio.duration_sec)
+            recording = load_recording(
+                path, alignment, f0_range=(snapshot["fLo"], snapshot["fHi"]),
+                f0_range_source=JSONText.load(snapshot_row.created_from, {}).get("kind", "personal_calibration"),
+                vowel_norm=snapshot.get("vowelSpace"),
+                formant_ceiling_hz=(snapshot.get("vowelSpace") or {}).get("speaker_max_formant"),
+                signal_quality=signal.to_dict())
+            measured = analyze(recording, track=track)
+        except (ValueError, f0_pipeline.F0PipelineError) as exc:
+            evidence_error = str(exc)
+        # 标准曲线来自关卡内容（seed 与后台保存时由 compute_standard_curve 预计算），
+        # 与用户曲线同管线产出，逐音节按下标对齐
         curve = scoring_rules.analyze_user_curve(
-            str(path), prov, snapshot, content.get("standardCurve"))
+            str(path), prov, snapshot, content.get("standardCurve"),
+            measured=measured, track=track)
         curve_tags = scoring_rules.curve_phenomena(curve)
+        if measured is not None and measured.f0_range_source in {
+                "estimated_from_this_recording", "recording_adaptive", "default_adult_range"}:
+            curve_tags = [tag for tag in curve_tags if tag["tag"] not in {
+                "tone_start_high", "tone_start_low"}]
+        formants_report, formant_dev = _formants_report(db, level, content, measured)
 
-        formant_dev = None
-        formants_out = None
-        if level is not None and level.layer in ("vowel", "final"):
-            f_out = scoring_rules.analyze_formants(
-                str(path), prov, snapshot, (content.get("standardCurve") or {}).get("referenceRegion"))
-            formants_out = f_out
-            formant_dev = f_out.get("deviation")
-
-        # 送气段/VOT 对比（FR-1005）：参考示范取本关检测任务的 sampleMediaId
-        # （seed/CMS 维护），用户侧复用管线已提取的 f0res，避免重复提取音高
-        vot_out = None
-        if level is not None and level.layer == "initial":
-            ref_media_id = det.get("sampleMediaId")
-            ref_asset = db.get(MediaAssetRow, ref_media_id) if ref_media_id else None
-            if ref_asset is not None and ref_asset.deleted_at is None:
-                vot_out = scoring_rules.analyze_vot(
-                    str(path), f0res, str(config.DATA_DIR / ref_asset.storage_path),
-                    content.get("targetSound") or "", ref_asset.id)
-
+        dialect = user_dialect(db, rec.user_id)
         phenomena, four_steps, score = scoring_rules.build_phenomena_and_four_steps(
             provider=prov, curve_phenomena_items=curve_tags,
             formant_deviation=formant_dev, level_content=content,
             fallback_templates=GLOBAL_FOUR_STEP_FALLBACKS,
-            dialect_background=user_dialect(db, rec.user_id),
+            dialect_background=dialect,
         )
 
         set_stage("finalizing")
+        if measured is not None:
+            from app.acoustics.pronunciation_figures import build_bundle
+            evidence = build_bundle(measured, goal=level.layer if level else "general", context={
+                "target_sound": level.target_sound if level else None,
+                "evaluation_text": det.get("evaluationText"),
+                "evaluation_pinyin": det.get("evaluationPinyin"),
+                "native_language_or_dialect": user_dialect(db, rec.user_id),
+                "score": score, "phenomena": phenomena, "reading": reading,
+                "provider_syllables": _provider_payload(prov)["syllables"],
+            })
+        else:
+            evidence = {"status": "unavailable", "reason": evidence_error, "images": []}
         result = {
             "levelId": rec.level_id,
             "providerVersion": prov.provider_version,
@@ -300,14 +326,29 @@ def run_pipeline(recording_id: str) -> None:
             "phenomena": phenomena,
             "fourSteps": four_steps,
             "curve": curve,
+            "formants": formants_report,
+            "pronunciationEvidence": evidence,
         }
-        if formants_out is not None:
-            result["formants"] = formants_out
-        if vot_out is not None:
-            result["vot"] = vot_out
-        _finalize_completed(db, rec, result, cacheable={
+        advice = None
+        if pronunciation_advice.high_score(score):
+            # 高分：整体已达标，不再调用大模型（话术与建议一并跳过）
+            result["llmStatus"] = "skipped"
+        elif pronunciation_advice.configured():
+            advice = pronunciation_advice.plan_request(
+                prov, det, [p for p in content.get("practice") or [] if isinstance(p, str)],
+                phenomena=phenomena, score=score,
+                level_layer=level.layer if level else "general",
+                target_sound=level.target_sound if level else None,
+                dialect=dialect,
+            )
+            result["llmStatus"] = "pending" if advice is not None else "unavailable"
+        else:
+            result["llmStatus"] = "unavailable"
+        completed = _finalize_completed(db, rec, result, cacheable={
             "provider": _provider_payload(prov), "reading": reading,
         })
+        if completed and advice is not None:
+            pronunciation_advice.enqueue(recording_id, advice, path, measured)
     except Exception:
         # 自家分析/规则/写库代码的崩溃不伪装成评分服务故障：INTERNAL_ERROR(500)。
         # Provider 调用已在 scoring 阶段内联捕获，此处理论上只见内部异常
@@ -317,12 +358,72 @@ def run_pipeline(recording_id: str) -> None:
         db.close()
 
 
+def _formants_report(db: Session, level: LevelRow | None, content: dict,
+                     measured: "Analysis | None") -> tuple[dict, float | None]:
+    """单韵母关共振峰对比（FR-1005）：学习者元音中点 z 值 vs 参考发音人置信区。
+
+    条件齐备（单韵母关且 allowedMetrics 含 formants、关卡预计算了参考元音区、
+    测量可靠且已完成个人元音空间标定）时返回 ok 报告与偏差值；否则返回
+    not_available 并注明原因，偏差为 None 不激活偏差现象。比较发生在个人元音
+    空间 z 空间：参考侧有协方差时为马氏距离，否则为欧氏距离。
+    """
+    det = content.get("detection") or {}
+    region = None
+    if (level is not None and level.layer in ("vowel", "final")
+            and "formants" in set(det.get("allowedMetrics", ["score"]))):
+        region = (content.get("standardCurve") or {}).get("referenceRegion")
+    if region is None:
+        return {"status": "not_available",
+                "note": "本关没有参考元音区，共振峰对比不适用"}, None
+    syllable = measured.syllables[0] if measured is not None and measured.syllables else None
+    if syllable is None or not syllable["reliability"]["vowel"]:
+        return {"status": "not_available",
+                "note": "本次录音的共振峰测量不可靠，无法与参考区对比"}, None
+    mid_z = syllable["vowel"].get("mid_z")
+    if mid_z is None:
+        return {"status": "not_available",
+                "note": "尚未完成元音空间标定，共振峰对比需要先完成个人标定"}, None
+
+    user_z = np.asarray(mid_z, dtype=float)
+    center = np.asarray(region.get("center") or [0.0, 0.0], dtype=float)
+    covariance = _reference_covariance_z(db, det, region.get("vowel"))
+    if covariance is not None:
+        deviation = vowel_stats.mahalanobis_distance(user_z, center, covariance)
+    else:
+        deviation = float(np.linalg.norm(user_z - center))
+    mid_hz = syllable["vowel"]["mid_hz"]
+    report = {
+        "status": "ok",
+        "space": "personal_z",
+        "user": {"f1": float(mid_z[0]), "f2": float(mid_z[1]),
+                 "raw": {"f1Mean": mid_hz[0], "f2Mean": mid_hz[1]}},
+        "referenceRegion": region,
+        "deviation": round(deviation, 3),
+        "note": None,
+    }
+    return report, report["deviation"]
+
+
+def _reference_covariance_z(db: Session, det: dict, vowel: str | None) -> np.ndarray | None:
+    """参考发音人目标元音在 z 空间的协方差（对角阵）；无标准差时返回 None（用欧氏距离）。"""
+    speaker_id = det.get("referenceSpeakerId")
+    speaker = db.get(ReferenceSpeakerRow, speaker_id) if speaker_id else None
+    space = JSONText.load(speaker.vowel_space, {}) if speaker is not None and speaker.vowel_space else {}
+    ref_v = space.get(vowel) or {}
+    overall = space.get("overall") or {}
+    o1, o2 = overall.get("f1Std"), overall.get("f2Std")
+    f1_std, f2_std = ref_v.get("f1Std"), ref_v.get("f2Std")
+    if not (o1 and o2 and f1_std and f2_std):
+        return None
+    return np.diag([(f1_std / o1) ** 2, (f2_std / o2) ** 2])
+
+
 def user_dialect(db: Session, user_id: str) -> str | None:
-    """用户方言区/母语背景（FR-1007 提示用）；注销痕迹读取为空。"""
+    """用户方言区/母语背景（FR-1007 提示用）。"""
     from app.identity.models import UserRow
 
     user = db.get(UserRow, user_id)
-    return user.dialect_background if user is not None and user.deleted_at is None else None
+    return user.dialect_background if user is not None else None
 
 
 def _quality_payload(signal: dict, reading: dict | None) -> dict:
@@ -360,11 +461,12 @@ def _provider_payload(prov) -> dict:  # noqa: ANN001
     return {
         "provider_version": prov.provider_version,
         "overall_score": prov.overall_score,
+        "scores": prov.scores,
         "reading": prov.reading,
         "syllables": [
             {"text": s.text, "pinyin": s.pinyin, "t0": s.t0, "t1": s.t1,
              "initial_ok": s.initial_ok, "final_ok": s.final_ok,
-             "tone_ok": s.tone_ok, "tone_value": s.tone_value}
+             "tone_ok": s.tone_ok, "tone_value": s.tone_value, "detail": s.detail}
             for s in prov.syllables
         ],
     }
@@ -377,20 +479,21 @@ def _provider_from_cache(data: dict):
     return type("CachedProvider", (), {
         "provider_version": data["provider_version"],
         "overall_score": data["overall_score"],
+        "scores": data.get("scores", {}),
         "reading": data.get("reading", {}),
         "syllables": [
             SyllableEval(
                 text=s["text"], pinyin=s.get("pinyin"), t0=s.get("t0", 0.0),
                 t1=s.get("t1", 0.0), initial_ok=s.get("initial_ok", True),
                 final_ok=s.get("final_ok", True), tone_ok=s.get("tone_ok", True),
-                tone_value=s.get("tone_value"),
+                tone_value=s.get("tone_value"), detail=s.get("detail", {}),
             ) for s in data.get("syllables", [])
         ],
     })()
 
 
 def _finalize_completed(db: Session, rec: RecordingRow, result: dict,
-                        cacheable: dict | None) -> None:
+                        cacheable: dict | None) -> bool:
     """完成写入前重校验：未删除、账号未注销。"""
     from app.identity.models import UserRow
 
@@ -399,21 +502,22 @@ def _finalize_completed(db: Session, rec: RecordingRow, result: dict,
         # 管线跑过硬截止、被调度器标 failed(TIMEOUT) 后醒来收尾：迟到的
         # 完成不得复活已判死的录音（与下方删除守卫同款语义）
         db.rollback()
-        return
+        return False
     if rec.deleted_at is not None:
         db.rollback()
-        return
+        return False
     user = db.get(UserRow, rec.user_id)
-    if user is None or user.deleted_at is not None:
+    if user is None:   # 账号已注销时其录音行也已随外键级联删除
         db.rollback()
-        return
+        return False
     rec.status = "completed"
     rec.outcome = "scored"
     rec.completed_at = now()
-    db.add(AssessmentResultRow(
-        id=new_id("ar_"), recording_id=rec.id,
-        payload=JSONText.dump(result), created_at=now(),
-    ))
+    rec.result_payload = JSONText.dump(result)
+    rec.result_created_at = now()
+    if result.get("llmStatus") == "pending":
+        db.add(PronunciationAdviceRow(recording_id=rec.id, status="pending",
+                                      script_status="pending"))
     if cacheable is not None:
         audio = db.get(AudioRow, rec.audio_id)
         if audio is not None:
@@ -422,6 +526,7 @@ def _finalize_completed(db: Session, rec: RecordingRow, result: dict,
                 audio_id=rec.audio_id, pcm_sha256=audio.pcm_sha256,
                 level_id=rec.level_id, payload=cacheable)
     db.commit()
+    return True
 
 
 def _fail(db: Session, rec: RecordingRow, code: str, *, retryable: bool) -> None:
@@ -441,9 +546,9 @@ def get_recording(db: Session, *, user_id: str, recording_id: str) -> SubmitOutc
     if rec.status == "processing":
         return SubmitOutcome(202, rec, None)
     if rec.status == "completed":
-        result = db.query(AssessmentResultRow).filter(
-            AssessmentResultRow.recording_id == rec.id).one_or_none()
-        return SubmitOutcome(200, rec, JSONText.load(result.payload) if result else None)
+        return SubmitOutcome(200, rec,
+                             JSONText.load(rec.result_payload)
+                             if rec.result_payload else None)
     code = rec.outcome or "INTERNAL_ERROR"
     raise ApiError(_stage_failed_code_status(code), code,
                    _failure_message(code),

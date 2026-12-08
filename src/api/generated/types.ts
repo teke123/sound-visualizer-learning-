@@ -46,6 +46,10 @@ export type Professional = Schemas['Professional']
 export type LevelPhonology = Schemas['LevelPhonology']
 export type LevelDetail = Schemas['LevelDetail']
 
+/** 全音素发音媒体库（发音库详情侧栏）：单声母/韵母的构形媒体条目 */
+export type PhonemeArticulationEntry = Schemas['PhonemeArticulationEntry']
+export type PhonemeArticulationResponse = Schemas['PhonemeArticulationResponse']
+
 /* --------------------------------- 搜索 ----------------------------------- */
 
 export type SearchResponse = Schemas['SearchResponse']
@@ -64,16 +68,23 @@ export type AudioPurpose = 'recording' | 'calibration'
 export type AudioUploadResponse = Schemas['AudioUploadResponse']
 export type F0Response = Schemas['F0Response']
 export type FormantsResponse = Schemas['FormantsResponse']
+export type VoiceQualityResponse = Schemas['VoiceQualityResponse']
 
 /* --------------------------------- 标定 ----------------------------------- */
 
 export type PitchCalibrationInfo = Schemas['PitchCalibrationInfo']
-
-/** POST /api/pitch-calibration 成功响应（后端 schema 名 CalibrationOkResult） */
-export type CalibrationPostResult = Schemas['CalibrationOkResult']
-
-/** CALIBRATION_FAIL（HTTP 200 业务结果）的 data */
-export type CalibrationFailResult = Schemas['CalibrationFailResult']
+export type VowelTaskConfig = Schemas['VowelTaskConfig']
+export type CalibrationOkResult = Schemas['CalibrationOkResult']
+export type CalibrationNextTask = Schemas['CalibrationNextTask']
+export type CalibrationTakeView = Schemas['CalibrationTakeView']
+export type CalibrationVowelProgress = Schemas['CalibrationVowelProgress']
+export type CalibrationSessionView = Schemas['CalibrationSessionView']
+export type CalibrationTakeOutcome = Schemas['CalibrationTakeOutcome']
+export type CalibrationTakeMeasurement = Schemas['CalibrationTakeMeasurement']
+export type CalibrationAnchorDispersion = Schemas['CalibrationAnchorDispersion']
+export type CalibrationPendingTake = Schemas['CalibrationPendingTake']
+export type CalibrationDecisionBody = Schemas['CalibrationDecisionBody']
+export type VowelSpaceGlobalStats = Schemas['VowelSpaceGlobalStats']
 
 /* -------------------------------- 录音与结果 ------------------------------- */
 
@@ -95,10 +106,13 @@ export type FormantRaw = Schemas['FormantRaw']
 export type FormantUser = Schemas['FormantUser']
 export type FormantRegion = Schemas['FormantRegion']
 export type ResultFormants = Schemas['ResultFormants']
+export type FormantTrajectoryFrame = Schemas['FormantTrajectoryFrame']
+export type FormantTrajectoryResponse = Schemas['FormantTrajectoryResponse']
 export type VotSpan = Schemas['VotSpan']
 export type ResultVot = Schemas['ResultVot']
 export type ScoreBreakdown = Schemas['ScoreBreakdown']
 export type AssessmentResult = Schemas['AssessmentResult']
+export type PronunciationAdviceResult = Schemas['PronunciationAdviceResult']
 export type RecordingWithResult = Schemas['RecordingWithResult']
 export type RecordingSubmitResponse = Schemas['RecordingWithResult']
 export type RecordingDeleted = Schemas['RecordingDeleted']
@@ -135,4 +149,5 @@ export interface FeedbackPayload {
 }
 
 export type FeedbackResponse = Schemas['FeedbackResponse']
-export type WishResponse = Schemas['WishResponse']
+/** 愿望与反馈共用一张表（kind='wish'），提交 /feedback/wishes 返回 FeedbackResponse */
+export type WishResponse = FeedbackResponse

@@ -26,16 +26,19 @@ from pydantic import ConfigDict, ValidationError
 sys.path.insert(0, str(Path(__file__).parent))
 # 本测试只做契约形状校验：未显式指定 Provider 时钉在 mock，避免默认讯飞时打到真实 API
 os.environ.setdefault("SVS_PROVIDER", "mock")
+# TestClient 请求不带 Origin/Referer，CSRF 写校验需在本脚本内关闭
+os.environ.setdefault("SVS_CSRF_ENFORCED", "0")
 import main as backend_main  # noqa: E402
 from app import config  # noqa: E402
 from app.acoustics import transcode  # noqa: E402
 from app.api.schemas import (  # noqa: E402
     AssessmentResult, AudioUploadResponse, AuthLoginResponse, ArchiveListResponse,
-    CalibrationFailResult, CalibrationOkResult, DeletedResponse, FeedbackResponse,
+    CalibrationSessionView, CalibrationTakeOutcome, DeletedResponse, FeedbackResponse,
     F0Response, FormantsResponse, HealthData, LevelDetail,
-    LevelsResponse, MeContext, MeProgress, PitchCalibrationInfo, ProfileResponse,
+    LevelsResponse, MeContext, MeProgress, PhonemeArticulationResponse,
+    PitchCalibrationInfo, ProfileResponse,
     ProgressLevel, RecordingDeleted, RecordingWithResult, RegisterResponse, SearchResponse,
-    WishResponse, Envelope,
+    Envelope,
 )
 
 ORIGIN = {"Origin": "http://localhost:5173"}   # 过 CSRF（同 e2e_test.py）
@@ -99,30 +102,34 @@ def expect(name: str, resp, data_model=None, *, enveloped=True,
     return body
 
 
-def wav_bytes(samples: np.ndarray) -> bytes:
+def wav_bytes(samples: np.ndarray, rate: int = transcode.SAMPLE_RATE) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(16000)
+        w.setframerate(rate)
         w.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
     return buf.getvalue()
 
 
 def silence_bytes(seconds: float = 2.0) -> bytes:
-    n = int(16000 * seconds)
+    n = int(transcode.SAMPLE_RATE * seconds)
     return wav_bytes(np.zeros(n, dtype=np.float32)
                      + np.random.default_rng(1).standard_normal(n) * 1e-4)
 
 
 def corpus_wav_bytes(pinyin: str, speaker: str = "MV1") -> bytes:
-    """按带调拼音标注从真人标准音节语料库读取并拼接为 16kHz 单声道 WAV 字节。"""
+    """按带调拼音标注从真人标准音节语料库读取并拼接为规范化采样率（48 kHz）单声道 WAV 字节。
+
+    采样率必须与语料一致：语料经转码回到规范化采样率后若按 16 kHz 标签写出，
+    上传再规范化时全部频率会被拉低到 0.363 倍，元音/声调特征失真。
+    """
     corpus = config.CORPUS_DIR
     if corpus is None or not corpus.is_dir():
         raise RuntimeError("请先在 .env 或环境变量配置 CORPUS_DIR")
     syls = [{"stem": s} for s in re.split(r"[|，,\s]+", pinyin.strip()) if s]
     chunks: list[np.ndarray] = []
-    gap = np.zeros(int(0.08 * 16000), dtype=np.float32)
+    gap = np.zeros(int(0.08 * transcode.SAMPLE_RATE), dtype=np.float32)
     tmp_dir = config.DATA_DIR / "tmp_test"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     for idx, s in enumerate(syls):
@@ -134,7 +141,33 @@ def corpus_wav_bytes(pinyin: str, speaker: str = "MV1") -> bytes:
         dst.unlink(missing_ok=True)
         if idx + 1 < len(syls):
             chunks.append(gap)
-    return wav_bytes(np.concatenate(chunks) if chunks else np.zeros(16000, dtype=np.float32))
+    return wav_bytes(np.concatenate(chunks) if chunks else np.zeros(transcode.SAMPLE_RATE, dtype=np.float32))
+
+
+SYNTH_VOWEL_FORMANTS = {
+    "i": (300.0, 2300.0, 3000.0, 3800.0),
+    "u": (400.0, 1000.0, 2400.0, 3400.0),
+    "a": (800.0, 1300.0, 2600.0, 3600.0),
+    "ü": (300.0, 1700.0, 2400.0, 3400.0),
+}
+
+
+def sustained_vowel_bytes(key: str, seconds: float = 2.5) -> bytes:
+    """合成持续元音（声门脉冲串过四组二阶谐振器）的 WAV 字节：标定会话的
+    稳态窗取值要求 ≥1 s 有声跨度，语料单音节不满足，用合成元音驱动会话流程。"""
+    from scipy.signal import lfilter
+
+    sr = transcode.SAMPLE_RATE
+    n = int(seconds * sr)
+    src = np.zeros(n)
+    src[::int(round(sr / 130.0))] = 1.0
+    x = np.zeros(n)
+    for freq, bw in zip(SYNTH_VOWEL_FORMANTS[key], (70.0, 90.0, 120.0, 150.0)):
+        r = np.exp(-np.pi * bw / sr)
+        theta = 2 * np.pi * freq / sr
+        x += lfilter([1 - r], [1, -2 * r * np.cos(theta), r * r], src)
+    x = 0.3 * x / np.max(np.abs(x))
+    return wav_bytes(x)
 
 
 def upload(c: TestClient, audio: bytes, purpose: str, name: str) -> str:
@@ -176,6 +209,32 @@ def main() -> int:
               str(practice)[:200])
         check("  L01 无 misconceptions（字段已删除）",
               "misconceptions" not in body["data"])
+        # 任务 05：关卡构形接入 VTL 声道剖面（mediaId 为前端载荷键）；
+        # 单韵母/声母关只保留本体构型剖面，拼读关另配构音动画
+        l01_art = (body["data"].get("articulation") or {}).get("media") or []
+        check("  L01 构形仅含声道剖面（本体构型）",
+              [m.get("component") for m in l01_art] == ["vtl-profile"]
+              and l01_art[0]["mediaId"].startswith("vtl-pose:"),
+              str(l01_art)[:200])
+        r = c.get("/api/levels/L30")
+        body = expect("levels/L30 → LevelDetail", r, LevelDetail)
+        l30_art = (body["data"].get("articulation") or {}).get("media") or []
+        check("  L30 构形含声道剖面 + 构音动画",
+              [m.get("component") for m in l30_art] == ["vtl-profile", "vtl-sequence"],
+              str(l30_art)[:200])
+
+        # 任务 05：全音素发音媒体库（发音库详情侧栏数据源）
+        r = c.get("/api/phoneme-articulation")
+        body = expect("phoneme-articulation → PhonemeArticulationResponse", r,
+                      PhonemeArticulationResponse)
+        entries = body["data"]["entries"]
+        initials = {e["soundKey"] for e in entries if e["soundType"] == "initial"}
+        finals = {e["soundKey"] for e in entries if e["soundType"] == "final"}
+        from app.content_seed_data import PHONEME_ARTICULATION_MEDIA
+        check("  全音素库覆盖 25 声母键 + 39 韵母键（与种子一致）",
+              initials == set(PHONEME_ARTICULATION_MEDIA["initials"])
+              and finals == set(PHONEME_ARTICULATION_MEDIA["finals"]),
+              f"{len(initials)}/{len(finals)}")
 
         r = c.get("/api/search", params={"q": "妈"})
         body = expect("search 妈 → SearchResponse", r, SearchResponse)
@@ -191,7 +250,8 @@ def main() -> int:
         expect("me/recordings 未登录 → 401", r, None, status=401, code="AUTH_REQUIRED")
 
         # ---- 账号：注册 / 登录 ----
-        username = f"shape用户_{int(time.time())}"
+        # 用户名策略为 3–32 位小写英文字母或数字（identity.usecases），不能用中文
+        username = f"shape{int(time.time())}"
         r = c.post("/api/auth/register", json={"username": username,
                                                "password": "password123",
                                                "dialectBackground": "yue",
@@ -277,6 +337,11 @@ def main() -> int:
         check("  f0 frames 非空", len(body["data"]["frames"]) > 0)
         r = c.get(f"/api/audio/{rec_audio}/formants")
         expect("audio formants → FormantsResponse", r, FormantsResponse)
+        from app.api.schemas import FormantTrajectoryResponse
+        r = c.get(f"/api/audio/{rec_audio}/formant-trajectory")
+        body = expect("audio formant-trajectory → FormantTrajectoryResponse", r,
+                      FormantTrajectoryResponse)
+        check("  轨迹帧非空", len(body["data"]["frames"]) > 0)
 
         # ---- 声母关 VOT（FR-1005 送气段对比；未标定 → 同时覆盖自适应音域路径）----
         levels_body = c.get("/api/levels").json()["data"]["levels"]
@@ -297,40 +362,150 @@ def main() -> int:
                 if r.status_code == 200:
                     break
                 time.sleep(0.3)
-        body = expect("声母关提交（VOT）→ RecordingWithResult", r, RecordingWithResult)
-        vot = body["data"]["result"].get("vot") or {}
-        check("  result.vot 存在且 status=ok", vot.get("status") == "ok",
-              str(vot)[:200])
-        check("  vot.user/reference 含 onsetSec/voicingOnsetSec/votMs 且数值>=0",
-              all(
-                  isinstance(vot.get(side, {}).get(k), (int, float))
-                  and vot[side][k] >= 0
-                  and vot[side]["votMs"] > 0
-                  for side in ("user", "reference")
-                  for k in ("onsetSec", "voicingOnsetSec", "votMs")
-              ), str(vot)[:200])
-        check("  vot.referenceMediaId 非空", bool(vot.get("referenceMediaId")))
+        body = expect("声母关提交（发音证据）→ RecordingWithResult", r, RecordingWithResult)
+        evidence = body["data"]["result"].get("pronunciationEvidence")
+        check("  result.pronunciationEvidence 字段存在",
+              evidence is not None, str(evidence)[:200])
 
-        # ---- 标定 ----
+        # ---- 标定（多录音会话流程：中位数比对 + 人工决断）----
         r = c.get("/api/pitch-calibration")
-        expect("pitch-calibration GET（未标定）→ PitchCalibrationInfo", r,
-               PitchCalibrationInfo)
+        body = expect("pitch-calibration GET（未标定）→ PitchCalibrationInfo", r,
+                      PitchCalibrationInfo)
+        tasks = body["data"].get("vowelTasks") or []
+        check("  任务配置：四元音各 2 条",
+              [v["key"] for v in tasks] == ["i", "u", "a", "ü"]
+              and all(v["targetTakes"] == 2 for v in tasks), str(tasks)[:120])
 
-        cal_id = upload(c, corpus_wav_bytes("ma1|po1|che1|mi3|bu4|nv3|ma1|ma2|ma3|ma4", "MV1"),
-                        "calibration", "cal.webm")
-        r = c.post("/api/pitch-calibration", json={"audioId": cal_id})
-        body = expect("pitch-calibration POST → CalibrationOkResult", r, CalibrationOkResult)
-        check("  标定结果 status=personal", body["data"]["status"] == "personal")
+        r = c.post("/api/pitch-calibration/sessions")
+        body = expect("标定会话创建 → CalibrationSessionView", r, CalibrationSessionView)
+        session_id = body["data"]["sessionId"]
+        next_task = body["data"]["nextTask"]
+        check("  初始待办 = 元音 i 第 1 条",
+              next_task and next_task["kind"] == "vowel" and next_task["vowel"] == "i",
+              str(next_task))
+
+        def submit_take(audio_id: str, kind: str, vowel: str | None = None, name: str = "t"):
+            r = c.post(f"/api/pitch-calibration/sessions/{session_id}/takes",
+                       json={"audioId": audio_id, "kind": kind, "vowel": vowel})
+            return expect(f"标定单条验收 {kind} {vowel or ''} → CalibrationTakeOutcome",
+                          r, CalibrationTakeOutcome)
+
+        # 元音 i：第 1 条为临时基准；第 2 条偏离中位数 → 作废并要求自动补录；
+        # 补录一条与基准一致 → 通过
+        i1_id = upload(c, sustained_vowel_bytes("i"), "calibration", "cal-i1.webm")
+        body = submit_take(i1_id, "vowel", "i")
+        check("  元音 i 第 1 条 accepted", body["data"]["outcome"] == "accepted",
+              str(body["data"]["outcome"]))
+        i2_id = upload(c, sustained_vowel_bytes("a"), "calibration", "cal-i2.webm")
+        body = submit_take(i2_id, "vowel", "i")
+        check("  元音 i 第 2 条偏离 → additional_take_required 且本条作废",
+              body["data"]["outcome"] == "additional_take_required"
+              and body["data"]["take"]["status"] == "replaced",
+              str(body["data"]["outcome"]))
+        i3_id = upload(c, sustained_vowel_bytes("i"), "calibration", "cal-i3.webm")
+        body = submit_take(i3_id, "vowel", "i")
+        check("  元音 i 补录一致 → accepted",
+              body["data"]["outcome"] == "accepted", str(body["data"]["outcome"]))
+
+        # 元音 u：一致两条通过；其间静音质检不过 → retry_take
+        for n in (1, 2):
+            uid = upload(c, sustained_vowel_bytes("u"), "calibration", f"cal-u{n}.webm")
+            body = submit_take(uid, "vowel", "u")
+            check(f"  元音 u 第 {n} 条 accepted",
+                  body["data"]["outcome"] == "accepted", str(body["data"]["outcome"]))
+            if n == 1:
+                sil_id = upload(c, silence_bytes(2), "calibration", "sil-cal.webm")
+                body = submit_take(sil_id, "vowel", "u")
+                check("  静音元音录音 → retry_take",
+                      body["data"]["outcome"] == "retry_take" and body["data"]["reason"],
+                      str(body["data"]["outcome"]))
+
+        # 元音 a：一致两条通过
+        for n in (1, 2):
+            aid = upload(c, sustained_vowel_bytes("a"), "calibration", f"cal-a{n}.webm")
+            body = submit_take(aid, "vowel", "a")
+            check(f"  元音 a 第 {n} 条 accepted",
+                  body["data"]["outcome"] == "accepted", str(body["data"]["outcome"]))
+
+        # 元音 ü：补录预算已用后仍偏离 → pending_decision，人工决断采纳
+        v1_id = upload(c, sustained_vowel_bytes("ü"), "calibration", "cal-v1.webm")
+        body = submit_take(v1_id, "vowel", "ü")
+        check("  元音 ü 第 1 条 accepted", body["data"]["outcome"] == "accepted",
+              str(body["data"]["outcome"]))
+        v2_id = upload(c, sustained_vowel_bytes("i"), "calibration", "cal-v2.webm")
+        body = submit_take(v2_id, "vowel", "ü")
+        check("  元音 ü 第 2 条偏离 → additional_take_required",
+              body["data"]["outcome"] == "additional_take_required",
+              str(body["data"]["outcome"]))
+        v3_id = upload(c, sustained_vowel_bytes("i"), "calibration", "cal-v3.webm")
+        body = submit_take(v3_id, "vowel", "ü")
+        outcome_data = body["data"]
+        check("  元音 ü 补录仍偏离 → pending_decision 附比对数值",
+              outcome_data["outcome"] == "pending_decision"
+              and outcome_data["medianF1"] > 0 and outcome_data["f2Diff"] > 0.10,
+              str(outcome_data)[:200])
+        check("  会话视图附 pendingTake 且待办为决断",
+              outcome_data["session"]["pendingTake"]["vowel"] == "ü"
+              and outcome_data["session"]["nextTask"]["pendingDecision"] is True,
+              str(outcome_data["session"].get("nextTask")))
+        v4_id = upload(c, sustained_vowel_bytes("ü"), "calibration", "cal-v4.webm")
+        r = c.post(f"/api/pitch-calibration/sessions/{session_id}/takes",
+                   json={"audioId": v4_id, "kind": "vowel", "vowel": "ü"})
+        check("  决断未处理前对同一元音提交 → 422", r.status_code == 422, r.text[:120])
+        r = c.post(f"/api/pitch-calibration/sessions/{session_id}/decision",
+                   json={"action": "adopt"})
+        body = expect("人工决断 adopt → CalibrationSessionView", r, CalibrationSessionView)
+        check("  决断后元音 ü 达标且决断清除",
+              body["data"].get("pendingTake") is None
+              and next(v for v in body["data"]["vowels"] if v["key"] == "ü")["done"] is True,
+              str(body["data"].get("nextTask")))
+
+        # 短文
+        passage_id = upload(c, corpus_wav_bytes("ma1|ma2|ma3|ma4", "MV1"),
+                            "calibration", "cal-pitch.webm")
+        body = submit_take(passage_id, "pitch")
+        check("  短文验收通过且任务齐备",
+              body["data"]["outcome"] == "accepted"
+              and body["data"]["session"]["nextTask"] is None,
+              str(body["data"]["session"].get("nextTask")))
+
+        # 任务齐备后乱序提交 → 422
+        extra_id = upload(c, corpus_wav_bytes("ma1", "FV1"), "calibration", "cal-extra.webm")
+        r = c.post(f"/api/pitch-calibration/sessions/{session_id}/takes",
+                   json={"audioId": extra_id, "kind": "vowel", "vowel": "i"})
+        check("  任务完成后乱序提交 → 422", r.status_code == 422, r.text[:120])
+
+        # 最终计算：发起 → 轮询 GET 至 done
+        r = c.post(f"/api/pitch-calibration/sessions/{session_id}/complete")
+        body = expect("会话完成请求 → CalibrationSessionView", r, CalibrationSessionView)
+        for _ in range(80):
+            r = c.get(f"/api/pitch-calibration/sessions/{session_id}")
+            body = expect("会话查询 → CalibrationSessionView", r, CalibrationSessionView)
+            if body["data"]["calcState"] == "done":
+                break
+            time.sleep(0.3)
+        check("  calcState=done 且 result.pitchRange 有效",
+              body["data"]["calcState"] == "done"
+              and bool(body["data"]["result"])
+              and body["data"]["result"]["pitchRange"]["fLo"] > 0
+              and body["data"]["result"]["pitchRange"]["fHi"] > body["data"]["result"]["pitchRange"]["fLo"],
+              str(body["data"].get("result"))[:160])
+
+        r = c.post(f"/api/pitch-calibration/sessions/{session_id}/complete")
+        body2 = expect("重复完成请求（幂等）→ CalibrationSessionView", r, CalibrationSessionView)
+        check("  重复请求返回同一完成状态",
+              body2["data"]["status"] == "completed"
+              and body2["data"]["result"]["rangeSnapshotId"]
+              == body["data"]["result"]["rangeSnapshotId"])
 
         r = c.get("/api/pitch-calibration")
         body = expect("pitch-calibration GET（已标定）→ PitchCalibrationInfo", r,
                       PitchCalibrationInfo)
         check("  已标定带 pitchRange", bool(body["data"].get("pitchRange")))
-
-        sil_cal = upload(c, silence_bytes(3), "calibration", "sil-cal.webm")
-        r = c.post("/api/pitch-calibration", json={"audioId": sil_cal})
-        expect("pitch-calibration 静音 → CalibrationFailResult", r,
-               CalibrationFailResult, code="CALIBRATION_FAIL")
+        check("  已标定带元音空间全局统计",
+              body["data"].get("vowelSpaceGlobal") is not None
+              and body["data"]["vowelSpaceGlobal"]["std1"] > 0,
+              str(body["data"].get("vowelSpaceGlobal")))
 
         # ---- 标定后提交 + 质量提示不拦截 ----
         rec2_audio = upload(c, corpus_wav_bytes("ma1", "MV1"),
@@ -386,8 +561,8 @@ def main() -> int:
 
         r = c.post("/api/feedback", json={"type": "clarity", "content": "很有帮助"})
         expect("feedback → FeedbackResponse", r, FeedbackResponse)
-        r = c.post("/api/wishes", json={"content": "希望增加声调对比"})
-        expect("wishes → WishResponse", r, WishResponse)
+        r = c.post("/api/feedback/wishes", json={"content": "希望增加声调对比"})
+        expect("feedback/wishes → FeedbackResponse", r, FeedbackResponse)
 
         r = c.delete(f"/api/recordings/{rec2_id}")
         expect("recordings/{id} DELETE → RecordingDeleted", r, RecordingDeleted)

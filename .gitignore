@@ -14,7 +14,7 @@ dist-ssr/
 coverage/
 *.local
 .venv/
-
+references/
 # docs：只忽略本地大文件资料与外部研究资料；SRS 需求文档（docs/srs/）与 md 方案文档正常入库
 docs/*.pdf
 docs/*.svg
@@ -89,3 +89,7 @@ temp/
 openwiki/
 # 后端运行数据（SQLite/音频/密钥/删除日志）
 backend/data/
+
+# Storybook 构建产物与依赖元数据缓存
+storybook-static/
+npm_meta.json

@@ -7,6 +7,7 @@ import type {
   RecordingDTO,
   VotSpan,
 } from '@/api'
+import { ellipsePoints } from '@/renderers/vowelSpace'
 import { LEVEL_DETAILS, LEVEL_SUMMARIES } from './fixtures'
 
 export interface MockUser {
@@ -21,6 +22,30 @@ export interface MockUser {
 export interface MockSession {
   authenticated: MockUser | null
   calibration: { status: 'none' | 'personal' }
+}
+
+/** 标定会话的单条录音（个人标定流程改造方案：pending = 待人工决断条目） */
+export interface MockCalibrationTake {
+  audioId: string
+  kind: 'vowel' | 'pitch'
+  vowel: string | null
+  ordinal: number
+  status: 'accepted' | 'replaced' | 'pending'
+  measurements: Record<string, unknown>
+  createdAt: string
+}
+
+/** 内存中的标定会话（视图由 handlers 组装） */
+export interface MockCalibrationSession {
+  id: string
+  status: 'active' | 'completed'
+  calcState: 'idle' | 'processing' | 'done' | 'failed'
+  takes: MockCalibrationTake[]
+  result: {
+    pitchRange: { fLo: number; fHi: number }
+    rangeSnapshotId: string
+    updatedAt: string
+  } | null
 }
 
 export interface MockRecording {
@@ -42,11 +67,13 @@ export const state = {
   recordings: new Map<string, MockRecording>(),
   submissions: new Map<string, string>(),
   submissionCounter: 0,
+  calibSession: null as MockCalibrationSession | null,
 }
 
 export function resetSession() {
   state.session.authenticated = null
   state.session.calibration = { status: 'none' }
+  state.calibSession = null
 }
 
 /* ------------------------------ 结果合成 ------------------------------ */
@@ -135,11 +162,19 @@ function buildCurve(levelId: string, audioId: string): AssessmentResult['curve']
 }
 
 function buildFormants(): AssessmentResult['formants'] {
+  // 参考区置信椭圆（与后端同口径：67% 覆盖率、z 空间、[f1, f2] 序、100 顶点首尾不闭合）。
+  // 每元音 z 空间标准差取 0.4 / 0.5（对角协方差），椭圆半轴 ≈ 0.60 / 0.75。
+  const center: [number, number] = [0.55, -0.3]
+  const points = ellipsePoints(center[0], center[1], [[0.16, 0], [0, 0.25]])
   return {
     status: 'ok',
-    space: 'normalized',
+    space: 'personal_z',
     user: { f1: 0.4, f2: -0.2, raw: { f1Mean: 830, f2Mean: 1250 } },
-    referenceRegion: { center: [0.55, -0.3], radius: 0.9, vowel: 'a' },
+    referenceRegion: {
+      vowel: 'a',
+      center,
+      points: points.map(([f1, f2]) => [Number(f1.toFixed(3)), Number(f2.toFixed(3))]),
+    },
     deviation: 0.42,
   }
 }
@@ -183,7 +218,7 @@ function buildVot(levelId: string): AssessmentResult['vot'] {
 
 export function buildResult(levelId: string, audioId: string, qualityTips: boolean): AssessmentResult {
   const level = LEVEL_DETAILS[levelId]
-  // 分数拆分：声母/韵母/声调为音节三项判定通过率（主），综合分为次（与后端同口径）
+  // 分数拆分：声韵/声调为讯飞卷面分项（主），综合分为整卷总分（与后端同口径）
   const overall = Math.min(98, 62 + (hashOf(audioId) % 34))
   const sub = (salt: string, delta: number) => {
     const v = overall + delta - (hashOf(`${audioId}:${salt}`) % 7)
@@ -191,8 +226,7 @@ export function buildResult(levelId: string, audioId: string, qualityTips: boole
   }
   const score = {
     overall: Math.round(overall * 10) / 10,
-    initial: sub('initial', 3),
-    final: sub('final', 0),
+    phone: sub('phone', 3),
     tone: sub('tone', -2),
   }
   if (qualityTips) {
@@ -201,6 +235,7 @@ export function buildResult(levelId: string, audioId: string, qualityTips: boole
       levelId,
       providerVersion: 'provider-mock-1',
       algorithmVersion: 'algo-mock-1',
+      llmStatus: 'pending',
       quality: {
         signal: {
           verdict: 'fail',
@@ -239,6 +274,7 @@ export function buildResult(levelId: string, audioId: string, qualityTips: boole
     levelId,
     providerVersion: 'provider-mock-1',
     algorithmVersion: 'algo-mock-1',
+    llmStatus: 'pending',
     quality: {
       signal: {
         verdict: 'pass',

@@ -1,25 +1,50 @@
 # -*- coding: utf-8 -*-
-"""“看得见的声音”内容种子数据（示例种子，纯字面量）。
+"""“看得见的声音”内容种子数据（示例种子）。
 
-本文件只包含 Python 字面量（dict/list/str/int/float/bool/None），
-不 import 任何模块、不做任何文件读写，供后端 seed 脚本直接导入。
+本文件以 Python 字面量表为源，模块级少量纯函数派生（无 import、无文件读写），
+供后端 seed 脚本与发音媒体接口直接导入。
 
 包含：
 - LEVELS：全部关卡（L01 起按顺序编号，随内容制作逐步追加；
+  鼻韵母层 L34–L39：an/ang/en/eng/in/ing，构形配 VTL 剖面与音节动画；
+  易混声调 L40–L41：二声和三声；
   拼读层以 ma 四声为例：L30 妈 mā / L31 麻 má / L32 马 mǎ / L33 骂 mà）
+- PHONEME_ARTICULATION_MEDIA：全音素发音媒体库（25 声母键 + 39 韵母键，
+  由 routes_platform 经 /api/phoneme-articulation 下发，供发音库详情侧栏取用）
 - GLOBAL_FOUR_STEP_FALLBACKS：四步反馈全局兜底模板
 - CALIBRATION_TEXT：录音校准文本
 
 数据约定：
 - practice：纯文本字符串列表，每个元素为一句“跟着练”步骤文本。
+- VTL 发音媒体：mediaId 为前端载荷键（vtl-pose:<构型键> / vtl-syllable:<拼写拼音>），
+  不指向媒体资产（交互组件不从媒体解析器取流）；构型键与音节键为任务 02/03
+  烘焙索引口径（public/articulation/mandarin-vtl-jd2-index.json 与
+  public/articulation/animations/index.json），键名与 src/phonology/mandarin.ts 对齐。
 """
 
-# ma 拼读关（L30–L33）共用的构形内容：2D 正中矢状面交互动画 + 三维模型。
-# media/model3dRef 为引用键，由 seed.py 导入资产后解析成 mediaId。
+# 关卡演示的媒体条目构造：声道剖面（vtl-profile 单帧静态构型），
+# 音节拼读关另配构音动画（vtl-sequence 音节序列）。
+# 塞音/塞擦音用成阻闭塞帧（pose_key 以 :closure 结尾），其余声母用稳态主构型。
+def _vtl_media(pose_key: str, syllable: str | None) -> list[dict]:
+    pose_suffix = "（闭塞持阻构型）" if pose_key.endswith(":closure") else ""
+    media = [
+        {"mediaId": f"vtl-pose:{pose_key}", "kind": "animation", "component": "vtl-profile",
+         "altText": f"声道矢状面剖面：{pose_key}{pose_suffix}（VTL 引擎几何）"},
+    ]
+    if syllable is not None:
+        media.append(
+            {"mediaId": f"vtl-syllable:{syllable}", "kind": "animation", "component": "vtl-sequence",
+             "altText": f"{syllable} 构音动画：VTL 声道逐帧几何，可变速播放与逐帧检视"})
+    return media
+
+
+# ma 拼读关（L30–L33）共用的构形内容：VTL 声道剖面与构音动画 + 三维模型
+# （声调不改变构型，四关共用同一构音动作）。
+# media/model3dRef 为引用键，由 seed.py 导入资产后解析成 mediaId；
+# VTL 条目的 mediaId 为载荷键，直接透传。
 MA_ARTICULATION = {
     "media": [
-        {"ref": "ma_sagittal_2d", "kind": "animation", "component": "ma-sagittal",
-         "altText": "ma 正中矢状面发音动画（可播放、可调速）"},
+        *_vtl_media("initial:m", "ma"),
     ],
     "model3dRef": "ma_articulation_model",
 }
@@ -1737,6 +1762,360 @@ LEVELS = [
         "changeNote": "初版",
     },
     {
+        "id": "L34",
+        "order": 34,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "an",
+        "pinyin": "an",
+        "representativeChar": "安",
+        "title": "鼻韵母 an",
+        "tags": ["韵母", "鼻韵母", "前后鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L35"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L34_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L34_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L34-Q1",
+                "prompt": "读「帮」时，韵尾收在哪里？",
+                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
+                "answerIndex": 1,
+                "stimulusRef": "L34_quiz_Q1",
+                "stimulusText": "帮",
+                "stimulusStem": "bang1",
+                "explanation": "ang 的韵尾是 ng，收在舌根（舌后部抬向软腭）；an 的韵尾是 n，收在舌尖上齿龈。",
+            },
+        ],
+        "practice": [
+            "先听 an 和 ang 的同声调示范：「班—帮」「单—当」，注意两个收尾的位置差别。",
+            "慢读「班—帮」三次，再读「单—当」三次，每读完一个字就停住，不要连着拖。",
+            "录一遍「班、帮、单、当」，回听这四个字的收尾，确认 an 收舌尖、ang 收舌根。",
+        ],
+        "professional": {
+            "description": "an 与 ang 的区别在鼻音韵尾：an 以舌尖鼻音 n 收尾，成阻部位在舌尖与上齿龈，共振峰过渡较短；ang 以舌根鼻音 ng 收尾，成阻部位在舌根与软腭，F2 下降更明显、鼻音段更长。两关主元音相同，辨析主要靠韵尾的时长与共振峰走向。",
+        },
+        "detection": {
+            "promptText": "请朗读：安；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「班、帮、单、当」）。",
+            "evaluationText": "安",
+            "evaluationPinyin": "an1",
+            "evaluationStem": "an1",
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，前后鼻音区分不稳定。", "possibleCause": "韵尾位置未固定：an 收舌尖、ang 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补一个元音。", "practice": "慢读「班—帮」两遍，每字后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：帮读得接近班，或班读得接近帮。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「班—帮」这一对，注意第二个字的收尾在口腔后部。", "practice": "跟读「帮—班」两遍，再录一次对照。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音的对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「班—帮」三遍，保持音高一致。"},
+                {"tag": "missing_syllable", "phenomenon": "没有读到本关的目标字。", "possibleCause": "开始录音时漏读或声音太轻。", "cue": "等录音开始后，完整读出提示里的一个字。", "practice": "先听一遍示范，再录一次目标字。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「帮」三次，每次收尾停住不补音。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "开口度与舌位不稳定，主元音变形。", "cue": "先稳定 a 的开口度（约两指宽），再谈韵尾。", "practice": "先读「啊」三遍，再读「班—帮」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（an/ang）",
+    },
+    {
+        "id": "L35",
+        "order": 35,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "ang",
+        "pinyin": "ang",
+        "representativeChar": "昂",
+        "title": "鼻韵母 ang",
+        "tags": ["韵母", "鼻韵母", "前后鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L34"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L35_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L35_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L35-Q1",
+                "prompt": "读「帮」时，韵尾收在哪里？",
+                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
+                "answerIndex": 1,
+                "stimulusRef": "L35_quiz_Q1",
+                "stimulusText": "帮",
+                "stimulusStem": "bang1",
+                "explanation": "ang 的韵尾是 ng，收在舌根（舌后部抬向软腭）；an 的韵尾是 n，收在舌尖上齿龈。",
+            },
+        ],
+        "practice": [
+            "先听 an 和 ang 的同声调示范：「班—帮」「单—当」，注意两个收尾的位置差别。",
+            "慢读「班—帮」三次，再读「单—当」三次，每读完一个字就停住，不要连着拖。",
+            "录一遍「班、帮、单、当」，回听这四个字的收尾，确认 an 收舌尖、ang 收舌根。",
+        ],
+        "professional": {
+            "description": "an 与 ang 的区别在鼻音韵尾：an 以舌尖鼻音 n 收尾，成阻部位在舌尖与上齿龈，共振峰过渡较短；ang 以舌根鼻音 ng 收尾，成阻部位在舌根与软腭，F2 下降更明显、鼻音段更长。两关主元音相同，辨析主要靠韵尾的时长与共振峰走向。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：昂。收尾时舌后部抬向软腭，保留 ng 鼻音。",
+            "evaluationText": "昂",
+            "evaluationPinyin": "ang2",
+            "evaluationStem": "ang2",
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，前后鼻音区分不稳定。", "possibleCause": "韵尾位置未固定：an 收舌尖、ang 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补一个元音。", "practice": "慢读「班—帮」两遍，每字后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：帮读得接近班，或班读得接近帮。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「班—帮」这一对，注意第二个字的收尾在口腔后部。", "practice": "跟读「帮—班」两遍，再录一次对照。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音的对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「班—帮」三遍，保持音高一致。"},
+                {"tag": "missing_syllable", "phenomenon": "没有读到本关的目标字。", "possibleCause": "开始录音时漏读或声音太轻。", "cue": "等录音开始后，完整读出提示里的一个字。", "practice": "先听一遍示范，再录一次目标字。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「帮」三次，每次收尾停住不补音。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "开口度与舌位不稳定，主元音变形。", "cue": "先稳定 a 的开口度（约两指宽），再谈韵尾。", "practice": "先读「啊」三遍，再读「班—帮」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（an/ang）",
+    },
+    {
+        "id": "L36",
+        "order": 36,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "en",
+        "pinyin": "en",
+        "representativeChar": "恩",
+        "title": "鼻韵母 en",
+        "tags": ["韵母", "鼻韵母", "前后鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L37"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L36_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L36_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L36-Q1",
+                "prompt": "读「风」时，韵尾收在哪里？",
+                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
+                "answerIndex": 1,
+                "stimulusRef": "L36_quiz_Q1",
+                "stimulusText": "风",
+                "stimulusStem": "feng1",
+                "explanation": "eng 的韵尾是 ng，收在舌根；en 的韵尾是 n，收在舌尖上齿龈。",
+            },
+        ],
+        "practice": [
+            "先听 en 和 eng 的同声调示范：「分—风」「真—争」，注意两个收尾。",
+            "慢读「分—风」三次，再读「真—争」三次，保持每对字的声调一致。",
+            "录一遍「分、风、真、争」，回听四个字是否分得清。",
+        ],
+        "professional": {
+            "description": "en 与 eng 的区别同样在鼻音韵尾：en 以舌尖鼻音 n 收尾，舌位靠前，共振峰过渡较短；eng 以舌根鼻音 ng 收尾，舌位靠后，主元音略后移，F2 下降幅度更大。两者声母相同时（如分/风、真/争），辨析信息几乎全部落在韵尾上。",
+        },
+        "detection": {
+            "promptText": "请朗读：恩；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「分、风、真、争」）。",
+            "evaluationText": "恩",
+            "evaluationPinyin": "en1",
+            "evaluationStem": "en1",
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，en 与 eng 的收尾不稳。", "possibleCause": "韵尾位置未固定：en 收舌尖、eng 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补元音。", "practice": "慢读「分—风」两遍，每字后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：风读得接近分，或分读得接近风。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「分—风」这一对，注意第二个字的收尾更靠后。", "practice": "跟读「风—分」两遍，再录一次对照。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「分—风」三遍，保持音高一致。"},
+                {"tag": "missing_syllable", "phenomenon": "没有读到本关的目标字。", "possibleCause": "开始录音时漏读或声音太轻。", "cue": "等录音开始后，完整读出提示里的一个字。", "practice": "先听一遍示范，再录一次目标字。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「风」三次，每次收尾停住不补音。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 e 的舌位不稳定，开口度偏大或偏小。", "cue": "先稳定 e 的舌位（舌面中部抬起），再谈韵尾。", "practice": "先读「鹅」三遍，再读「分—风」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（en/eng）",
+    },
+    {
+        "id": "L37",
+        "order": 37,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "eng",
+        "pinyin": "eng",
+        "representativeChar": "鞥",
+        "title": "鼻韵母 eng",
+        "tags": ["韵母", "鼻韵母", "前后鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L36"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L37_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L37_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L37-Q1",
+                "prompt": "读「风」时，韵尾收在哪里？",
+                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
+                "answerIndex": 1,
+                "stimulusRef": "L37_quiz_Q1",
+                "stimulusText": "风",
+                "stimulusStem": "feng1",
+                "explanation": "eng 的韵尾是 ng，收在舌根；en 的韵尾是 n，收在舌尖上齿龈。",
+            },
+        ],
+        "practice": [
+            "先听 en 和 eng 的同声调示范：「分—风」「真—争」，注意两个收尾。",
+            "慢读「分—风」三次，再读「真—争」三次，保持每对字的声调一致。",
+            "录一遍「分、风、真、争」，回听四个字是否分得清。",
+        ],
+        "professional": {
+            "description": "en 与 eng 的区别同样在鼻音韵尾：en 以舌尖鼻音 n 收尾，舌位靠前，共振峰过渡较短；eng 以舌根鼻音 ng 收尾，舌位靠后，主元音略后移，F2 下降幅度更大。两者声母相同时（如分/风、真/争），辨析信息几乎全部落在韵尾上。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：鞥。收尾时舌后部抬向软腭，保留 ng 鼻音。",
+            "evaluationText": "鞥",
+            "evaluationPinyin": "eng1",
+            "evaluationStem": "eng1",
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，en 与 eng 的收尾不稳。", "possibleCause": "韵尾位置未固定：en 收舌尖、eng 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补元音。", "practice": "慢读「分—风」两遍，每字后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：风读得接近分，或分读得接近风。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「分—风」这一对，注意第二个字的收尾更靠后。", "practice": "跟读「风—分」两遍，再录一次对照。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「分—风」三遍，保持音高一致。"},
+                {"tag": "missing_syllable", "phenomenon": "没有读到本关的目标字。", "possibleCause": "开始录音时漏读或声音太轻。", "cue": "等录音开始后，完整读出提示里的一个字。", "practice": "先听一遍示范，再录一次目标字。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「风」三次，每次收尾停住不补音。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 e 的舌位不稳定，开口度偏大或偏小。", "cue": "先稳定 e 的舌位（舌面中部抬起），再谈韵尾。", "practice": "先读「鹅」三遍，再读「分—风」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（en/eng）",
+    },
+    {
+        "id": "L38",
+        "order": 38,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "in",
+        "pinyin": "in",
+        "representativeChar": "音",
+        "title": "鼻韵母 in",
+        "tags": ["韵母", "鼻韵母", "前鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L39"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L38_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L38_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L38-Q1",
+                "prompt": "读「因」时，韵尾收在哪里？",
+                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
+                "answerIndex": 0,
+                "stimulusRef": "L38_quiz_Q1",
+                "stimulusText": "因",
+                "stimulusStem": "yin1",
+                "explanation": "in 的韵尾是前鼻音 n，舌尖轻贴上齿龈；ing 的韵尾是 ng，收在舌根。",
+            },
+        ],
+        "practice": [
+            "先听 in 的示范「因」，注意收尾时舌尖轻贴上齿龈，鼻音短而靠前。",
+            "慢读「因」三次，读完后停住，不要把收尾拖长或补出一个元音。",
+            "录一遍「因」，回听收尾是否停在舌尖位置；再和「英」对照一次。",
+        ],
+        "professional": {
+            "description": "in 是前鼻音韵母：主元音后接舌尖鼻音 n，成阻部位在舌尖与上齿龈，鼻音段短、共振峰过渡快。与 ing 的差别只在韵尾：ing 以舌根鼻音 ng 收尾，舌位更靠后，F2 下降幅度更大。两者在听感上最易混，尤其在语速较快时。",
+        },
+        "detection": {
+            "promptText": "请朗读：因；收尾用前鼻音 n，舌尖轻贴上齿龈。",
+            "evaluationText": "因",
+            "evaluationPinyin": "yin1",
+            "evaluationStem": "yin1",
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，前鼻音收尾不稳定。", "possibleCause": "韵尾位置未固定：in 应收舌尖，实际收到了舌根。", "cue": "先只练收尾：读完「因」后保持鼻音，不要补元音。", "practice": "慢读「因」两遍，每遍后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来偏后，接近「英」。", "possibleCause": "把前鼻音 n 读成了后鼻音 ng。", "cue": "收尾时舌尖要碰到上齿龈。", "practice": "跟读「因—英」两遍，再单独录「因」。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「因」三遍，保持音高稳定。"},
+                {"tag": "missing_syllable", "phenomenon": "朗读时漏读了字。", "possibleCause": "起音太快或麦克风未就绪。", "cue": "开始朗读前先停顿半秒。", "practice": "先数一二再读「因」。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾保持鼻音，不要张嘴。", "practice": "单读「因」三次，每次收尾停住。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 i 的舌位偏低或偏后。", "cue": "i 的舌位要高、靠前。", "practice": "先读「衣」两遍，再读「因」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前鼻韵母关（in）",
+    },
+    {
+        "id": "L39",
+        "order": 39,
+        "layer": "final",
+        "type": "鼻韵母",
+        "targetSound": "ing",
+        "pinyin": "ing",
+        "representativeChar": "英",
+        "title": "鼻韵母 ing",
+        "tags": ["韵母", "鼻韵母", "后鼻音"],
+        "skeletonPublic": True,
+        "confusables": ["L38"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L39_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L39_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L39-Q1",
+                "prompt": "下列哪个字属于后鼻音 ing？",
+                "options": [{"text": "英"}, {"text": "因"}],
+                "answerIndex": 0,
+                "stimulusRef": "L39_quiz_Q1",
+                "stimulusText": "英",
+                "stimulusStem": "ying1",
+                "explanation": "英（yīng）的韵尾是 ng；因（yīn）的韵尾是 n，属前鼻音。",
+            },
+        ],
+        "practice": [
+            "先听 ing 的示范「英」，注意收尾时舌后部抬向软腭，鼻音比 in 更长。",
+            "慢读「英」三次，每次读完后停住，感受收尾在口腔后部。",
+            "录一遍「英」，回听收尾是否靠后；再和「因」交替读两遍做对照。",
+        ],
+        "professional": {
+            "description": "ing 是后鼻音韵母：主元音后接舌根鼻音 ng，成阻部位在舌根与软腭，鼻音段更长，F2 下降更明显。与 in 的差别集中在韵尾：in 收舌尖、ing 收舌根。发 ing 时舌尖不要抬起，否则会读成 in。",
+        },
+        "detection": {
+            "promptText": "请朗读：英；收尾用后鼻音 ng，舌后部抬向软腭。",
+            "evaluationText": "英",
+            "evaluationPinyin": "ying1",
+            "evaluationStem": "ying1",
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，后鼻音收尾不稳定。", "possibleCause": "韵尾位置未固定：ing 应收舌根，实际收到了舌尖。", "cue": "先只练收尾：读完「英」后保持鼻音，不要补元音。", "practice": "慢读「英」两遍，每遍后停顿一秒。"},
+                {"tag": "final_error", "phenomenon": "韵尾听起来偏前，接近「因」。", "possibleCause": "把后鼻音 ng 读成了前鼻音 n。", "cue": "收尾时舌后部抬起，舌尖不要碰齿龈。", "practice": "跟读「英—因」两遍，再单独录「英」。"},
+                {"tag": "tone_error", "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「英」三遍，保持音高稳定。"},
+                {"tag": "missing_syllable", "phenomenon": "朗读时漏读了字。", "possibleCause": "起音太快或麦克风未就绪。", "cue": "开始朗读前先停顿半秒。", "practice": "先数一二再读「英」。"},
+                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾保持鼻音，不要张嘴。", "practice": "单读「英」三次，每次收尾停住。"},
+                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 i 的舌位偏低，或舌根提前抬起。", "cue": "先稳住 i 的高前舌位，再谈韵尾。", "practice": "先读「衣」两遍，再读「英」。"},
+            ],
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增后鼻韵母关（ing）",
+    },
+    {
         "id": "L30",
         "order": 30,
         "layer": "syllable",
@@ -1989,244 +2368,8 @@ LEVELS = [
         "changeNote": "初版",
     },
     {
-        "id": "L34",
-        "order": 34,
-        "layer": "final",
-        "type": "韵母",
-        "targetSound": "an、ang",
-        "pinyin": "an / ang",
-        "representativeChar": "安",
-        "title": "分清 an 和 ang（前后鼻韵母）",
-        "tags": ["韵母", "鼻韵母", "前后鼻音"],
-        "skeletonPublic": True,
-        "confusables": [],
-        "articulation": {
-            "media": [],
-        },
-        "demos": [
-            {"ref": "L34_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L34_demo_normal_female", "speed": "normal", "voice": "female"},
-        ],
-        "quizzes": [
-            {
-                "id": "L34-Q1",
-                "prompt": "读「帮」时，韵尾收在哪里？",
-                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
-                "answerIndex": 1,
-                "stimulusRef": "L34_quiz_Q1",
-                "stimulusText": "帮",
-                "stimulusStem": "bang1",
-                "explanation": "ang 的韵尾是 ng，收在舌根（舌后部抬向软腭）；an 的韵尾是 n，收在舌尖上齿龈。",
-            },
-        ],
-        "practice": [
-            "先听 an 和 ang 的同声调示范：「班—帮」「单—当」，注意两个收尾的位置差别。",
-            "慢读「班—帮」三次，再读「单—当」三次，每读完一个字就停住，不要连着拖。",
-            "录一遍「班、帮、单、当」，回听这四个字的收尾，确认 an 收舌尖、ang 收舌根。",
-        ],
-        "professional": {
-            "description": "an 与 ang 的区别在鼻音韵尾：an 以舌尖鼻音 n 收尾，成阻部位在舌尖与上齿龈，共振峰过渡较短；ang 以舌根鼻音 ng 收尾，成阻部位在舌根与软腭，F2 下降更明显、鼻音段更长。两关主元音相同，辨析主要靠韵尾的时长与共振峰走向。",
-        },
-        "detection": {
-            "promptText": "请朗读：安；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「班、帮、单、当」）。",
-            "evaluationText": "安",
-            "evaluationPinyin": "an1",
-            "evaluationStem": "an1",
-            "sampleVoice": "male",
-            "allowedMetrics": ["score", "final", "formants", "pitch_curve"],
-            "fourStepTemplates": [
-                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，前后鼻音区分不稳定。", "possibleCause": "韵尾位置未固定：an 收舌尖、ang 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补一个元音。", "practice": "慢读「班—帮」两遍，每字后停顿一秒。"},
-                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：帮读得接近班，或班读得接近帮。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「班—帮」这一对，注意第二个字的收尾在口腔后部。", "practice": "跟读「帮—班」两遍，再录一次对照。"},
-                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音的对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「班—帮」三遍，保持音高一致。"},
-                {"tag": "missing_syllable", "phenomenon": "四个字里少读了字。", "possibleCause": "连续朗读速度过快，吞掉了中间的字。", "cue": "每字之间停顿，不要连读。", "practice": "逐字朗读「班、帮、单、当」，每字后停一秒。"},
-                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「帮」三次，每次收尾停住不补音。"},
-                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "开口度与舌位不稳定，主元音变形。", "cue": "先稳定 a 的开口度（约两指宽），再谈韵尾。", "practice": "先读「啊」三遍，再读「班—帮」。"},
-            ],
-        },
-        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
-        "license": "真人标准音节语料库授权",
-        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（an/ang）",
-    },
-    {
-        "id": "L35",
-        "order": 35,
-        "layer": "final",
-        "type": "韵母",
-        "targetSound": "en、eng",
-        "pinyin": "en / eng",
-        "representativeChar": "恩",
-        "title": "分清 en 和 eng（前后鼻韵母）",
-        "tags": ["韵母", "鼻韵母", "前后鼻音"],
-        "skeletonPublic": True,
-        "confusables": [],
-        "articulation": {
-            "media": [],
-        },
-        "demos": [
-            {"ref": "L35_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L35_demo_normal_female", "speed": "normal", "voice": "female"},
-        ],
-        "quizzes": [
-            {
-                "id": "L35-Q1",
-                "prompt": "读「风」时，韵尾收在哪里？",
-                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
-                "answerIndex": 1,
-                "stimulusRef": "L35_quiz_Q1",
-                "stimulusText": "风",
-                "stimulusStem": "feng1",
-                "explanation": "eng 的韵尾是 ng，收在舌根；en 的韵尾是 n，收在舌尖上齿龈。",
-            },
-        ],
-        "practice": [
-            "先听 en 和 eng 的同声调示范：「分—风」「真—争」，注意两个收尾。",
-            "慢读「分—风」三次，再读「真—争」三次，保持每对字的声调一致。",
-            "录一遍「分、风、真、争」，回听四个字是否分得清。",
-        ],
-        "professional": {
-            "description": "en 与 eng 的区别同样在鼻音韵尾：en 以舌尖鼻音 n 收尾，舌位靠前，共振峰过渡较短；eng 以舌根鼻音 ng 收尾，舌位靠后，主元音略后移，F2 下降幅度更大。两者声母相同时（如分/风、真/争），辨析信息几乎全部落在韵尾上。",
-        },
-        "detection": {
-            "promptText": "请朗读：恩；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「分、风、真、争」）。",
-            "evaluationText": "恩",
-            "evaluationPinyin": "en1",
-            "evaluationStem": "en1",
-            "sampleVoice": "female",
-            "allowedMetrics": ["score", "final", "formants", "pitch_curve"],
-            "fourStepTemplates": [
-                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，en 与 eng 的收尾不稳。", "possibleCause": "韵尾位置未固定：en 收舌尖、eng 收舌根，两套收尾混用。", "cue": "先只练收尾：读完字后保持鼻音，不要补元音。", "practice": "慢读「分—风」两遍，每字后停顿一秒。"},
-                {"tag": "final_error", "phenomenon": "韵尾听起来像另一个字：风读得接近分，或分读得接近风。", "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。", "cue": "听「分—风」这一对，注意第二个字的收尾更靠后。", "practice": "跟读「风—分」两遍，再录一次对照。"},
-                {"tag": "tone_error", "phenomenon": "声调与示范不一致，前后鼻音对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「分—风」三遍，保持音高一致。"},
-                {"tag": "missing_syllable", "phenomenon": "四个字里少读了字。", "possibleCause": "连续朗读速度过快，吞掉了中间的字。", "cue": "每字之间停顿，不要连读。", "practice": "逐字朗读「分、风、真、争」，每字后停一秒。"},
-                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音，收尾不干净。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾时保持鼻音，不要再张嘴。", "practice": "单读「风」三次，每次收尾停住不补音。"},
-                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 e 的舌位不稳定，开口度偏大或偏小。", "cue": "先稳定 e 的舌位（舌面中部抬起），再谈韵尾。", "practice": "先读「鹅」三遍，再读「分—风」。"},
-            ],
-        },
-        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
-        "license": "真人标准音节语料库授权",
-        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（en/eng）",
-    },
-    {
-        "id": "L36",
-        "order": 36,
-        "layer": "final",
-        "type": "韵母",
-        "targetSound": "in",
-        "pinyin": "in",
-        "representativeChar": "因",
-        "title": "韵母 in（前鼻音）",
-        "tags": ["韵母", "鼻韵母", "前鼻音"],
-        "skeletonPublic": True,
-        "confusables": ["L37"],
-        "articulation": {
-            "media": [],
-        },
-        "demos": [
-            {"ref": "L36_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L36_demo_normal_female", "speed": "normal", "voice": "female"},
-        ],
-        "quizzes": [
-            {
-                "id": "L36-Q1",
-                "prompt": "读「因」时，韵尾收在哪里？",
-                "options": [{"text": "舌尖轻贴上齿龈"}, {"text": "舌后部抬向软腭"}],
-                "answerIndex": 0,
-                "stimulusRef": "L36_quiz_Q1",
-                "stimulusText": "因",
-                "stimulusStem": "yin1",
-                "explanation": "in 的韵尾是前鼻音 n，舌尖轻贴上齿龈；ing 的韵尾是 ng，收在舌根。",
-            },
-        ],
-        "practice": [
-            "先听 in 的示范「因」，注意收尾时舌尖轻贴上齿龈，鼻音短而靠前。",
-            "慢读「因」三次，读完后停住，不要把收尾拖长或补出一个元音。",
-            "录一遍「因」，回听收尾是否停在舌尖位置；再和「英」对照一次。",
-        ],
-        "professional": {
-            "description": "in 是前鼻音韵母：主元音后接舌尖鼻音 n，成阻部位在舌尖与上齿龈，鼻音段短、共振峰过渡快。与 ing 的差别只在韵尾：ing 以舌根鼻音 ng 收尾，舌位更靠后，F2 下降幅度更大。两者在听感上最易混，尤其在语速较快时。",
-        },
-        "detection": {
-            "promptText": "请朗读：因；收尾用前鼻音 n，舌尖轻贴上齿龈。",
-            "evaluationText": "因",
-            "evaluationPinyin": "yin1",
-            "evaluationStem": "yin1",
-            "sampleVoice": "female",
-            "allowedMetrics": ["score", "final", "formants", "pitch_curve"],
-            "fourStepTemplates": [
-                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，前鼻音收尾不稳定。", "possibleCause": "韵尾位置未固定：in 应收舌尖，实际收到了舌根。", "cue": "先只练收尾：读完「因」后保持鼻音，不要补元音。", "practice": "慢读「因」两遍，每遍后停顿一秒。"},
-                {"tag": "final_error", "phenomenon": "韵尾听起来偏后，接近「英」。", "possibleCause": "把前鼻音 n 读成了后鼻音 ng。", "cue": "收尾时舌尖要碰到上齿龈。", "practice": "跟读「因—英」两遍，再单独录「因」。"},
-                {"tag": "tone_error", "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「因」三遍，保持音高稳定。"},
-                {"tag": "missing_syllable", "phenomenon": "朗读时漏读了字。", "possibleCause": "起音太快或麦克风未就绪。", "cue": "开始朗读前先停顿半秒。", "practice": "先数一二再读「因」。"},
-                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾保持鼻音，不要张嘴。", "practice": "单读「因」三次，每次收尾停住。"},
-                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 i 的舌位偏低或偏后。", "cue": "i 的舌位要高、靠前。", "practice": "先读「衣」两遍，再读「因」。"},
-            ],
-        },
-        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
-        "license": "真人标准音节语料库授权",
-        "changeNote": "2.0 / V2-AC06 新增前鼻韵母关（in）",
-    },
-    {
-        "id": "L37",
-        "order": 37,
-        "layer": "final",
-        "type": "韵母",
-        "targetSound": "ing",
-        "pinyin": "ing",
-        "representativeChar": "英",
-        "title": "韵母 ing（后鼻音）",
-        "tags": ["韵母", "鼻韵母", "后鼻音"],
-        "skeletonPublic": True,
-        "confusables": ["L36"],
-        "articulation": {
-            "media": [],
-        },
-        "demos": [
-            {"ref": "L37_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L37_demo_normal_female", "speed": "normal", "voice": "female"},
-        ],
-        "quizzes": [
-            {
-                "id": "L37-Q1",
-                "prompt": "下列哪个字属于后鼻音 ing？",
-                "options": [{"text": "英"}, {"text": "因"}],
-                "answerIndex": 0,
-                "stimulusRef": "L37_quiz_Q1",
-                "stimulusText": "英",
-                "stimulusStem": "ying1",
-                "explanation": "英（yīng）的韵尾是 ng；因（yīn）的韵尾是 n，属前鼻音。",
-            },
-        ],
-        "practice": [
-            "先听 ing 的示范「英」，注意收尾时舌后部抬向软腭，鼻音比 in 更长。",
-            "慢读「英」三次，每次读完后停住，感受收尾在口腔后部。",
-            "录一遍「英」，回听收尾是否靠后；再和「因」交替读两遍做对照。",
-        ],
-        "professional": {
-            "description": "ing 是后鼻音韵母：主元音后接舌根鼻音 ng，成阻部位在舌根与软腭，鼻音段更长，F2 下降更明显。与 in 的差别集中在韵尾：in 收舌尖、ing 收舌根。发 ing 时舌尖不要抬起，否则会读成 in。",
-        },
-        "detection": {
-            "promptText": "请朗读：英；收尾用后鼻音 ng，舌后部抬向软腭。",
-            "evaluationText": "英",
-            "evaluationPinyin": "ying1",
-            "evaluationStem": "ying1",
-            "sampleVoice": "male",
-            "allowedMetrics": ["score", "final", "formants", "pitch_curve"],
-            "fourStepTemplates": [
-                {"tag": "low_overall_score", "phenomenon": "整体读音偏差较大，后鼻音收尾不稳定。", "possibleCause": "韵尾位置未固定：ing 应收舌根，实际收到了舌尖。", "cue": "先只练收尾：读完「英」后保持鼻音，不要补元音。", "practice": "慢读「英」两遍，每遍后停顿一秒。"},
-                {"tag": "final_error", "phenomenon": "韵尾听起来偏前，接近「因」。", "possibleCause": "把后鼻音 ng 读成了前鼻音 n。", "cue": "收尾时舌后部抬起，舌尖不要碰齿龈。", "practice": "跟读「英—因」两遍，再单独录「英」。"},
-                {"tag": "tone_error", "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。", "possibleCause": "注意力放在韵尾，忽略了同声调前提。", "cue": "同声调才听得出韵尾差别。", "practice": "用一声读「英」三遍，保持音高稳定。"},
-                {"tag": "missing_syllable", "phenomenon": "朗读时漏读了字。", "possibleCause": "起音太快或麦克风未就绪。", "cue": "开始朗读前先停顿半秒。", "practice": "先数一二再读「英」。"},
-                {"tag": "extra_syllable", "phenomenon": "字尾多带出一个元音。", "possibleCause": "收尾时口腔打开，鼻音后补了元音。", "cue": "收尾保持鼻音，不要张嘴。", "practice": "单读「英」三次，每次收尾停住。"},
-                {"tag": "formant_deviation", "phenomenon": "元音共振峰位置偏离目标区域。", "possibleCause": "主元音 i 的舌位偏低，或舌根提前抬起。", "cue": "先稳住 i 的高前舌位，再谈韵尾。", "practice": "先读「衣」两遍，再读「英」。"},
-            ],
-        },
-        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
-        "license": "真人标准音节语料库授权",
-        "changeNote": "2.0 / V2-AC06 新增后鼻韵母关（ing）",
-    },
-    {
-        "id": "L38",
-        "order": 38,
+        "id": "L40",
+        "order": 40,
         "layer": "syllable",
         "type": "声调",
         "targetSound": "二声",
@@ -2235,21 +2378,21 @@ LEVELS = [
         "title": "第二声（阳平）：从中间往上",
         "tags": ["声调", "阳平", "二声"],
         "skeletonPublic": True,
-        "confusables": ["L39"],
+        "confusables": ["L41"],
         "articulation": {
             "media": [],
         },
         "demos": [
-            {"ref": "L38_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L38_demo_normal_female", "speed": "normal", "voice": "female"},
+            {"ref": "L40_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L40_demo_normal_female", "speed": "normal", "voice": "female"},
         ],
         "quizzes": [
             {
-                "id": "L38-Q1",
+                "id": "L40-Q1",
                 "prompt": "第二声的音高走向是？",
                 "options": [{"text": "从中间升到高"}, {"text": "先降后升"}],
                 "answerIndex": 0,
-                "stimulusRef": "L38_quiz_Q1",
+                "stimulusRef": "L40_quiz_Q1",
                 "stimulusText": "姨",
                 "stimulusStem": "yi2",
                 "explanation": "阳平从中音区起，一路升到高音区；先降后升是第三声。",
@@ -2284,8 +2427,8 @@ LEVELS = [
         "changeNote": "2.0 / V2-AC06 新增易混声调关（第二声）",
     },
     {
-        "id": "L39",
-        "order": 39,
+        "id": "L41",
+        "order": 41,
         "layer": "syllable",
         "type": "声调",
         "targetSound": "三声",
@@ -2294,21 +2437,21 @@ LEVELS = [
         "title": "第三声（上声）：先降后升",
         "tags": ["声调", "上声", "三声"],
         "skeletonPublic": True,
-        "confusables": ["L38"],
+        "confusables": ["L40"],
         "articulation": {
             "media": [],
         },
         "demos": [
-            {"ref": "L39_demo_normal_male", "speed": "normal", "voice": "male"},
-            {"ref": "L39_demo_normal_female", "speed": "normal", "voice": "female"},
+            {"ref": "L41_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L41_demo_normal_female", "speed": "normal", "voice": "female"},
         ],
         "quizzes": [
             {
-                "id": "L39-Q1",
+                "id": "L41-Q1",
                 "prompt": "第三声的音高走向是？",
                 "options": [{"text": "先降后升"}, {"text": "从中间升到高"}],
                 "answerIndex": 0,
-                "stimulusRef": "L39_quiz_Q1",
+                "stimulusRef": "L41_quiz_Q1",
                 "stimulusText": "椅",
                 "stimulusStem": "yi3",
                 "explanation": "上声先降到低音区再升回去，有一个明显低谷；从中间一路升到高的是第二声。",
@@ -2343,6 +2486,163 @@ LEVELS = [
         "changeNote": "2.0 / V2-AC06 新增易混声调关（第三声）",
     },
 ]
+
+# ---------------- 关卡 VTL 发音媒体注入（任务 05） ----------------
+
+# 关卡 →（构型键, 演示音节或 None）。单韵母/声母关只保留该音素本体的静态构型剖面
+# （单韵母取韵腹稳态帧，声母取成阻/稳态主构型），syllable 为 None 不配构音动画；
+# 鼻韵母关（L34–L39）配韵腹构型剖面与整音节构音动画（与全音素库 _PHONEME_FINAL_DEMO 同口径，
+# in/ing 用零声母拼写 yin/ying）；L30–L33 拼读关的同类条目已并入上方 MA_ARTICULATION，不在此表。
+_VTL_LEVEL_DEMO = {
+    "L01": ("final:a:1", None),
+    "L02": ("final:o:1", None),
+    "L03": ("final:e:1", None),
+    "L04": ("final:i:1", None),
+    "L05": ("final:u:1", None),
+    "L06": ("final:v:1", None),
+    "L07": ("initial:b:closure", None),
+    "L08": ("initial:p:closure", None),
+    "L09": ("initial:m", None),
+    "L10": ("initial:f", None),
+    "L11": ("initial:d:closure", None),
+    "L12": ("initial:t:closure", None),
+    "L13": ("initial:n", None),
+    "L14": ("initial:l", None),
+    "L15": ("initial:g:closure", None),
+    "L16": ("initial:k:closure", None),
+    "L17": ("initial:h", None),
+    "L18": ("initial:j:closure", None),
+    "L19": ("initial:q:closure", None),
+    "L20": ("initial:x", None),
+    "L21": ("initial:zh:closure", None),
+    "L22": ("initial:ch:closure", None),
+    "L23": ("initial:sh", None),
+    "L24": ("initial:r", None),
+    "L25": ("initial:z:closure", None),
+    "L26": ("initial:c:closure", None),
+    "L27": ("initial:s", None),
+    "L28": ("initial:y", None),
+    "L29": ("initial:w", None),
+    "L34": ("final:an:1", "an"),
+    "L35": ("final:ang:1", "ang"),
+    "L36": ("final:en:1", "en"),
+    "L37": ("final:eng:1", "eng"),
+    "L38": ("final:in:1", "yin"),
+    "L39": ("final:ing:1", "ying"),
+    "L40": ("final:i:1", None),
+    "L41": ("final:i:1", None),
+}
+
+for _item in LEVELS:
+    # VTL 条目已并入模板的关卡（ma 四关经 MA_ARTICULATION）不重复注入；
+    # 其余关卡一律查表，漏配即报错。
+    if any(m.get("component") in ("vtl-profile", "vtl-sequence")
+           for m in _item["articulation"]["media"]):
+        continue
+    _pose_key, _syllable = _VTL_LEVEL_DEMO[_item["id"]]
+    _item["articulation"]["media"].extend(_vtl_media(_pose_key, _syllable))
+
+# ---------------- 全音素发音媒体库（任务 05） ----------------
+
+# 全部声母键（21 声母 + 仅作韵尾的 ŋ + y/w/ɥ 零声母拼写）→（构型键, 演示音节或 None）。
+# 键名与 src/phonology/mandarin.ts INITIALS 及静态烘焙索引对齐；塞音/塞擦音取成阻闭塞帧，
+# 其余取稳态主构型；ŋ 仅作韵尾、不成音节起始，只配剖面不配动画。
+_PHONEME_INITIAL_DEMO = {
+    "b": ("initial:b:closure", "ba"),
+    "p": ("initial:p:closure", "pa"),
+    "d": ("initial:d:closure", "da"),
+    "t": ("initial:t:closure", "ta"),
+    "g": ("initial:g:closure", "ga"),
+    "k": ("initial:k:closure", "ka"),
+    "z": ("initial:z:closure", "zi"),
+    "c": ("initial:c:closure", "ci"),
+    "zh": ("initial:zh:closure", "zhi"),
+    "ch": ("initial:ch:closure", "chi"),
+    "j": ("initial:j:closure", "ji"),
+    "q": ("initial:q:closure", "qi"),
+    "f": ("initial:f", "fa"),
+    "s": ("initial:s", "si"),
+    "sh": ("initial:sh", "shi"),
+    "x": ("initial:x", "xi"),
+    "h": ("initial:h", "ha"),
+    "m": ("initial:m", "ma"),
+    "n": ("initial:n", "na"),
+    "ŋ": ("final:ang:2", None),
+    "r": ("initial:r", "ri"),
+    "y": ("initial:y", "yi"),
+    "ɥ": ("initial:yu", "yu"),
+    "w": ("initial:w", "wu"),
+    "l": ("initial:l", "la"),
+}
+
+# 全部韵母键（39 条，含单韵母、复韵母、鼻韵母；舌尖 -i 按前后两变体分列）→（韵腹构型键, 演示音节或 None）。
+# 复韵母/鼻韵母取韵腹稳态帧（带介音者为主元音阶段，如 ian 取第 2 阶段 ɛ）；
+# 演示音节用零声母拼写（ia→ya、üe→yue……）；单韵母（a/o/e/i/u/ü）是单独音素、无段间过渡，不配动画，
+# 无零声母音节的韵母（ê/er）也不配动画；ong 无零声母音节、用含该韵腹的最小音节 hong；舌尖 -i 用 zi/zhi。
+_PHONEME_FINAL_DEMO = {
+    "a": ("final:a:1", None),
+    "o": ("final:o:1", None),
+    "e": ("final:e:1", None),
+    "ê": ("final:ê:1", None),
+    "er": ("final:er:1", None),
+    "-i": ("final:ii:1", "zi"),
+    "-i-back": ("final:iii:1", "zhi"),
+    "i": ("final:i:1", None),
+    "u": ("final:u:1", None),
+    "ü": ("final:v:1", None),
+    "ai": ("final:ai:1", "ai"),
+    "ei": ("final:ei:1", "ei"),
+    "ao": ("final:ao:1", "ao"),
+    "ou": ("final:ou:1", "ou"),
+    "an": ("final:an:1", "an"),
+    "en": ("final:en:1", "en"),
+    "ang": ("final:ang:1", "ang"),
+    "eng": ("final:eng:1", "eng"),
+    "ong": ("final:ong:1", "hong"),
+    "ia": ("final:ia:2", "ya"),
+    "ie": ("final:ie:2", "ye"),
+    "iao": ("final:iao:2", "yao"),
+    "iou": ("final:iou:2", "you"),
+    "ian": ("final:ian:2", "yan"),
+    "in": ("final:in:1", "yin"),
+    "iang": ("final:iang:2", "yang"),
+    "ing": ("final:ing:1", "ying"),
+    "ua": ("final:ua:2", "wa"),
+    "uo": ("final:uo:2", "wo"),
+    "uai": ("final:uai:2", "wai"),
+    "uei": ("final:uei:2", "wei"),
+    "uan": ("final:uan:2", "wan"),
+    "uen": ("final:uen:2", "wen"),
+    "uang": ("final:uang:2", "wang"),
+    "ueng": ("final:ueng:2", "weng"),
+    "üe": ("final:ve:2", "yue"),
+    "üan": ("final:van:2", "yuan"),
+    "ün": ("final:vn:1", "yun"),
+    "iong": ("final:iong:2", "yong"),
+}
+
+
+def _phoneme_media(kind_label: str, key: str, pose_key: str, syllable: str | None) -> list[dict]:
+    """全音素库单键的媒体条目（component 键与载荷口径同 _vtl_media，altText 带音素定位）。"""
+    pose_suffix = "（闭塞持阻构型）" if pose_key.endswith(":closure") else ""
+    media = [
+        {"mediaId": f"vtl-pose:{pose_key}", "kind": "animation", "component": "vtl-profile",
+         "altText": f"{kind_label} {key} 声道矢状面剖面：{pose_key}{pose_suffix}，"
+                    f"含最小截面积与共振峰读数（VTL 引擎几何）"},
+    ]
+    if syllable is not None:
+        media.append(
+            {"mediaId": f"vtl-syllable:{syllable}", "kind": "animation", "component": "vtl-sequence",
+             "altText": f"{kind_label} {key} 构音动画（{syllable}）：VTL 声道逐帧几何，可变速播放与逐帧检视"})
+    return media
+
+
+PHONEME_ARTICULATION_MEDIA = {
+    "initials": {key: _phoneme_media("声母", key, pose, syllable)
+                 for key, (pose, syllable) in _PHONEME_INITIAL_DEMO.items()},
+    "finals": {key: _phoneme_media("韵母", key, pose, syllable)
+               for key, (pose, syllable) in _PHONEME_FINAL_DEMO.items()},
+}
 
 # 四步反馈全局兜底模板：关卡未覆盖某标签时回退使用，practice 为兜底模板自带的短练习文本。
 GLOBAL_FOUR_STEP_FALLBACKS = [
