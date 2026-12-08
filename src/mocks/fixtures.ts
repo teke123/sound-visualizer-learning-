@@ -382,16 +382,16 @@ const PHONEME_INITIAL_DEMO: Record<string, [string, string | null]> = {
 }
 
 const PHONEME_FINAL_DEMO: Record<string, [string, string | null]> = {
-  a: ['final:a:1', 'a'],
-  o: ['final:o:1', 'o'],
-  e: ['final:e:1', 'e'],
+  a: ['final:a:1', null],
+  o: ['final:o:1', null],
+  e: ['final:e:1', null],
   'ê': ['final:ê:1', null],
   er: ['final:er:1', null],
   '-i': ['final:ii:1', 'zi'],
   '-i-back': ['final:iii:1', 'zhi'],
-  i: ['final:i:1', 'yi'],
-  u: ['final:u:1', 'wu'],
-  'ü': ['final:v:1', 'yu'],
+  i: ['final:i:1', null],
+  u: ['final:u:1', null],
+  'ü': ['final:v:1', null],
   ai: ['final:ai:1', 'ai'],
   ei: ['final:ei:1', 'ei'],
   ao: ['final:ao:1', 'ao'],

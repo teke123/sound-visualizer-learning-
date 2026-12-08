@@ -180,10 +180,12 @@ describe('全音素发音媒体库（fixtures mock 数据）与烘焙索引互�
     }
   })
 
-  it('带构音动画的条目载荷音节在动画索引且有文件；ŋ/ê/er 只配剖面', () => {
+  it('带构音动画的条目载荷音节在动画索引且有文件；单韵母/ŋ/ê/er 只配剖面', () => {
+    // 单独音素不配构音动画：ŋ 仅作韵尾；单韵母 a/o/e/i/u/ü 与 ê/er 无段间过渡
+    const NO_SEQUENCE_KEYS = new Set(['ŋ', 'ê', 'er', 'a', 'o', 'e', 'i', 'u', 'ü'])
     for (const entry of PHONEME_ARTICULATION_ENTRIES) {
       const sequences = entry.media.filter((m) => m.component === 'vtl-sequence')
-      if (entry.soundKey === 'ŋ' || entry.soundKey === 'ê' || entry.soundKey === 'er') {
+      if (NO_SEQUENCE_KEYS.has(entry.soundKey)) {
         expect(sequences.length, `${entry.soundType}/${entry.soundKey} 不配动画`).toBe(0)
         continue
       }

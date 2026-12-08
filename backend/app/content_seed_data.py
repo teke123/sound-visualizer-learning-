@@ -2450,19 +2450,19 @@ _PHONEME_INITIAL_DEMO = {
 
 # 全部韵母键（39 条，含单韵母、复韵母、鼻韵母；舌尖 -i 按前后两变体分列）→（韵腹构型键, 演示音节或 None）。
 # 复韵母/鼻韵母取韵腹稳态帧（带介音者为主元音阶段，如 ian 取第 2 阶段 ɛ）；
-# 演示音节用零声母拼写（ia→ya、üe→yue……），无零声母音节的韵母（ê/er）不配动画，
-# ong 无零声母音节、用含该韵腹的最小音节 hong；舌尖 -i 用 zi/zhi。
+# 演示音节用零声母拼写（ia→ya、üe→yue……）；单韵母（a/o/e/i/u/ü）是单独音素、无段间过渡，不配动画，
+# 无零声母音节的韵母（ê/er）也不配动画；ong 无零声母音节、用含该韵腹的最小音节 hong；舌尖 -i 用 zi/zhi。
 _PHONEME_FINAL_DEMO = {
-    "a": ("final:a:1", "a"),
-    "o": ("final:o:1", "o"),
-    "e": ("final:e:1", "e"),
+    "a": ("final:a:1", None),
+    "o": ("final:o:1", None),
+    "e": ("final:e:1", None),
     "ê": ("final:ê:1", None),
     "er": ("final:er:1", None),
     "-i": ("final:ii:1", "zi"),
     "-i-back": ("final:iii:1", "zhi"),
-    "i": ("final:i:1", "yi"),
-    "u": ("final:u:1", "wu"),
-    "ü": ("final:v:1", "yu"),
+    "i": ("final:i:1", None),
+    "u": ("final:u:1", None),
+    "ü": ("final:v:1", None),
     "ai": ("final:ai:1", "ai"),
     "ei": ("final:ei:1", "ei"),
     "ao": ("final:ao:1", "ao"),
