@@ -7,7 +7,6 @@
  *          右栏训练与检测流（跟练 → 录音 → 页内结果）。
  * <1024px：单列认知顺序：构形 → 目标调型 → 元音空间 → 示范 → 发音要领 → 录音 → 结果。
  * 头部 IPA 徽章由音系数据（matchLevel）补齐。
- * 听辨练习模块暂不在关卡页展示（组件保留待后续启用）；
  * 误区与专业说明已按需求调整移出关卡页（专业说明移至完整检测结果页）。
  * 录音区（#assessment slot）与结果区（#result slot）由页面挂载；
  * 结果区仅在页面提交检测后（hasResult）出现，避免空标题。
@@ -145,6 +144,11 @@ onBeforeUnmount(() => {
       <section id="practice" class="level-section sec-practice" aria-label="发音要领">
         <h2>发音要领</h2>
         <PracticeTextList :steps="level.practice ?? []" />
+      </section>
+
+      <section v-if="$slots.quiz" class="level-section" aria-label="本关小测">
+        <h2>本关小测</h2>
+        <slot name="quiz" />
       </section>
 
       <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区；

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * QuizPanel：听辨练习（FR-606）：听题干 → 单选 → 立即判对；
- * 答错展示解释并可再答。模块暂不在关卡页展示，保留待后续启用（作答不计入完成度）。
+ * 答错展示解释并可再答。关卡页保存已登录用户的作答。
  */
 import { reactive } from 'vue'
 import { QBtn, QCard, QCardSection } from 'quasar'
@@ -13,6 +13,7 @@ const props = defineProps<{
   mediaResolver: (mediaId: string) => string
   /** false = 预览：可播放但不作答 */
   interactive?: boolean
+  saving?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -31,7 +32,7 @@ function playOption(questionId: string, mediaId: string) {
 }
 
 function choose(question: QuizQuestion, choiceIndex: number) {
-  if (props.interactive === false) return
+  if (props.interactive === false || props.saving) return
   const correct = choiceIndex === question.answerIndex
   answers.set(question.id, { choiceIndex, correct })
   emit('answer', { question, choiceIndex, correct })
@@ -70,7 +71,7 @@ function optionVisual(question: QuizQuestion, index: number): { filled: boolean;
             :color="optionVisual(question, index).color"
             :unelevated="optionVisual(question, index).filled"
             :outline="!optionVisual(question, index).filled"
-            :disable="interactive === false"
+            :disable="interactive === false || saving"
             @click="choose(question, index)"
           >
             <span class="quiz-option-text">{{ option.text }}</span>

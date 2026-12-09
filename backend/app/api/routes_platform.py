@@ -10,7 +10,7 @@ from app.api.files import serve_file
 from app.archive import usecases as archive_uc
 from app.content import usecases as content_uc
 from app.api.schemas import (ArticleCategoriesResponse, ArticleDetail, ArticlesResponse,
-                             Envelope, HealthData, LevelsResponse, LevelDetail, MeContext,
+                             Envelope, HealthData, LearningAudience, LevelsResponse, LevelDetail, MeContext,
                              PhonemeArticulationResponse, SearchResponse)
 from app.platform.envelope import envelope
 from app.scoring import usecases as scoring_uc
@@ -52,8 +52,9 @@ async def me_context(request: Request, actor: Actor = Depends(get_actor)):
 
 
 @router.get("/levels", response_model=Envelope[LevelsResponse])
-async def levels(request: Request, db: Session = Depends(db_session)):
-    return envelope(request, content_uc.levels_response(db))
+async def levels(request: Request, audience: LearningAudience | None = None,
+                 db: Session = Depends(db_session)):
+    return envelope(request, content_uc.levels_response(db, audience))
 
 
 @router.get("/levels/{level_id}", response_model=Envelope[LevelDetail])

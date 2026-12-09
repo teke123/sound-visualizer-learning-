@@ -29,7 +29,7 @@ import {
   SKELETONS,
   VOWEL_TASKS,
 } from './fixtures'
-import { buildResult, deriveProgress, resetSession, state } from './state'
+import { buildResult, deriveProgress, quizProgress, resetSession, state } from './state'
 import { TINY_PNG, freqForMediaId, makeMouthSvg, makeToneWav } from './media'
 
 const requestId = () => `mock-${Math.random().toString(36).slice(2, 10)}`
@@ -212,7 +212,15 @@ export const handlers = [
 
   http.get('/api/me/context', () => envelope(meContext())),
 
-  http.get('/api/levels', () => {
+  http.get('/api/levels', ({ request }) => {
+    const audience = new URL(request.url).searchParams.get('audience')
+    if (audience !== null && audience !== 'exam' && audience !== 'workplace') {
+      return fail(422, 'VALIDATION_ERROR', '学习入口标签无效')
+    }
+    if (audience) {
+      return envelope({ levels: LEVEL_SUMMARIES.filter((item) => item.id === 'L34'),
+        skeleton: [], confusablePairs: [] })
+    }
     const data: LevelsResponse = {
       levels: LEVEL_SUMMARIES,
       skeleton: SKELETONS,
@@ -656,8 +664,29 @@ export const handlers = [
 
   http.get('/api/me/progress', () => {
     if (!currentUser()) return fail(401, 'AUTH_REQUIRED', '需要登录')
-    // 响应形状：{ levels: [{ levelId, completed }], nextLevelId }；completed = 本关有检测录音
     return envelope(deriveProgress())
+  }),
+
+  http.put('/api/me/progress/:levelId/quiz/:questionId', async ({ request, params }) => {
+    const user = currentUser()
+    if (!user) return fail(401, 'AUTH_REQUIRED', '需要登录')
+    const levelId = String(params.levelId)
+    const questionId = String(params.questionId)
+    const question = PUBLISHED_IDS.includes(levelId)
+      ? LEVEL_DETAILS[levelId]?.quizzes?.find((item) => item.id === questionId)
+      : undefined
+    if (!question) return fail(404, 'NOT_FOUND', '本关没有这道小测题')
+    const body = await request.json() as { choiceIndex?: number } | null
+    const choice = body?.choiceIndex
+    if (typeof choice !== 'number' || !Number.isInteger(choice) || choice < 0 || choice >= question.options.length) {
+      return fail(422, 'VALIDATION_ERROR', '小测选项超出范围')
+    }
+    const levels = state.quizAnswers.get(user.username) ?? new Map<string, Map<string, number>>()
+    const choices = levels.get(levelId) ?? new Map<string, number>()
+    choices.set(questionId, choice)
+    levels.set(levelId, choices)
+    state.quizAnswers.set(user.username, levels)
+    return envelope({ correct: choice === question.answerIndex, progress: quizProgress(user.username, levelId) })
   }),
 
   /* ------------------------------ 账号 ------------------------------ */
@@ -730,6 +759,7 @@ export const handlers = [
     const user = currentUser()
     if (user!.password !== body.password) return fail(401, 'INVALID_CREDENTIALS', '密码不正确')
     state.users.delete(user!.username)
+    state.quizAnswers.delete(user!.username)
     state.recordings.clear()
     resetSession()
     return envelope({ deleted: true })

@@ -13,12 +13,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from sqlalchemy.dialects.sqlite import insert
 
 from app import config
 from app.acoustics import analysis, f0_pipeline, transcode
 from app.content import usecases as content_uc
 from app.content.models import (
-    CalibrationTextRow, LevelConfusableRow, LevelRow, MediaAssetRow,
+    CalibrationTextRow, LevelAudienceRow, LevelConfusableRow, LevelRow, MediaAssetRow,
     ReferenceSpeakerRow,
 )
 from app.db import JSONText, create_all, get_session, now
@@ -405,6 +406,12 @@ def main() -> None:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
         seed_levels(db, corpus, speakers, open_count)
+        if db.get(LevelRow, "L34") is not None:
+            db.execute(insert(LevelAudienceRow).values([
+                {"level_id": "L34", "audience": "exam"},
+                {"level_id": "L34", "audience": "workplace"},
+            ]).on_conflict_do_nothing())
+            db.commit()
         seed_articulation_media(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:

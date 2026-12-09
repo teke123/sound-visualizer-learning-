@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -54,6 +54,15 @@ class LevelConfusableRow(Base):
         String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
     confusable_level_id: Mapped[str] = mapped_column(
         String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+
+
+class LevelAudienceRow(Base):
+    __tablename__ = "level_audience"
+    __table_args__ = (CheckConstraint("audience IN ('exam', 'workplace')"),)
+
+    level_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+    audience: Mapped[str] = mapped_column(String(16), primary_key=True)
 
 
 class ArticleRow(Base):

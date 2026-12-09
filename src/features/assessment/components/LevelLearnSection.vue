@@ -3,13 +3,17 @@
  * LevelLearnSection：关卡页内容区（level 已就绪，P05 = 学习与录音检测一体，FR-609）。
  * 在此一次性建立 quiz / practice / assessment 流程（level 引用稳定）。
  */
-import { computed, onBeforeUnmount, ref, toRef } from 'vue'
-import { detectionApi, mediaUrl, type LevelDetail, type VowelSpaceGlobalStats } from '@/api'
+import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
+import {
+  detectionApi, identityApi, mediaUrl, type LevelDetail, type QuizProgress,
+  type QuizQuestion, type VowelSpaceGlobalStats,
+} from '@/api'
 import { useAssessmentFlow } from '@/features/assessment'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
 import LevelView from '@/renderers/LevelView.vue'
 import LevelNav from '@/components/LevelNav.vue'
+import QuizPanel from '@/components/QuizPanel.vue'
 import CompactReferenceBar from '@/components/CompactReferenceBar.vue'
 import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
@@ -26,6 +30,40 @@ const recorder = useRecorderStore()
 const contextStore = useContextStore()
 
 const levelRef = toRef(props, 'level')
+const quizProgress = ref<QuizProgress>()
+const quizSaving = ref(false)
+const quizError = ref(false)
+
+watch(() => contextStore.context.accountId, async (accountId, _, onCleanup) => {
+  quizProgress.value = undefined
+  quizError.value = false
+  if (!accountId || !props.level.quizzes?.length) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const response = await identityApi.progress()
+    if (active && !quizSaving.value && !quizProgress.value) {
+      quizProgress.value = response.data.levels.find((item) => item.levelId === props.level.id)?.quizProgress ?? undefined
+    }
+  } catch {
+    // 单次加载失败不阻止小测，本次作答返回最新进度。
+  }
+}, { immediate: true })
+
+async function onQuizAnswer({ question, choiceIndex }: { question: QuizQuestion; choiceIndex: number }) {
+  const accountId = contextStore.context.accountId
+  if (quizSaving.value || !accountId) return
+  quizSaving.value = true
+  quizError.value = false
+  try {
+    const response = await identityApi.saveQuizAnswer(props.level.id, question.id, { choiceIndex })
+    if (contextStore.context.accountId === accountId) quizProgress.value = response.data.progress
+  } catch {
+    if (contextStore.context.accountId === accountId) quizError.value = true
+  } finally {
+    quizSaving.value = false
+  }
+}
 
 /** 页内结果区当前展示的记录（null = 未提交/已重录，隐藏结果区） */
 const activeRecordingId = ref<string | null>(null)
@@ -124,6 +162,20 @@ onBeforeUnmount(() => recorder.release())
       :has-result="Boolean(activeRecordingId)"
       :range-hz="realtimeRangeHz"
     >
+      <template v-if="level.quizzes?.length" #quiz>
+        <QuizPanel
+          :questions="level.quizzes"
+          :media-resolver="mediaUrl"
+          :saving="quizSaving"
+          @answer="onQuizAnswer"
+        />
+        <p v-if="!contextStore.isAuthenticated">登录后可保存小测完成度。</p>
+        <p v-else-if="quizError" role="alert">作答未保存，请重新选一次。</p>
+        <p v-else-if="quizProgress" aria-live="polite">
+          已完成 {{ quizProgress.answered }}/{{ quizProgress.total }} 题，答对 {{ quizProgress.correct }} 题
+        </p>
+      </template>
+
       <template #assessment>
         <RecorderPanel
           :state="flow.state.value"

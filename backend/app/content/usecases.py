@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.content.models import (
-    ArticleRow, CalibrationTextRow, CategoryRow, LevelConfusableRow, LevelRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow, LevelRow,
     MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, now
@@ -106,9 +106,11 @@ def availability_of(level: LevelRow) -> str:
     return "open" if level.published else "closed"
 
 
-def open_levels(db: Session) -> list[LevelRow]:
-    return (db.query(LevelRow).filter(LevelRow.published.is_(True))
-            .order_by(LevelRow.order).all())
+def open_levels(db: Session, audience: str | None = None) -> list[LevelRow]:
+    query = db.query(LevelRow).filter(LevelRow.published.is_(True))
+    if audience is not None:
+        query = query.join(LevelAudienceRow).filter(LevelAudienceRow.audience == audience)
+    return query.order_by(LevelRow.order).all()
 
 
 def level_summary(db: Session, level: LevelRow) -> dict:
@@ -131,15 +133,16 @@ def level_summary(db: Session, level: LevelRow) -> dict:
     }
 
 
-def levels_response(db: Session) -> dict:
-    levels = open_levels(db)
+def levels_response(db: Session, audience: str | None = None) -> dict:
+    levels = open_levels(db, audience)
     summaries = [level_summary(db, lv) for lv in levels]
     open_ids = {lv.id for lv in levels}
+    candidates = db.query(LevelRow).order_by(LevelRow.order).all() if audience is None else []
     skeleton = [
         {"id": lv.id, "order": lv.order, "layer": lv.layer,
          "targetSound": lv.target_sound or "",
          "availability": "closed"}
-        for lv in db.query(LevelRow).order_by(LevelRow.order).all()
+        for lv in candidates
         if not lv.published and lv.skeleton_public
     ]
     pairs = [
