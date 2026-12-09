@@ -639,6 +639,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/progress/{level_id}/quiz/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Quiz Answer */
+        put: operations["save_quiz_answer_api_me_progress__level_id__quiz__question_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/profile": {
         parameters: {
             query?: never;
@@ -821,6 +838,74 @@ export interface paths {
         /** Admin Set Level Published */
         put: operations["admin_set_level_published_api_admin_levels__level_id__published_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/levels/{level_id}/submit-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Submit Review */
+        post: operations["admin_submit_review_api_admin_levels__level_id__submit_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/levels/{level_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Approve Level */
+        post: operations["admin_approve_level_api_admin_levels__level_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/levels/{level_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Reject Level */
+        post: operations["admin_reject_level_api_admin_levels__level_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/levels/{level_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Unpublish Level */
+        post: operations["admin_unpublish_level_api_admin_levels__level_id__unpublish_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2029,6 +2114,24 @@ export interface components {
             /** Nextstep */
             nextStep?: string | null;
         };
+        /** Envelope[QuizAnswerResult] */
+        Envelope_QuizAnswerResult_: {
+            /**
+             * Code
+             * @default OK
+             */
+            code: string;
+            /**
+             * Message
+             * @default ok
+             */
+            message: string;
+            data: components["schemas"]["QuizAnswerResult"];
+            /** Requestid */
+            requestId?: string | null;
+            /** Nextstep */
+            nextStep?: string | null;
+        };
         /** Envelope[RecordingDeleted] */
         Envelope_RecordingDeleted_: {
             /**
@@ -2632,6 +2735,7 @@ export interface components {
             levelId: string;
             /** Completed */
             completed: boolean;
+            quizProgress?: components["schemas"]["QuizProgress"] | null;
         };
         /** PronunciationAdviceResult */
         PronunciationAdviceResult: {
@@ -2723,12 +2827,34 @@ export interface components {
             duration?: components["schemas"]["DurationCheck"] | null;
             bandwidth?: components["schemas"]["BandwidthCheck"] | null;
         };
+        /** QuizAnswerBody */
+        QuizAnswerBody: {
+            /** Choiceindex */
+            choiceIndex: number;
+        };
+        /** QuizAnswerResult */
+        QuizAnswerResult: {
+            /** Correct */
+            correct: boolean;
+            progress: components["schemas"]["QuizProgress"];
+        };
         /** QuizOption */
         QuizOption: {
             /** Text */
             text: string;
             /** Mediaid */
             mediaId?: string | null;
+        };
+        /** QuizProgress */
+        QuizProgress: {
+            /** Answered */
+            answered: number;
+            /** Correct */
+            correct: number;
+            /** Total */
+            total: number;
+            /** Completionpercent */
+            completionPercent: number;
         };
         /** QuizQuestion */
         QuizQuestion: {
@@ -2820,6 +2946,13 @@ export interface components {
             dialectBackground?: string | null;
             /** Gender */
             gender?: string | null;
+        };
+        /** RejectBody */
+        RejectBody: {
+            /** Comment */
+            comment?: string | null;
+            /** Reviewcomment */
+            reviewComment?: string | null;
         };
         /** RelatedLevel */
         RelatedLevel: {
@@ -3215,7 +3348,9 @@ export interface operations {
     };
     levels_api_levels_get: {
         parameters: {
-            query?: never;
+            query?: {
+                audience?: ("exam" | "workplace") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3229,6 +3364,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_LevelsResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4257,6 +4401,42 @@ export interface operations {
             };
         };
     };
+    save_quiz_answer_api_me_progress__level_id__quiz__question_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level_id: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_QuizAnswerResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_profile_api_me_profile_patch: {
         parameters: {
             query?: never;
@@ -4593,6 +4773,134 @@ export interface operations {
                 "application/json": components["schemas"]["PublishedBody"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_submit_review_api_admin_levels__level_id__submit_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_approve_level_api_admin_levels__level_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_reject_level_api_admin_levels__level_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RejectBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_unpublish_level_api_admin_levels__level_id__unpublish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

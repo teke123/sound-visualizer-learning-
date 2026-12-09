@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -33,6 +33,14 @@ class LevelRow(Base):
         String(64), ForeignKey("reference_speaker.id", ondelete="RESTRICT"))
     # 内容文档 JSON（demos/quizzes/practice/articulation/detection/tags 等整篇）
     content: Mapped[str] = mapped_column(Text)
+    # 2.0 人审位（V2-AC01 前置）：草稿→待审→通过/驳回；published 为对外可见口径
+    review_status: Mapped[str] = mapped_column(String(16), default="published")
+    submitted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewer: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    creator: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)
 
@@ -46,6 +54,15 @@ class LevelConfusableRow(Base):
         String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
     confusable_level_id: Mapped[str] = mapped_column(
         String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+
+
+class LevelAudienceRow(Base):
+    __tablename__ = "level_audience"
+    __table_args__ = (CheckConstraint("audience IN ('exam', 'workplace')"),)
+
+    level_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("level.id", ondelete="CASCADE"), primary_key=True)
+    audience: Mapped[str] = mapped_column(String(16), primary_key=True)
 
 
 class ArticleRow(Base):

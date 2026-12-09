@@ -369,7 +369,7 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
     """
     det = content.get("detection") or {}
     region = None
-    if (level is not None and level.layer == "vowel"
+    if (level is not None and level.layer in ("vowel", "final")
             and "formants" in set(det.get("allowedMetrics", ["score"]))):
         region = (content.get("standardCurve") or {}).get("referenceRegion")
     if region is None:

@@ -45,6 +45,9 @@ class MeContext(BaseModel):
 
 # --------------------------------- 关卡 -------------------------------------
 
+LearningAudience = Literal["exam", "workplace"]
+
+
 class LevelSummary(BaseModel):
     id: str
     order: int
@@ -804,9 +807,26 @@ class ArchiveListResponse(BaseModel):
     nextCursor: Optional[str] = None
 
 
+class QuizProgress(BaseModel):
+    answered: int
+    correct: int
+    total: int
+    completionPercent: int
+
+
+class QuizAnswerBody(BaseModel):
+    choiceIndex: int = Field(ge=0, strict=True)
+
+
+class QuizAnswerResult(BaseModel):
+    correct: bool
+    progress: QuizProgress
+
+
 class ProgressLevel(BaseModel):
     levelId: str
     completed: bool
+    quizProgress: Optional[QuizProgress] = None
 
 
 class MeProgress(BaseModel):
