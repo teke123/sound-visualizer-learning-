@@ -8,12 +8,14 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLevelsStore } from '@/stores/levels'
 import { useProgressStore } from '@/stores/progress'
+import { useSceneTag } from '@/composables/useSceneTag'
 
 const router = useRouter()
 const keyword = ref('')
 
 const levelsStore = useLevelsStore()
 const progressStore = useProgressStore()
+const { tag: sceneTag, setSceneTag, tags: sceneTags, labels: sceneLabels } = useSceneTag()
 
 /** 首页「接着练」：优先服务端 nextLevelId，未登录时回落到公开顺序里的第一关 */
 const nextLevel = computed(() => {
@@ -73,11 +75,26 @@ const faq = [
         </button>
       </form>
 
+      <!-- 入口标签（AC04）：只改入口与文案，内容始终是同一套；不带 tag 的通用路径照常直达 -->
+      <div class="scene-tags" role="group" aria-label="选择入口场景">
+        <button
+          v-for="item in sceneTags"
+          :key="item"
+          type="button"
+          class="scene-tag"
+          :class="{ on: sceneTag === item }"
+          :aria-pressed="sceneTag === item"
+          @click="setSceneTag(item)"
+        >
+          {{ sceneLabels[item] }}
+        </button>
+      </div>
+
       <div class="actions">
         <RouterLink
           v-for="action in actions"
           :key="action.title"
-          :to="action.to"
+          :to="sceneTag === 'general' ? action.to : { path: action.to, query: { tag: sceneTag } }"
           class="action"
           :class="action.cls"
         >
@@ -292,6 +309,29 @@ const faq = [
   color: var(--vs-sub)
   font-size: 12px
   line-height: 1.6
+
+/* 入口标签（AC04）：通用 / 备考 / 职场 */
+.scene-tags
+  display: flex
+  gap: 6px
+  justify-content: center
+  margin: 14px 0 2px
+
+.scene-tag
+  border: 1px solid var(--vs-line2)
+  background: rgba(255, 255, 255, 0.7)
+  color: var(--vs-sub)
+  border-radius: 999px
+  padding: 5px 14px
+  font-family: inherit
+  font-size: 12.5px
+  font-weight: 700
+  cursor: pointer
+
+.scene-tag.on
+  border-color: var(--vs-brand)
+  background: var(--vs-brand-soft)
+  color: var(--vs-brand-d)
 
 /* 接着练：下一关 + 完成度 */
 .next-up
