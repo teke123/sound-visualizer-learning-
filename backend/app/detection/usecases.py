@@ -339,7 +339,7 @@ def run_pipeline(recording_id: str) -> None:
                 phenomena=phenomena, score=score,
                 level_layer=level.layer if level else "general",
                 target_sound=level.target_sound if level else None,
-                dialect=dialect, formants=formants_report,
+                dialect=dialect, formants=formants_report, curve=curve,
             )
             result["llmStatus"] = "pending" if advice is not None else "unavailable"
         else:

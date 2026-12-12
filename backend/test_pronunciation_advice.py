@@ -122,15 +122,22 @@ FORMANTS_OK = {"status": "ok", "space": "personal_z",
                "deviation": 0.83, "note": None}
 
 
-def fake_measured(*, vowel_ok=True, mid_z=(-0.42, 1.1), nasal_coda=None):
+def fake_measured(*, vowel_ok=True, mid_z=(-0.42, 1.1), nasal_coda=None,
+                  tone_ok=True, absolute_pitch=True):
     return SimpleNamespace(syllables=[{
         "consonant": {"vot_ms": 12.0, "release_s": 0.10, "voicing_onset_s": 0.22},
-        "reliability": {"vot": True, "vowel": vowel_ok},
+        "reliability": {"vot": True, "vowel": vowel_ok,
+                        "tone_shape": tone_ok, "absolute_pitch": absolute_pitch},
         "final": {"label": "a"},
         "vowel": {"mid_hz": [820.0, 1310.0], "steady_hz": [840.0, 1290.0],
                   "mid_z": None if mid_z is None else list(mid_z),
                   "trajectory_length_hz": 150.0, "trajectory_angle_degree": 42.0},
         "nasal_coda": nasal_coda,
+        "tone_target": 2,
+        "tone": {"chao": "35", "start_degree": 2.4, "end_degree": 4.6,
+                 "turning": {"kind": "min", "u": 0.5, "degree": 2.2},
+                 "contour_degree": [round(2.0 + 0.1 * k, 2) for k in range(21)]},
+        "timeline": {"creaky_intervals_s": []},
     }])
 
 
@@ -158,6 +165,62 @@ def run_generate(monkeypatch, request, measured_obj):
     monkeypatch.setattr(render_module, "render_advice", draw)
     items, steps = advice.generate(request, Path("recording.wav"), measured_obj)
     return items, steps, json.loads(send.call_args.args[1]), draw
+
+
+# ---------------- generate(): 声调五度特征与标准示范差值进 context ----------------
+
+CONTOUR = [round(2.0 + 0.1 * k, 2) for k in range(21)]           # 用户 21 点五度序列
+REF_CONTOUR = [{"degree": round(d + 0.5, 2)} for d in CONTOUR]   # 示范整体高 0.5 度
+CURVE_OK = {"status": "ok", "segments": [
+    {"syllable": "妈", "toneValue": 2, "user": {},
+     "reference": {"chao": "35", "comparisonPoints": REF_CONTOUR,
+                   "featurePoints": {"start": {"degree": 2.3}, "end": {"degree": 4.8}}}}]}
+
+
+def tone_request(curve):
+    target = {"index": 0, "text": "妈", "pinyin": "ma2", "part": "tone"}
+    return advice.AdviceRequest(
+        context={"syllables": [], "practice": [], "phenomena": [], "score": None,
+                 "level": {"layer": "tone", "targetSound": None}, "dialectBackground": None},
+        targets={"s0_tone": target}, parts_by_index={0: {"tone"}},
+        formants=None, curve=curve)
+
+
+def test_plan_carries_curve_for_tone_evidence():
+    curve = {"status": "ok", "segments": []}
+    assert plan(provider((0, 2), (0, 2)), curve=curve).curve is curve
+    assert plan(provider((0, 2), (0, 2))).curve is None
+
+
+def test_generate_tone_entry_carries_degree_features_and_reference(monkeypatch):
+    _, _, context, _ = run_generate(monkeypatch, tone_request(CURVE_OK), fake_measured())
+    entry = context["automaticMeasurements"][0]
+    assert entry == {"syllableIndex": 0, "toneTarget": 2, "chao": "35",
+                     "startDegree": 2.4, "endDegree": 4.6,
+                     "turning": {"kind": "min", "degree": 2.2}, "spanDegree": 2.0,
+                     "reference": {"chao": "35", "meanDegreeDiff": -0.5,
+                                   "meanAbsDegreeDiff": 0.5,
+                                   "startDegreeDiff": 0.1, "endDegreeDiff": -0.2}}
+
+
+def test_generate_tone_carries_creaky_intervals(monkeypatch):
+    obj = fake_measured()
+    obj.syllables[0]["timeline"]["creaky_intervals_s"] = [[0.10, 0.18]]
+    _, _, context, _ = run_generate(monkeypatch, tone_request(None), obj)
+    entry = context["automaticMeasurements"][0]
+    assert entry["creakyIntervalsSec"] == [[0.10, 0.18]]
+    assert "reference" not in entry
+
+
+def test_generate_tone_gates_on_reliability_and_calibration(monkeypatch):
+    # 未完成个人音域标定：只带示范调型，不带五度差值
+    _, _, context, _ = run_generate(monkeypatch, tone_request(CURVE_OK),
+                                    fake_measured(absolute_pitch=False))
+    assert context["automaticMeasurements"][0]["reference"] == {"chao": "35"}
+    # 声调测量不可靠：不产生声调条目
+    _, _, context, _ = run_generate(monkeypatch, tone_request(CURVE_OK),
+                                    fake_measured(tone_ok=False))
+    assert "automaticMeasurements" not in context
 
 
 def test_generate_carries_vowel_measurements_and_reference(monkeypatch):

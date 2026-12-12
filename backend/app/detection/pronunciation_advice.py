@@ -28,7 +28,9 @@ practice 是页面上的发音要领。禁止重复通用说明中的标准定�
 
 先听录音，再用波形和语谱图核对。对齐边界、音高、共振峰、事件位置和声学数值都由程序自动估计，可能有误。归一化依赖自动测量和个人标定，也可能有误。它们仅供辅助；如果与录音或底图不符，可以忽略。有疑问的追踪结果及其归一化版本不能互相印证。
 
-automaticMeasurements 的韵母条目给出 F1/F2 中点值、稳态中位数（Hz）与个人元音空间 z 值；vowelComparison 是韵母中点 z 值相对参考发音人元音区的位置，deviation 为 z 空间偏差。没有稳态参考区的关卡（如复韵母）的韵母条目另带 trajectoryLengthHz、trajectoryAngleDegree、f2SlopeHzPerMs 动态轨迹特征，反映发音过程中的滑动动程。这些数据与 phenomena 里的 deviation 同样仅供辅助，可能有误。
+automaticMeasurements 的韵母条目给出 F1/F2 中点值、稳态中位数（Hz）与个人元音空间 z 值；vowelComparison 是韵母中点 z 值相对参考发音人元音区的位置，deviation 为 z 空间偏差。没有稳态参考区的关卡（如复韵母）的韵母条目另带 trajectoryLengthHz、trajectoryAngleDegree、f2SlopeHzPerMs 动态轨迹特征，反映发音过程中的滑动动程。
+
+automaticMeasurements 的声调条目给出实测调型（Chao 数字）、个人音域五度值的起点/终点/转折/跨度与音节内嘎裂区间；reference 是标准示范调型与五度差值（用户减示范，正值偏高），差值仅在个人音域标定有效时下发。这些数值与韵母数值同样仅供辅助，可能有误。
 
 能辨认具体偏差时，返回 explained。analysis 用一句话描述本次录音中听到或看到的偏差；nextAction 给一个下一遍就能做的调整。可以建议怎样动舌或调整口型，但不要把录音无法确认的动作写成事实。
 
@@ -44,11 +46,13 @@ class AdviceRequest:
     targets: dict[str, dict]
     parts_by_index: dict[int, set[str]]
     formants: dict | None = None   # 结果侧共振峰对比报告（_formants_report），供韵母数值与参考区
+    curve: dict | None = None      # 结果侧声调曲线（analyze_user_curve），供声调条目与标准示范差值
 
 
 def plan_request(provider, detection: dict, practice: list[str], *, phenomena: list[dict],
                  score: dict | None, level_layer: str, target_sound: str | None,
-                 dialect: str | None, formants: dict | None) -> AdviceRequest | None:
+                 dialect: str | None, formants: dict | None,
+                 curve: dict | None = None) -> AdviceRequest | None:
     """Use explicit phone results; missing diagnostics do not count as passed.
 
     音节/词层 dp_message 非 0（漏/增/回/替整个音节）时部位判定不可信，
@@ -116,7 +120,7 @@ def plan_request(provider, detection: dict, practice: list[str], *, phenomena: l
         "level": {"layer": level_layer, "targetSound": target_sound},
         "dialectBackground": dialect,
     }
-    return AdviceRequest(context, targets, parts_by_index, formants)
+    return AdviceRequest(context, targets, parts_by_index, formants, curve)
 
 
 def response_schema(targets: dict[str, dict]) -> dict:
@@ -183,6 +187,27 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
                                  trajectoryAngleDegree=vowel.get("trajectory_angle_degree"),
                                  f2SlopeHzPerMs=(s["nasal_coda"] or {}).get("F2_slope_hz_per_ms"))
                 numbers.append(entry)
+            if "tone" in parts and s["reliability"]["tone_shape"]:
+                tone = s["tone"]
+                entry = {"syllableIndex": index, "toneTarget": s["tone_target"],
+                         "chao": tone["chao"], "startDegree": tone["start_degree"],
+                         "endDegree": tone["end_degree"]}
+                if tone.get("turning"):
+                    entry["turning"] = {"kind": tone["turning"]["kind"],
+                                        "degree": tone["turning"]["degree"]}
+                degrees = [v for v in tone["contour_degree"] if v is not None]
+                if degrees:
+                    entry["spanDegree"] = round(max(degrees) - min(degrees), 2)
+                creaky = (s["timeline"] or {}).get("creaky_intervals_s") or []
+                if creaky:
+                    entry["creakyIntervalsSec"] = creaky
+                segments = (request.curve or {}).get("segments") or []
+                ref = segments[index].get("reference") if index < len(segments) else None
+                reference = _tone_reference(tone, ref,
+                                            height_ok=s["reliability"]["absolute_pitch"])
+                if reference:
+                    entry["reference"] = reference
+                numbers.append(entry)
         if numbers:
             context["automaticMeasurements"] = numbers
     region = report["referenceRegion"] if report.get("status") == "ok" else None
@@ -198,6 +223,35 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
             raise LLMSchemaError("模型返回空白发音建议")
     items = [{**target, **response[key]} for key, target in request.targets.items()]
     return items, _script_steps(response)
+
+
+def _tone_reference(tone: dict, ref: dict | None, *, height_ok: bool) -> dict | None:
+    """标准示范曲线侧证据（compute_standard_curve 与用户曲线同一条 F0 管线预计算）。
+
+    示范调型（Chao 数字）有就下发；五度差值（用户 − 示范，正值偏高）仅在
+    个人音域标定有效（height_ok）且成对比较点充足时下发——与 compare.py 的
+    声调高度对比同口径（absolute_pitch 可靠 + 至少 10 对）。
+    """
+    if not ref:
+        return None
+    out: dict = {}
+    if ref.get("chao"):
+        out["chao"] = ref["chao"]
+    if height_ok:
+        pairs = [(x, p.get("degree")) for x, p in zip(tone["contour_degree"], ref.get("comparisonPoints") or [])
+                 if x is not None and p.get("degree") is not None]
+        if len(pairs) >= 10:
+            diffs = [x - y for x, y in pairs]
+            out["meanDegreeDiff"] = round(sum(diffs) / len(diffs), 2)
+            out["meanAbsDegreeDiff"] = round(sum(abs(d) for d in diffs) / len(diffs), 2)
+            features = ref.get("featurePoints") or {}
+            ref_start = (features.get("start") or {}).get("degree")
+            ref_end = (features.get("end") or {}).get("degree")
+            if tone["start_degree"] is not None and ref_start is not None:
+                out["startDegreeDiff"] = round(tone["start_degree"] - ref_start, 2)
+            if tone["end_degree"] is not None and ref_end is not None:
+                out["endDegreeDiff"] = round(tone["end_degree"] - ref_end, 2)
+    return out or None
 
 
 def _script_steps(response: dict) -> list[dict] | None:
