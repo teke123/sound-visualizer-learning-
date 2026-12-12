@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from app.acoustics import analysis
 from app.acoustics import f0_pipeline as fp
 from app.content.usecases import _split_voiced_equal
 from app.scoring.rules import curve_phenomena
@@ -98,6 +99,25 @@ class F0Regressions(unittest.TestCase):
         frames = [{"t": .1, "hz": 200, "degree": 3, "intensityDb": 70},
                   {"t": .11, "hz": 200, "degree": 3, "intensityDb": 70}]
         self.assertGreater(len(fp.sonify_frames(frames, duration=.3)), 1000)
+
+
+class PitchRangeRegressions(unittest.TestCase):
+    """robust_pitch_range 的分位跨度校验：平读标定拒绝、正常起伏通过。"""
+
+    def test_flat_reading_is_rejected(self):
+        # ±1 半音匀扫（P3–P97 跨度约 1.9 半音）：旧口径被接受，五度轴塌缩
+        hz = 200.0 * 2.0 ** (np.linspace(-1.0, 1.0, 300) / 12.0)
+        self.assertIsNone(analysis.robust_pitch_range(hz))
+
+    def test_normal_excursion_is_kept(self):
+        hz = np.linspace(120.0, 280.0, 300)
+        lo, hi = analysis.robust_pitch_range(hz)
+        self.assertLess(lo, 125.0)
+        self.assertGreater(hi, 275.0)
+
+    def test_too_few_frames_is_rejected(self):
+        hz = np.linspace(120.0, 280.0, 19)
+        self.assertIsNone(analysis.robust_pitch_range(hz))
 
 
 class HumSnapshotRegressions(unittest.TestCase):

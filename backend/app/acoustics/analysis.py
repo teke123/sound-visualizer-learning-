@@ -5,7 +5,8 @@
 F0 与归一化方法论结合 tone_py（Rose 1987; Zhu 1999; Xu & Zhang 2024）：
 - 提取：f0_pipeline 的 Praat 滤波自相关（To Pitch (filtered ac)），50–800 Hz /
   10 ms（参数与开关集中在 f0_pipeline 与 config），旧 65–420 Hz 路径已下线；
-- 标定音域：新 F0 管线可靠 Hz 的 P3–P97 分位数外扩 6%，用作固定五度音域；
+- 标定音域：新 F0 管线可靠 Hz 的 P3–P97 分位数外扩 6%，用作固定五度音域
+  （分位跨度 ≥ 3.5 半音校验，平读标定不收）；
 - 五度映射：f0_pipeline.hz_to_degree（对数域，fLo→1、中点→3、fHi→5）；
 - 共振峰：Burg 提取 F1–F4 与带宽 B1–B4，按嗓音基频中位数自动选择声道 ceiling
   （男声 <165Hz 用 5000Hz，女声用 5500Hz），统计时取元音稳态中段（20%–80%）
@@ -25,6 +26,10 @@ from app.acoustics import formants as formant_core
 
 # F0 帧网格（毫秒），与 f0_pipeline.HOP_SEC 一致；特征接口的 hopMs 输出用
 F0_HOP_MS = 10.0
+
+# 标定音域的最小分位跨度（半音）：P3–P97 跨度低于该值的近平直读音
+# 不构成可用五度音域（六位参考发音人实测跨度 12–18 半音，校验只拒平读）
+PITCH_RANGE_MIN_SPAN_ST = 3.5
 
 # 信号维质量阈值（已在 FV1~3 / MV1~3 真人语料库标定）
 VOLUME_DBFS_RANGE = (-38.0, -2.0)     # 音量
@@ -292,11 +297,16 @@ def f0_result_from_track(track: f0_pipeline.PitchTrack) -> F0Result:
 def robust_pitch_range(f0_hz: np.ndarray) -> tuple[float, float] | None:
     """可靠 Hz 的 P3–P97 分位数分别向外扩 6%，得到 1 度和 5 度锚点。
     输入由新 F0 管线清洗并排除插值、低置信度帧；帧数下限 20。
+    P3–P97 分位跨度不足 3.5 半音的近平直读音不构成可用音域
+    （VoxFigura estimateSpeakerPitchRangeFromCurves 同口径的跨度校验，
+    防止平读标定把五度轴压塌）。
     """
     f = f0_hz[np.isfinite(f0_hz) & (f0_hz > 0)]
     if f.size < 20:
         return None
     p3, p97 = (float(v) for v in np.percentile(f, [3, 97]))
+    if np.log2(p97 / p3) * 12.0 < PITCH_RANGE_MIN_SPAN_ST:
+        return None
     lo = max(round(p3 * 0.94, 1), 55.0)
     hi = min(round(p97 * 1.06, 1), 520.0)
     if hi <= lo * 1.05:   # 范围过窄（几乎无起伏）不成有效音域
