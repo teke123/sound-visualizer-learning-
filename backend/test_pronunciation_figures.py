@@ -506,3 +506,11 @@ def test_bridge_runs_ignores_edge_gaps_and_missing_intensity():
              _tone_frame(0.02, 4.0, 80), _tone_frame(0.03, None, 70)]
     bridged, bands = _bridge_runs(edges, "degree")
     assert bridged == [] and bands == []
+
+
+def test_bridge_options_match_f0_pipeline_rescue_constants():
+    # 显示层桥接常量与分析侧救援常量绑定，防止两处静默漂移
+    from app.acoustics.pronunciation_figures import render
+    assert render.BRIDGE_WINDOW_SEC == pytest.approx(
+        f0_pipeline.RESCUE_INTERNAL_MAX_FRAMES * f0_pipeline.HOP_SEC)
+    assert render.BRIDGE_PEAK_DROP_DB == f0_pipeline.RESCUE_PEAK_DROP_DB

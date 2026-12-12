@@ -20,7 +20,7 @@ import VChart from 'vue-echarts'
 import type { ResultCurve, SyllableCurveSide } from '@/api'
 import { usePlayerStore } from '@/stores/player'
 import { audioF0HumUrl, mediaF0HumUrl } from '@/api'
-import { bridgeVoicedGaps, splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
+import { bridgeVoicedGaps, listPlotGaps, splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
 
 echartsUse([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent, CanvasRenderer])
 
@@ -99,21 +99,7 @@ function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined
 
 /** 桥接后仍未补上的缺口（过长/无声）→ 标注带区间（画「声音粗糙/偏弱」底带） */
 function unbridgedBands(pts: Pt[]): Array<[{ xAxis: number }, { xAxis: number }]> {
-  const bands: Array<[{ xAxis: number }, { xAxis: number }]> = []
-  let i = 0
-  while (i < pts.length) {
-    if (pts[i]!.y !== null) {
-      i += 1
-      continue
-    }
-    let j = i
-    while (j < pts.length && pts[j]!.y === null) j += 1
-    const left = i > 0 ? pts[i - 1] : undefined
-    const right = j < pts.length ? pts[j] : undefined
-    if (left && right) bands.push([{ xAxis: left.x }, { xAxis: right.x }])
-    i = j
-  }
-  return bands
+  return listPlotGaps(pts).map((gap) => [{ xAxis: gap.left.x }, { xAxis: gap.right.x }])
 }
 
 interface SegMeta {

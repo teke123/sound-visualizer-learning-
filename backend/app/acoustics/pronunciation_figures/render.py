@@ -15,7 +15,9 @@ from .measure import Analysis, SR
 _LOCK = RLock()
 FORMANT_COLORS = ("#0066cc", "#cc0000", "#008844")
 CREAKY_COLOR = "#c58c9d"
-# 显示层缺口桥接（嘎裂断线）：与分析侧救援窗/能量门限同口径（f0_pipeline Step 2）
+# 显示层缺口桥接（嘎裂断线）：与分析侧救援窗/能量门限同口径——
+# f0_pipeline Step 2 的 RESCUE_INTERNAL_MAX_FRAMES × HOP_SEC（0.12s）与 RESCUE_PEAK_DROP_DB（22dB），
+# 绑定断言见 test_pronunciation_figures.py，改一处须同步另一处
 BRIDGE_WINDOW_SEC = 0.12
 BRIDGE_PEAK_DROP_DB = 22.0
 NAMES = {

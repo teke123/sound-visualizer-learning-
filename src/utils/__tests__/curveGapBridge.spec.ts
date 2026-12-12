@@ -120,8 +120,8 @@ describe('listPlotGaps', () => {
     ])
     const gaps = listPlotGaps(input)
     expect(gaps).toEqual([
-      { startSec: 0, endSec: 0.02, voiced: true },
-      { startSec: 0.03, endSec: 0.06, voiced: false },
+      { left: input[0], right: input[2], startSec: 0, endSec: 0.02, voiced: true },
+      { left: input[3], right: input[6], startSec: 0.03, endSec: 0.06, voiced: false },
     ])
   })
 })

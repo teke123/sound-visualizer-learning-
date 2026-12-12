@@ -44,9 +44,11 @@ export function splitByConfidence(pts: CurvePlotPoint[]): { solid: Series; dotte
 /* ------------------------- 显示层缺口桥接（嘎裂断线） ------------------------- */
 
 export interface GapBridgeOptions {
-  /** 可桥接的最大缺口时长（秒）；与分析侧 Step 2 救援窗（120ms）同口径 */
+  /** 可桥接的最大缺口时长（秒）；与分析侧 Step 2 救援窗同口径
+   *  （f0_pipeline 的 RESCUE_INTERNAL_MAX_FRAMES × HOP_SEC = 120ms），改一处须同步另一处 */
   maxGapSec?: number
-  /** 缺口帧强度相对有效帧峰值的允许跌落（dB）：任一帧低于峰值−该值视为静音/清音，不桥接 */
+  /** 缺口帧强度相对有效帧峰值的允许跌落（dB）：任一帧低于峰值−该值视为静音/清音，
+   *  不桥接；与分析侧 f0_pipeline 的 RESCUE_PEAK_DROP_DB 同口径，改一处须同步另一处 */
   maxDropDb?: number
 }
 
@@ -56,10 +58,12 @@ export const DEFAULT_GAP_BRIDGE_OPTIONS: Required<GapBridgeOptions> = {
 }
 
 /**
- * 内部缺口信息：startSec/endSec 为两侧有效锚点的时间，voiced 表示缺口内
- * 全部帧强度未跌出发声范围（「有声但测不出周期」的嘎裂型缺口）。
+ * 内部缺口信息：left/right 为两侧有效锚点，startSec/endSec 为锚点时间，
+ * voiced 表示缺口内全部帧强度未跌出发声范围（「有声但测不出周期」的嘎裂型缺口）。
  */
 export interface PlotGap {
+  left: CurvePlotPoint
+  right: CurvePlotPoint
   startSec: number
   endSec: number
   voiced: boolean
@@ -110,6 +114,8 @@ export function listPlotGaps(
     const right = j < pts.length ? pts[j] : undefined
     if (left?.tSec != null && right?.tSec != null) {
       gaps.push({
+        left,
+        right,
         startSec: left.tSec,
         endSec: right.tSec,
         voiced: gapIsVoiced(pts, i, j, peak, maxDropDb),
