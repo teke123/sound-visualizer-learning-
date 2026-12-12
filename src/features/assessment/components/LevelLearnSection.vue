@@ -15,6 +15,7 @@ import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
 import FeedbackWidget from '@/components/FeedbackWidget.vue'
 import InlineResultSection from './InlineResultSection.vue'
+import QuizPanel from '@/components/QuizPanel.vue'
 import { toneNumberOf } from '@/phonology/mandarin'
 import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
@@ -111,10 +112,23 @@ function onCalibrationDismiss() {
 }
 
 onBeforeUnmount(() => recorder.release())
+
+/**
+ * 听辨小测（AC07）：题目来自关卡内容的 quizzes；作答只在本地判对错并记本次成绩。
+ * 小测成绩暂不计入完成度——服务端口径的「完成」仍是「本关提交过录音检测」，
+ * 等 C 的完成度记录接口接入后再改口径，这里不编造完成度。
+ */
+const quizAnswers = ref<Array<{ correct: boolean }>>([])
+const quizCorrect = computed(() => quizAnswers.value.filter((item) => item.correct).length)
+const quizTotal = computed(() => quizAnswers.value.length)
+
+function onQuizAnswer(payload: { correct: boolean }) {
+  quizAnswers.value = [...quizAnswers.value, { correct: payload.correct }]
+}
 </script>
 
 <template>
-  <div class="level-learn">
+  <div class="level-learn" :class="{ 'has-quiz': Boolean(level.quizzes?.length) }">
     <!-- 窄屏（<1024px）滚动到 #record 时的顶部紧凑参照栏（docs §3.1 响应式退化），自身 fixed 定位 -->
     <CompactReferenceBar :level="level" />
 
@@ -163,6 +177,18 @@ onBeforeUnmount(() => recorder.release())
       </template>
     </LevelView>
 
+    <!-- 听辨小测（AC07）：有题目才出现，答完给本次成绩；成绩暂不计入完成度 -->
+    <section v-if="level.quizzes?.length" class="quiz-block vs-card" aria-label="听辨小测">
+      <h2>听辨小测</h2>
+      <p class="quiz-lead">
+        听完题干再选，答错会解释为什么。小测成绩只记这一轮，不计入完成度——完成度按「本关提交过录音检测」算。
+      </p>
+      <QuizPanel :questions="level.quizzes" :media-resolver="mediaUrl" @answer="onQuizAnswer" />
+      <p v-if="quizTotal > 0" class="quiz-score">
+        本次答对 {{ quizCorrect }} / {{ quizTotal }} 题
+      </p>
+    </section>
+
     <LevelNav :level="level" />
 
     <FeedbackWidget :source-page="`/learn/${level.id}`" :level-id="level.id" />
@@ -180,6 +206,29 @@ onBeforeUnmount(() => recorder.release())
 .level-learn
   padding-bottom: 4px
 
+/* 听辨小测（AC07）：题目区在底部，独立成卡片 */
+.quiz-block
+  margin-top: 16px
+  padding: 18px 20px
+
+  h2
+    margin: 0 0 8px
+    font-size: 18px
+    font-weight: 900
+    letter-spacing: -0.2px
+
+.quiz-lead
+  margin: 0 0 12px
+  font-size: 13px
+  color: var(--vs-sub)
+  line-height: 1.7
+
+.quiz-score
+  margin: 12px 0 0
+  font-size: 13px
+  font-weight: 700
+  color: var(--vs-brand-d)
+
 /* 桌面工作台：整页高度固定为一屏，LevelView 占满剩余高度，
    下一关与反馈入口留在底部；滚动只发生在 LevelView 右栏内部。 */
 @media (min-width: 1024px)
@@ -191,4 +240,12 @@ onBeforeUnmount(() => recorder.release())
 
   .level-learn > :not(.level-view)
     flex: none
+
+  /* 有小测时工作台不再锁一屏：否则小测会把两栏挤扁，改为整页可滚，工作台保底一屏 */
+  .level-learn.has-quiz
+    height: auto
+    min-height: calc(100dvh - 64px)
+
+  .level-learn.has-quiz > .level-view
+    min-height: calc(100dvh - 240px)
 </style>
