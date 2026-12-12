@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * P01 首页：按原型 V5 重做。
  * 英雄区（搜索 + 四个入口）→ 为什么用它 → 专业资料 → 家长科普 → 小问答。
@@ -113,7 +113,7 @@ const faq = [
           <b class="next-up-title">{{ nextLevel.pinyin }}「{{ nextLevel.title }}」</b>
           <small class="next-up-progress">已完成 {{ completedCount }} / {{ publishedCount }} 关</small>
         </div>
-        <RouterLink class="next-up-btn" :to="`/learn/${nextLevel.id}`">开始练</RouterLink>
+        <RouterLink class="next-up-btn" :to="{ path: `/learn/${nextLevel.id}`, query: { from: 'home' } }">开始练</RouterLink>
       </div>
     </section>
 
@@ -466,3 +466,4 @@ const faq = [
     font-size: 12px
 
 </style>
+
