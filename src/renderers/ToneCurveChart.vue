@@ -3,22 +3,26 @@
  * ToneCurveChart：结果音高曲线（degree 1-5 五度坐标 / Hz 双视图，
  * 按音节分段拼接）。
  * - 「我的曲线」与「标准曲线」同屏叠加：原生网格帧、connectNulls:false，
- *   静音/清音缺口自然断开；可靠段实线、低置信度段同色点线（共享图例）。
+ *   静音/清音缺口保持断开；可靠段实线、低置信度段同色点线（共享图例）。
+ * - 嘎裂断线的显示层处理：时长 ≤120ms 且强度未跌出发声范围的缺口
+ *   （「有声但测不出周期」）按两侧锚点连线补点，以低置信度点线呈现；
+ *   其余缺口（过长/无声）保持断开并以浅色标注带说明「这段声音粗糙/偏弱」。
+ *   分析数据与 null 语义不动，桥接只发生在绘图点列生成。
  * - 哼鸣 A/B 试听：听标准音高 / 听我的音高 / 按我的音域听标准，播放游标同步。
  * 本组件由页面异步加载，echarts 不进首屏包（§9）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { use as echartsUse } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components'
+import { GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
 import type { ResultCurve, SyllableCurveSide } from '@/api'
 import { usePlayerStore } from '@/stores/player'
 import { audioF0HumUrl, mediaF0HumUrl } from '@/api'
-import { splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
+import { bridgeVoicedGaps, splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
 
-echartsUse([LineChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
+echartsUse([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent, CanvasRenderer])
 
 type ViewMode = 'degree' | 'hz'
 
@@ -82,8 +86,34 @@ function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined
       if (view.value === 'degree') y = fr.degree ?? null
       else y = fr.hz
     }
-    return { x: segIndex + Math.min(Math.max(u, 0), 1), y, conf: fr.confidence ?? 0, src: fr.source ?? null }
+    return {
+      x: segIndex + Math.min(Math.max(u, 0), 1),
+      y,
+      conf: fr.confidence ?? 0,
+      src: fr.source ?? null,
+      tSec: fr.t,
+      intensityDb: fr.intensityDb ?? null,
+    }
   })
+}
+
+/** 桥接后仍未补上的缺口（过长/无声）→ 标注带区间（画「声音粗糙/偏弱」底带） */
+function unbridgedBands(pts: Pt[]): Array<[{ xAxis: number }, { xAxis: number }]> {
+  const bands: Array<[{ xAxis: number }, { xAxis: number }]> = []
+  let i = 0
+  while (i < pts.length) {
+    if (pts[i]!.y !== null) {
+      i += 1
+      continue
+    }
+    let j = i
+    while (j < pts.length && pts[j]!.y === null) j += 1
+    const left = i > 0 ? pts[i - 1] : undefined
+    const right = j < pts.length ? pts[j] : undefined
+    if (left && right) bands.push([{ xAxis: left.x }, { xAxis: right.x }])
+    i = j
+  }
+  return bands
 }
 
 interface SegMeta {
@@ -138,14 +168,17 @@ const option = computed(() => {
   const refSolid: Array<[number, number] | null> = []
   const refDotted: Array<[number, number] | null> = []
   const markLines: Array<{ xAxis: number; label: { formatter: string } }> = []
+  const gapBands: Array<[{ xAxis: number }, { xAxis: number }]> = []
   segments.value.forEach((s, i) => {
     if (i > 0) {
       userSolid.push(null); userDotted.push(null); refSolid.push(null); refDotted.push(null)
     }
-    const u = splitByConfidence(s.user)
-    const r = splitByConfidence(s.ref)
+    const userBridged = bridgeVoicedGaps(s.user)
+    const u = splitByConfidence(userBridged)
+    const r = splitByConfidence(bridgeVoicedGaps(s.ref))
     userSolid.push(...u.solid); userDotted.push(...u.dotted)
     refSolid.push(...r.solid); refDotted.push(...r.dotted)
+    gapBands.push(...unbridgedBands(userBridged))
     markLines.push({ xAxis: i, label: { formatter: s.meta.syllable } })
   })
   markLines.push({ xAxis: nSeg, label: { formatter: '' } })
@@ -215,6 +248,13 @@ const option = computed(() => {
         name: '分隔',
         type: 'line' as const,
         data: [],
+        markArea: gapBands.length
+          ? {
+              silent: true,
+              itemStyle: { color: 'rgba(197, 140, 157, 0.15)' },
+              data: gapBands,
+            }
+          : undefined,
         markLine: {
           silent: true,
           symbol: 'none',
@@ -311,6 +351,8 @@ const humCursorX = computed<number | null>(() => {
       </div>
 
       <VChart ref="chartRef" :option="option" :style="{ height: chartHeight, width: '100%' }" autoresize />
+
+      <p class="curve-note">实线＝可靠测量；点线＝低置信度或短缺口补全（嘎裂等弱周期段按邻近走势虚线连接）；浅色底带＝声音粗糙或偏弱、测不出音高的段落，常见于三声/四声低音段，属正常发声现象。</p>
 
       <div v-if="humReady" class="hum-row">
         <button
@@ -411,6 +453,11 @@ const humCursorX = computed<number | null>(() => {
   gap: 8px
   flex-wrap: wrap
   margin-top: 8px
+
+.curve-note
+  margin: 8px 0 0
+  font-size: 12px
+  color: var(--vs-mute)
 
 .hum-btn
   min-height: 36px

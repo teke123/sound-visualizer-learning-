@@ -457,3 +457,52 @@ def test_script_steps_validation():
     assert advice._script_steps({}) is None
     empty_practice = [{**good[0], 'practice': ''}] + good[1:]
     assert advice._script_steps({'script': {'steps': empty_practice}}) is None
+
+
+def _tone_frame(t, degree=None, intensity_db=None):
+    return {"t": t, "degree": degree, "hz": None, "intensityDb": intensity_db}
+
+
+def test_bridge_runs_bridges_short_voiced_gap():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    frames = [_tone_frame(0.00, 4.0, 80),
+              *[_tone_frame(0.01 + k * .01, None, 72 - k) for k in range(4)],
+              _tone_frame(0.05, 3.4, 79)]
+    bridged, bands = _bridge_runs(frames, "degree")
+    assert bands == []
+    assert len(bridged) == 1
+    pts = bridged[0]
+    assert pts[0] == (0.0, 4.0) and pts[-1] == (0.05, 3.4)
+    assert len(pts) == 6  # 两锚点 + 4 补点
+    assert pts[1][1] == pytest.approx(4.0 + (3.4 - 4.0) / 5)
+
+
+def test_bridge_runs_keeps_silent_and_long_gaps_open():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    # 短但强度跌出峰值 −22dB：不桥接，进标注带
+    silent = [_tone_frame(0.0, 4.0, 80),
+              _tone_frame(0.01, None, 50), _tone_frame(0.02, None, 48),
+              _tone_frame(0.03, 3.6, 79)]
+    bridged, bands = _bridge_runs(silent, "degree")
+    assert bridged == [] and bands == [(0.0, 0.03)]
+    # 声但超窗（锚点距 > 0.12s）：不桥接，进标注带
+    long = [_tone_frame(0.0, 4.0, 80),
+            *[_tone_frame(0.01 + k * .01, None, 70) for k in range(14)],
+            _tone_frame(0.15, 3.6, 79)]
+    bridged, bands = _bridge_runs(long, "degree")
+    assert bridged == [] and bands == [(0.0, 0.15)]
+
+
+def test_bridge_runs_ignores_edge_gaps_and_missing_intensity():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    # 缺口缺强度读数：不可判定，不桥接
+    no_intensity = [_tone_frame(0.0, 4.0, 80),
+                    _tone_frame(0.01, None, 72), _tone_frame(0.02, None, None),
+                    _tone_frame(0.03, 3.6, 79)]
+    bridged, bands = _bridge_runs(no_intensity, "degree")
+    assert bridged == [] and bands == [(0.0, 0.03)]
+    # 首尾缺口无双侧锚点：既不桥接也不标带
+    edges = [_tone_frame(0.0, None, 70), _tone_frame(0.01, None, 70),
+             _tone_frame(0.02, 4.0, 80), _tone_frame(0.03, None, 70)]
+    bridged, bands = _bridge_runs(edges, "degree")
+    assert bridged == [] and bands == []
