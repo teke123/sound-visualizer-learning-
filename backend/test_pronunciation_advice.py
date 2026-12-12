@@ -173,7 +173,8 @@ CONTOUR = [round(2.0 + 0.1 * k, 2) for k in range(21)]           # 用户 21 点
 REF_CONTOUR = [{"degree": round(d + 0.5, 2)} for d in CONTOUR]   # 示范整体高 0.5 度
 CURVE_OK = {"status": "ok", "segments": [
     {"syllable": "妈", "toneValue": 2, "user": {},
-     "reference": {"chao": "35", "comparisonPoints": REF_CONTOUR,
+     "reference": {"chao": "35", "quality": {"canDiagnose": True},
+                   "comparisonPoints": REF_CONTOUR,
                    "featurePoints": {"start": {"degree": 2.3}, "end": {"degree": 4.8}}}}]}
 
 
@@ -221,6 +222,25 @@ def test_generate_tone_gates_on_reliability_and_calibration(monkeypatch):
     _, _, context, _ = run_generate(monkeypatch, tone_request(CURVE_OK),
                                     fake_measured(tone_ok=False))
     assert "automaticMeasurements" not in context
+
+
+def test_generate_tone_reference_needs_quality_and_pairs(monkeypatch):
+    # 示范段质量不可诊断：只带示范调型，不带五度差值
+    curve = {"status": "ok", "segments": [
+        {"syllable": "妈", "toneValue": 2, "user": {},
+         "reference": {"chao": "35", "quality": {"canDiagnose": False},
+                       "comparisonPoints": REF_CONTOUR,
+                       "featurePoints": {"start": {"degree": 2.3}, "end": {"degree": 4.8}}}}]}
+    _, _, context, _ = run_generate(monkeypatch, tone_request(curve), fake_measured())
+    assert context["automaticMeasurements"][0]["reference"] == {"chao": "35"}
+    # 成对比较点不足 10：同样只带示范调型
+    curve = {"status": "ok", "segments": [
+        {"syllable": "妈", "toneValue": 2, "user": {},
+         "reference": {"chao": "35", "quality": {"canDiagnose": True},
+                       "comparisonPoints": [{"degree": 3.0}] + [{"degree": None}] * 19,
+                       "featurePoints": {"start": {"degree": 2.3}, "end": {"degree": 4.8}}}}]}
+    _, _, context, _ = run_generate(monkeypatch, tone_request(curve), fake_measured())
+    assert context["automaticMeasurements"][0]["reference"] == {"chao": "35"}
 
 
 def test_generate_carries_vowel_measurements_and_reference(monkeypatch):

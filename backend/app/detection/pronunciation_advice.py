@@ -229,15 +229,17 @@ def _tone_reference(tone: dict, ref: dict | None, *, height_ok: bool) -> dict | 
     """标准示范曲线侧证据（compute_standard_curve 与用户曲线同一条 F0 管线预计算）。
 
     示范调型（Chao 数字）有就下发；五度差值（用户 − 示范，正值偏高）仅在
-    个人音域标定有效（height_ok）且成对比较点充足时下发——与 compare.py 的
-    声调高度对比同口径（absolute_pitch 可靠 + 至少 10 对）。
+    个人音域标定有效（height_ok）、示范段质量可诊断（canDiagnose，参考侧的
+    absolute_pitch 口径对应物）且成对比较点充足（≥10 对）时下发——与
+    compare.py 的声调高度对比同口径。
     """
     if not ref:
         return None
     out: dict = {}
     if ref.get("chao"):
         out["chao"] = ref["chao"]
-    if height_ok:
+    ref_ok = (ref.get("quality") or {}).get("canDiagnose")
+    if height_ok and ref_ok:
         pairs = [(x, p.get("degree")) for x, p in zip(tone["contour_degree"], ref.get("comparisonPoints") or [])
                  if x is not None and p.get("degree") is not None]
         if len(pairs) >= 10:
