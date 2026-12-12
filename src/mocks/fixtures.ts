@@ -579,9 +579,10 @@ export const ARTICLE_SUMMARIES: ArticleSummary[] = ARTICLES.map((article) => ({
 
 /* -------------------------------- 标定文本 ------------------------------- */
 
+/** 标定短文（与后端 content_seed_data.CALIBRATION_TEXT 对齐：文本与版本号须同步） */
 export const CALIBRATION_TEXT = {
-  text: '啊哦鹅衣乌迂，呢勒波坡妈。学习普通话，声音看得见。',
-  textVersion: 'cal-v1',
+  text: '妈，麻，马，骂。今天天气好，鸟在天上飞，五条鱼在河里游。我们去看花。',
+  textVersion: 'v3',
 }
 
 /** 标定任务配置：边缘元音展示文字与目标条数（与后端 calibration_sessions.VOWEL_TASKS 对齐） */

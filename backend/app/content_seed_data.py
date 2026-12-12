@@ -2772,21 +2772,41 @@ GLOBAL_FOUR_STEP_FALLBACKS = [
     {"tag": "formant_deviation", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
 ]
 
-# 录音校准文本（覆盖六个单韵母且有音高起伏，勿随意改动版本号）。
+# 标定短文：音域估计的朗读语料，个人音域上下限取自其可靠基频帧的 P3–P97 分位。
+# 设计口径：四声 + 轻声全覆盖且分布接近自然语流；"妈麻马骂"四声串前置，定型四声
+# 跨度先行入音；后接常用字语流短句诱发语流音域，上声低音段居于中段、全篇以高平
+# 调收尾，避免录音尾部成为嘎裂高发段；不含三声连读与"一/不"变调。覆盖六个单韵母
+# （FR-1403 口径）。每字带拼音标注：读音与声调以标注为准（ü 按 xfyun 词典写作 v，
+# 轻声按 xfyun 口径记 5）；文本改动必须同步升级 textVersion。
 CALIBRATION_TEXT = {
-    "textVersion": "v2",
-    "text": "妈、坡、车、米、布、女、妈、麻、马、骂",
-    # 每字带拼音标注：读音与声调以标注为准（ü 按 xfyun 词典写作 v，如 nv3）
+    "textVersion": "v3",
+    "text": "妈，麻，马，骂。今天天气好，鸟在天上飞，五条鱼在河里游。我们去看花。",
     "syllables": [
-        {"text": "妈", "pinyin": "ma1"},
-        {"text": "坡", "pinyin": "po1"},
-        {"text": "车", "pinyin": "che1"},
-        {"text": "米", "pinyin": "mi3"},
-        {"text": "布", "pinyin": "bu4"},
-        {"text": "女", "pinyin": "nv3"},
         {"text": "妈", "pinyin": "ma1"},
         {"text": "麻", "pinyin": "ma2"},
         {"text": "马", "pinyin": "ma3"},
         {"text": "骂", "pinyin": "ma4"},
+        {"text": "今", "pinyin": "jin1"},
+        {"text": "天", "pinyin": "tian1"},
+        {"text": "天", "pinyin": "tian1"},
+        {"text": "气", "pinyin": "qi4"},
+        {"text": "好", "pinyin": "hao3"},
+        {"text": "鸟", "pinyin": "niao3"},
+        {"text": "在", "pinyin": "zai4"},
+        {"text": "天", "pinyin": "tian1"},
+        {"text": "上", "pinyin": "shang4"},
+        {"text": "飞", "pinyin": "fei1"},
+        {"text": "五", "pinyin": "wu3"},
+        {"text": "条", "pinyin": "tiao2"},
+        {"text": "鱼", "pinyin": "yu2"},
+        {"text": "在", "pinyin": "zai4"},
+        {"text": "河", "pinyin": "he2"},
+        {"text": "里", "pinyin": "li3"},
+        {"text": "游", "pinyin": "you2"},
+        {"text": "我", "pinyin": "wo3"},
+        {"text": "们", "pinyin": "men5"},
+        {"text": "去", "pinyin": "qu4"},
+        {"text": "看", "pinyin": "kan4"},
+        {"text": "花", "pinyin": "hua1"},
     ],
 }
