@@ -339,7 +339,7 @@ def run_pipeline(recording_id: str) -> None:
                 phenomena=phenomena, score=score,
                 level_layer=level.layer if level else "general",
                 target_sound=level.target_sound if level else None,
-                dialect=dialect,
+                dialect=dialect, formants=formants_report,
             )
             result["llmStatus"] = "pending" if advice is not None else "unavailable"
         else:
@@ -360,18 +360,32 @@ def run_pipeline(recording_id: str) -> None:
 
 def _formants_report(db: Session, level: LevelRow | None, content: dict,
                      measured: "Analysis | None") -> tuple[dict, float | None]:
-    """单韵母关共振峰对比（FR-1005）：学习者元音中点 z 值 vs 参考发音人置信区。
+    """韵母关共振峰对比（FR-1005）。
 
-    条件齐备（单韵母关且 allowedMetrics 含 formants、关卡预计算了参考元音区、
-    测量可靠且已完成个人元音空间标定）时返回 ok 报告与偏差值；否则返回
-    not_available 并注明原因，偏差为 None 不激活偏差现象。比较发生在个人元音
-    空间 z 空间：参考侧有协方差时为马氏距离，否则为欧氏距离。
+    单韵母关：学习者稳态中点 z 值 vs 参考发音人置信区，比较发生在个人元音
+    空间 z 空间（参考侧有协方差时为马氏距离，否则为欧氏距离）。
+    复合韵母关：元音正中点是滑动过渡区，稳态参考区与单点语义均不成立，
+    改按轨迹下发——用户侧为韵母区间 11 点等时采样（个人锚点 z 空间），
+    参考侧为示范发音人基线轨迹（参考 z 空间），不下发单点与偏差。
+
+    条件齐备（allowedMetrics 含 formants、关卡预计算了参考侧、测量可靠且
+    已完成个人元音空间标定）时返回 ok 报告；否则返回 not_available 并注明
+    原因，偏差为 None 不激活偏差现象。
     """
+    from app.acoustics.imagery.common import final_type
+
     det = content.get("detection") or {}
+    compound = final_type(str(content.get("targetSound") or "")) == "diphthong"
     region = None
-    if (level is not None and level.layer == "vowel"
-            and "formants" in set(det.get("allowedMetrics", ["score"]))):
-        region = (content.get("standardCurve") or {}).get("referenceRegion")
+    reference_trajectory = None
+    if level is not None and "formants" in set(det.get("allowedMetrics", ["score"])):
+        standard = content.get("standardCurve") or {}
+        if compound:
+            reference_trajectory = standard.get("referenceTrajectory")
+        elif level.layer == "vowel":
+            region = standard.get("referenceRegion")
+    if compound:
+        return _formants_trajectory_report(measured, reference_trajectory)
     if region is None:
         return {"status": "not_available",
                 "note": "本关没有参考元音区，共振峰对比不适用"}, None
@@ -397,11 +411,82 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
         "space": "personal_z",
         "user": {"f1": float(mid_z[0]), "f2": float(mid_z[1]),
                  "raw": {"f1Mean": mid_hz[0], "f2Mean": mid_hz[1]}},
+        "userTrajectory": _user_trajectory_points(syllable, measured.rec.vowel_norm),
         "referenceRegion": region,
         "deviation": round(deviation, 3),
         "note": None,
     }
     return report, report["deviation"]
+
+
+def _formants_trajectory_report(measured: "Analysis | None",
+                                reference: dict | None) -> tuple[dict, None]:
+    """复合韵母关的共振峰轨迹报告：用户轨迹（个人 z 空间）+ 参考基线轨迹。
+
+    参考侧为示范发音人基线滑动轨迹；语料各说话人的参考轨迹由前端元音空间图
+    按语料数据另行绘制，不在本报告内重复。偏差恒为 None（轨迹对比不产生
+    单点马氏偏差，formant_deviation 现象不适用）。
+    """
+    if reference is None:
+        return {"status": "not_available",
+                "note": "本关没有参考韵母轨迹，共振峰轨迹对比不适用"}, None
+    syllable = measured.syllables[0] if measured is not None and measured.syllables else None
+    if syllable is None or not syllable["reliability"]["vowel"]:
+        return {"status": "not_available",
+                "note": "本次录音的共振峰测量不可靠，无法与参考轨迹对比"}, None
+    trajectory = _user_trajectory_points(syllable, measured.rec.vowel_norm)
+    if trajectory is None:
+        return {"status": "not_available",
+                "note": "尚未完成元音空间标定，共振峰轨迹对比需要先完成个人标定"}, None
+    report = {
+        "status": "ok",
+        "space": "personal_z",
+        "user": None,
+        "userTrajectory": trajectory,
+        "referenceTrajectory": reference,
+        "deviation": None,
+        "note": "复合韵母按滑动轨迹对比：本次发音轨迹见元音空间图的红色轨迹，"
+                "参考侧为示范发音人基线轨迹与语料各说话人轨迹。",
+    }
+    return report, None
+
+
+def _user_trajectory_points(syllable: dict, vowel_norm: dict | None) -> dict | None:
+    """韵母区间滑动轨迹（测量层 vowel.trajectory_hz：未平滑轨迹按韵母区间内
+    有效帧跨度 11 点等时采样）→ 个人锚点 z 空间轨迹点列。
+
+    仅在已标定（vowel_norm.global，与测量层 mid_z 同一统计）时构建；未标定或
+    测量层未产出轨迹时返回 None，不下发轨迹字段。z 归一化沿用
+    vowel_stats.z_score 与 global 统计（mean1/mean2/std1/std2），与 mid_z 同口径。
+    """
+    global_stats = (vowel_norm or {}).get("global")
+    if not global_stats:
+        return None
+    mean = [global_stats.get("mean1"), global_stats.get("mean2")]
+    std = [global_stats.get("std1"), global_stats.get("std2")]
+    if not all(v is not None for v in mean) or not all(v and v > 0 for v in std):
+        return None
+    trajectory = syllable["vowel"].get("trajectory_hz")
+    if not trajectory:
+        return None
+    t_list = trajectory.get("t") or []
+    f1_hz = trajectory.get("F1_hz") or []
+    f2_hz = trajectory.get("F2_hz") or []
+    n = min(len(t_list), len(f1_hz), len(f2_hz))
+    if n < 2:
+        return None
+    points = []
+    for i in range(n):
+        f1h, f2h = f1_hz[i], f2_hz[i]
+        if f1h is None or f2h is None:
+            points.append({"t": round(float(t_list[i]), 3), "f1": None, "f2": None,
+                           "f1Hz": f1h, "f2Hz": f2h})
+            continue
+        z1, z2 = vowel_stats.z_score([f1h, f2h], mean, std)
+        points.append({"t": round(float(t_list[i]), 3),
+                       "f1": round(float(z1), 2), "f2": round(float(z2), 2),
+                       "f1Hz": f1h, "f2Hz": f2h})
+    return {"vowel": (syllable.get("final") or {}).get("label"), "points": points}
 
 
 def _reference_covariance_z(db: Session, det: dict, vowel: str | None) -> np.ndarray | None:

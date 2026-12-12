@@ -46,8 +46,9 @@ def _collect_media(entry: dict) -> list[dict]:
     return entry.get("articulation", {}).get("media", [])
 
 
-# 配构音动画的关卡：ma 拼读四关（经 MA_ARTICULATION）与鼻韵母六关（经 _VTL_LEVEL_DEMO）
-_LEVELS_WITH_SEQUENCE = ("L30", "L31", "L32", "L33", "L34", "L35", "L36", "L37", "L38", "L39")
+# 配构音动画的关卡：ma 拼读四关（经 MA_ARTICULATION）、鼻韵母六关与复韵母四关（经 _VTL_LEVEL_DEMO）
+_LEVELS_WITH_SEQUENCE = ("L30", "L31", "L32", "L33", "L34", "L35", "L36", "L37", "L38", "L39",
+                         "L40", "L41", "L42", "L43")
 
 
 @pytest.mark.parametrize("level", LEVELS, ids=lambda lv: lv["id"])

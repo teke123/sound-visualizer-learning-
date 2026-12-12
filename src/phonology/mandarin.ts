@@ -219,6 +219,18 @@ export const FINAL_BY_KEY: ReadonlyMap<string, FinalInfo> = new Map(
   FINAL_CELLS.filter((f) => f.apicalVariant !== 'back').map((f) => [f.key, f]),
 )
 
+/**
+ * 纯元音韵母判定（按音系结构，键为拼音键如 'ai' / 'ü'）：单韵母（simple）、
+ * 复韵母（compound，二合/三合元音）与舌尖 -i、卷舌 er（special）都只由元音
+ * 构成，算纯元音；an/en/ong 等带鼻音韵尾的韵母（front_nasal / back_nasal）
+ * 不算。用于实时反馈视图选型（FR-907）：纯元音韵母关给元音空间主视图与
+ * 共振峰轨迹，与语料覆盖无关（未知键/整音节关返回 false）。
+ */
+export function isPureVowelFinal(finalKey: string): boolean {
+  const structure = FINAL_BY_KEY.get(finalKey)?.structure
+  return structure === 'simple' || structure === 'compound' || structure === 'special'
+}
+
 /* ---------------------------- 元音舌位四边形 ---------------------------- */
 
 /**

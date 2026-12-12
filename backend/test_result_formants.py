@@ -38,9 +38,10 @@ from app.scoring.models import PitchRangeRow
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / 'docs' / '声学图像提取'
-# 学习者个人元音空间（标定快照的 vowelSpace）：overall 统计 + 个人共振峰上限
+# 学习者个人元音空间（标定快照的 vowelSpace，calibrate_personal_vowel_space 同构）：
+# global 全局 μ/σ（mean1/std1 = F1，mean2/std2 = F2）+ 个人共振峰上限
 USER_VOWEL_SPACE = {
-    "overall": {"f1Mean": 550.0, "f2Mean": 1500.0, "f1Std": 150.0, "f2Std": 400.0},
+    "global": {"mean1": 550.0, "mean2": 1500.0, "std1": 150.0, "std2": 400.0},
     "speaker_max_formant": 5500.0,
 }
 
@@ -127,6 +128,42 @@ def test_reference_region_omitted_without_overall(curve_db):
     assert "referenceRegion" not in curve
 
 
+def test_reference_trajectory_emitted_for_compound_target(curve_db):
+    """复合韵母关：稳态参考区语义不成立，下发基线滑动轨迹点列（无椭圆）。"""
+    from app.content import usecases as content_uc
+
+    space = {**V2_SPEAKER_SPACE,
+             "ai": {"kind": "trajectory", "t": [0.0, 1.0], "f1Z": [1.2, -1.1],
+                    "f2Z": [-0.8, 1.4], "f1StdZ": [0.2, 0.3], "f2StdZ": [0.1, 0.2],
+                    "nSamples": 3}}
+    db = curve_db
+    speaker = db.get(ReferenceSpeakerRow, "spk_v2")
+    speaker.vowel_space = JSONText.dump(space)
+    db.commit()
+
+    content = _curve_content("spk_v2")
+    content["targetSound"] = "ai"
+    curve = content_uc.compute_standard_curve(db, content)
+    assert curve is not None
+    assert curve["referenceTrajectory"] == {
+        "vowel": "ai",
+        "points": [{"t": 0.0, "f1": 1.2, "f2": -0.8}, {"t": 1.0, "f1": -1.1, "f2": 1.4}],
+    }
+    assert "referenceRegion" not in curve
+
+
+def test_reference_trajectory_omitted_without_baseline(curve_db):
+    """基线无该韵母轨迹统计（如旧基线）时不下发，不伪造替代参考。"""
+    from app.content import usecases as content_uc
+
+    content = _curve_content("spk_v2")
+    content["targetSound"] = "ai"
+    curve = content_uc.compute_standard_curve(curve_db, content)
+    assert curve is not None
+    assert "referenceTrajectory" not in curve
+    assert "referenceRegion" not in curve
+
+
 def test_result_formants_schema_accepts_ellipse_region():
     ResultFormants.model_validate({
         "status": "ok", "space": "personal_z",
@@ -172,9 +209,38 @@ def _vowel_level_content(region: dict | None) -> dict:
     return content
 
 
+def _compound_level_content(reference_trajectory: dict | None) -> dict:
+    """复合韵母关内容（L40 型）：targetSound 为 ai，参考侧为基线轨迹。"""
+    det = {
+        "promptText": "请自然朗读：哀", "evaluationText": "哀", "evaluationPinyin": "ai1",
+        "sampleVoice": "female", "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+        "referenceSpeakerId": "spk_ref",
+        "fourStepTemplates": [
+            {"tag": "final_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。",
+             "cue": "占位提示。", "practice": "占位短练习。"},
+        ],
+    }
+    content = {"targetSound": "ai", "detection": det}
+    if reference_trajectory is not None:
+        content["standardCurve"] = {"referenceTrajectory": reference_trajectory}
+    return content
+
+
+REFERENCE_TRAJECTORY = {
+    "vowel": "ai",
+    "points": [{"t": 0.0, "f1": 1.2, "f2": -0.8}, {"t": 0.5, "f1": 0.2, "f2": 0.1},
+               {"t": 1.0, "f1": -1.1, "f2": 1.4}],
+}
+
+
 def _run_pipeline(monkeypatch, tmp_path: Path, samples: np.ndarray, *,
-                  level_content: dict, snapshot_vowel_space: dict | None) -> dict:
-    """最小评分管线夹具：内存 SQLite + mock Provider，音源写临时 WAV。"""
+                  level_content: dict, snapshot_vowel_space: dict | None,
+                  level_layer: str = 'vowel', target_sound: str = 'a',
+                  pinyin: str = 'a1', final_label: str = 'a') -> dict:
+    """最小评分管线夹具：内存 SQLite + mock Provider，音源写临时 WAV。
+
+    level_layer/target_sound/pinyin/final_label 供复合韵母关变体覆写
+    （音源仍是 a1_FV1.wav，只改评测拼音与韵母标签，不关心数值本身）。"""
     from app import config
     from app.acoustics.pronunciation_figures.measure import SR as sample_rate
     import app.detection.usecases as usecases
@@ -185,9 +251,10 @@ def _run_pipeline(monkeypatch, tmp_path: Path, samples: np.ndarray, *,
     aln = load_alignment(CORPUS / '对齐结果' / 'alignment.json')[name]
     syll = aln.syllables[0]
     prov = ProviderResult(config.PROVIDER_VERSION, syllables=[SyllableEval(
-        text=syll.text, pinyin=syll.symbol, t0=syll.t0, t1=syll.t1, tone_value=syll.tone,
+        text=syll.text, pinyin=pinyin, t0=syll.t0, t1=syll.t1, tone_value=syll.tone,
         tone_ok=True,
-        detail={'phones': [{'content': p.label, 'part': p.part, 'begPos': p.t0 * 100,
+        detail={'phones': [{'content': final_label if p.part == 'final' else p.label,
+                            'part': p.part, 'begPos': p.t0 * 100,
                             'endPos': p.t1 * 100, 'perrMsg': 0} for p in syll.phones]})])
     monkeypatch.setattr(usecases.scoring_uc, 'get_provider',
                         lambda: SimpleNamespace(evaluate=Mock(return_value=prov)))
@@ -202,8 +269,8 @@ def _run_pipeline(monkeypatch, tmp_path: Path, samples: np.ndarray, *,
     monkeypatch.setattr(usecases, 'get_session', sessions)
     with sessions() as db:
         db.add(UserRow(id='user', username='user', password_hash='unused', created_at=now()))
-        db.add(LevelRow(id='L01', order=1, layer='vowel', published=True,
-                        target_sound='a', created_at=now(), updated_at=now(),
+        db.add(LevelRow(id='L01', order=1, layer=level_layer, published=True,
+                        target_sound=target_sound, created_at=now(), updated_at=now(),
                         content=JSONText.dump(level_content)))
         db.add(ReferenceSpeakerRow(id='spk_ref', name='参考女声', gender='female',
                                    f_lo=160.0, f_hi=320.0,
@@ -257,6 +324,23 @@ def test_formants_ok_branch(monkeypatch, tmp_path, a1_samples):
     assert formants['user']['f2'] == vowel_measurement['mid_z'][1]
     assert formants['user']['raw']['f1Mean'] == vowel_measurement['mid_hz'][0]
     assert formants['user']['raw']['f2Mean'] == vowel_measurement['mid_hz'][1]
+    # 用户轨迹：韵母区间内有效跨度 11 点等时采样（测量层 trajectory_hz），
+    # global 统计 z 归一化（与 mid_z 同口径）
+    trajectory = formants['userTrajectory']
+    assert trajectory is not None and trajectory['vowel'] == 'a'
+    points = trajectory['points']
+    assert len(points) == 11
+    measured_traj = vowel_measurement['trajectory_hz']
+    assert [p['t'] for p in points] == [round(t, 3) for t in measured_traj['t']]
+    f1_hz, f2_hz = measured_traj['F1_hz'], measured_traj['F2_hz']
+    for i, p in enumerate(points):
+        if f1_hz[i] is None or f2_hz[i] is None:
+            assert p['f1'] is None and p['f2'] is None
+        else:
+            z1, z2 = vowel_stats.z_score([f1_hz[i], f2_hz[i]], [550.0, 1500.0], [150.0, 400.0])
+            assert p['f1'] == round(float(z1), 2)
+            assert p['f2'] == round(float(z2), 2)
+        assert p['f1Hz'] == f1_hz[i] and p['f2Hz'] == f2_hz[i]
     # 偏差 = z 空间马氏距离（参考侧有协方差）
     ref_v, overall = V2_SPEAKER_SPACE["a"], V2_SPEAKER_SPACE["overall"]
     covariance = [[(ref_v["f1Std"] / overall["f1Std"]) ** 2, 0.0],
@@ -292,6 +376,62 @@ def test_formants_not_available_with_unreliable_measurement(monkeypatch, tmp_pat
                            snapshot_vowel_space=USER_VOWEL_SPACE)
     assert result['formants']['status'] == 'not_available'
     assert '测量不可靠' in result['formants']['note']
+
+
+# ---------------- 复合韵母关：轨迹报告 ----------------
+
+def _compound_run(monkeypatch, tmp_path, samples, *, reference=REFERENCE_TRAJECTORY,
+                  snapshot=USER_VOWEL_SPACE):
+    return _run_pipeline(monkeypatch, tmp_path, samples,
+                         level_content=_compound_level_content(reference),
+                         snapshot_vowel_space=snapshot,
+                         level_layer='final', target_sound='ai',
+                         pinyin='ai1', final_label='ai')
+
+
+def test_compound_formants_ok_carries_trajectories(monkeypatch, tmp_path, a1_samples):
+    result = _compound_run(monkeypatch, tmp_path, a1_samples)
+    formants = result['formants']
+    assert formants['status'] == 'ok'
+    assert formants['space'] == 'personal_z'
+    # 元音正中点是滑动过渡区：不下发单点与偏差，formant_deviation 不激活
+    assert formants['user'] is None
+    assert formants['deviation'] is None
+    assert formants.get('referenceRegion') is None
+    assert all(p['tag'] != 'formant_deviation' for p in result['phenomena'])
+    assert '轨迹' in formants['note']
+    # 参考侧为关卡预计算的基线轨迹（参考 z 空间），原样透传
+    assert formants['referenceTrajectory'] == REFERENCE_TRAJECTORY
+    # 用户轨迹：11 点等时、时间升序、与测量层韵母区间轨迹数组同源
+    trajectory = formants['userTrajectory']
+    assert trajectory['vowel'] == 'ai'
+    points = trajectory['points']
+    assert len(points) == 11
+    assert [p['t'] for p in points] == sorted(p['t'] for p in points)
+    vowel_measurement = (result['pronunciationEvidence']['measurements']['learner']
+                         ['syllables'][0]['vowel'])
+    measured_traj = vowel_measurement['trajectory_hz']
+    assert [p['t'] for p in points] == [round(t, 3) for t in measured_traj['t']]
+    for i, p in enumerate(points):
+        assert p['f1Hz'] == measured_traj['F1_hz'][i]
+        assert p['f2Hz'] == measured_traj['F2_hz'][i]
+        if p['f1'] is not None:
+            z1, z2 = vowel_stats.z_score([p['f1Hz'], p['f2Hz']], [550.0, 1500.0], [150.0, 400.0])
+            assert p['f1'] == round(float(z1), 2)
+            assert p['f2'] == round(float(z2), 2)
+
+
+def test_compound_formants_not_available_without_reference(monkeypatch, tmp_path, a1_samples):
+    result = _compound_run(monkeypatch, tmp_path, a1_samples, reference=None)
+    assert result['formants']['status'] == 'not_available'
+    assert '参考韵母轨迹' in result['formants']['note']
+
+
+def test_compound_formants_not_available_without_calibration(monkeypatch, tmp_path, a1_samples):
+    result = _compound_run(monkeypatch, tmp_path, a1_samples, snapshot=None)
+    assert result['formants']['status'] == 'not_available'
+    assert '元音空间标定' in result['formants']['note']
+    assert result['formants'].get('userTrajectory') is None
 
 
 # ---------------- 评分管线 result.curve 携带标准参考 ----------------

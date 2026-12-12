@@ -541,6 +541,21 @@ def _reference_region(vowel_space: dict, vowel: str) -> dict | None:
             "points": [[round(float(x), 3), round(float(y), 3)] for x, y in vertices]}
 
 
+def _reference_trajectory(vowel_space: dict, vowel: str) -> dict | None:
+    """参考发音人复合韵母基线轨迹（seed._compute_speaker_baseline 的逐点统计）：
+    参考 overall 统计 z 空间的等时均值点列。基线无该韵母轨迹统计时返回 None，
+    不伪造替代参考。"""
+    traj = vowel_space.get(vowel) or {}
+    t, f1_z, f2_z = traj.get("t"), traj.get("f1Z"), traj.get("f2Z")
+    if not (traj.get("kind") == "trajectory" and t and f1_z and f2_z
+            and len(t) == len(f1_z) == len(f2_z)):
+        return None
+    return {"vowel": vowel,
+            "points": [{"t": round(float(ti), 3), "f1": round(float(z1), 3),
+                        "f2": round(float(z2), 3)}
+                       for ti, z1, z2 in zip(t, f1_z, f2_z)]}
+
+
 def compute_standard_curve(db: Session, content: dict) -> dict | None:
     """标准示范曲线：与用户录音同一条 F0 管线（filtered AC + 四步清洗 +
     degree 1-5 五度坐标），音域用参考
@@ -587,14 +602,21 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考元音区（单韵母关共振峰参考）：参考值一律 v2（含每元音标准差），
-    # 下发 67% 覆盖率的 z 空间置信椭圆顶点；缺标准差或样本不足时不下发参考区
-    # （结果侧共振峰对比按不可用处理，不用固定圆替代）。
+    # 参考侧（共振峰）：单韵母关下发参考元音区——参考值一律 v2（含每元音标准差），
+    # 67% 覆盖率的 z 空间置信椭圆顶点，缺标准差或样本不足时不下发参考区（结果侧
+    # 按不可用处理，不用固定圆替代）；复合韵母关稳态参考区语义不成立，改下发
+    # 参考发音人的基线滑动轨迹（参考 z 空间等时均值点列），无统计时不下发。
+    from app.acoustics.imagery.common import final_type
+
     reference_region = None
+    reference_trajectory = None
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
     if vowel_space:
-        reference_region = _reference_region(vowel_space, target_vowel)
+        if final_type(target_vowel) == "diphthong":
+            reference_trajectory = _reference_trajectory(vowel_space, target_vowel)
+        else:
+            reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
         "algorithmVersion": acx.ALGORITHM_VERSION,
@@ -606,6 +628,8 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     }
     if reference_region:
         curve["referenceRegion"] = reference_region
+    if reference_trajectory:
+        curve["referenceTrajectory"] = reference_trajectory
     return curve
 
 

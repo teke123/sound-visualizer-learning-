@@ -18,6 +18,7 @@ import {
   VOWEL_GLIDES_FALLING,
   VOWEL_GLIDES_RISING,
   VOWEL_POSITIONS,
+  isPureVowelFinal,
   matchLevel,
   splitPinyinSyllable,
   stripToneMarks,
@@ -106,6 +107,32 @@ describe('拼音解析', () => {
     expect(stripToneMarks('nǚ')).toBe('nü')
     expect(toneNumberOf('má')).toBe(2)
     expect(toneNumberOf('ma')).toBe(0)
+  })
+})
+
+describe('纯元音韵母判定（isPureVowelFinal）', () => {
+  it('单韵母（layer vowel 的 seed 键）与 er 为纯元音', () => {
+    for (const key of ['a', 'o', 'e', 'i', 'u', 'ü', 'er']) {
+      expect(isPureVowelFinal(key), key).toBe(true)
+    }
+  })
+
+  it('复韵母（layer final 构造的 compound final）为纯元音：实时元音空间适用', () => {
+    for (const key of ['ai', 'ei', 'ao', 'ou', 'ia', 'ie', 'iao', 'iou', 'ua', 'uo', 'uai', 'uei', 'üe']) {
+      expect(isPureVowelFinal(key), key).toBe(true)
+    }
+  })
+
+  it('鼻韵尾关（layer final 的 seed 键）不算纯元音，不给 vowel focus', () => {
+    for (const key of ['an', 'ang', 'en', 'eng', 'in', 'ing', 'ong', 'ian', 'iang', 'uen', 'ün', 'iong']) {
+      expect(isPureVowelFinal(key), key).toBe(false)
+    }
+  })
+
+  it('未知键与整音节 targetSound 返回 false', () => {
+    expect(isPureVowelFinal('mā')).toBe(false)
+    expect(isPureVowelFinal('b')).toBe(false)
+    expect(isPureVowelFinal('')).toBe(false)
   })
 })
 

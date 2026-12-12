@@ -6,6 +6,7 @@
 
 包含：
 - LEVELS：全部关卡（L01 起按顺序编号，随内容制作逐步追加；
+  复韵母层 L40–L43：ai/ei/ao/ou，内容占位、构形配 VTL 剖面与音节动画；
   鼻韵母层 L34–L39：an/ang/en/eng/in/ing，内容占位、构形配 VTL 剖面与音节动画；
   拼读层以 ma 四声为例：L30 妈 mā / L31 麻 má / L32 马 mǎ / L33 骂 mà）
 - PHONEME_ARTICULATION_MEDIA：全音素发音媒体库（25 声母键 + 39 韵母键，
@@ -2360,14 +2361,247 @@ LEVELS = [
         "license": "内部演示授权",
         "changeNote": "初版",
     },
+    {
+        "id": "L40",
+        "order": 40,
+        "layer": "final",
+        "type": "复韵母",
+        "targetSound": "ai",
+        "pinyin": "ai",
+        "representativeChar": "哀",
+        "title": "复韵母 ai",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": ["L41"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L40_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L40_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L40-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": "L40_quiz_Q1",
+                "stimulusText": "哀 āi",
+                "stimulusStem": "ai1",
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": [
+            "占位练习步骤一：……",
+            "占位练习步骤二：……",
+            "占位练习步骤三：……",
+        ],
+        "professional": {
+            "description": "占位专业与声学说明。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：哀",
+            "evaluationText": "哀",
+            "evaluationPinyin": "ai1",
+            "evaluationStem": "ai1",
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "final_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "tone_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "missing_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "extra_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+            ],
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    },
+    {
+        "id": "L41",
+        "order": 41,
+        "layer": "final",
+        "type": "复韵母",
+        "targetSound": "ei",
+        "pinyin": "ei",
+        "representativeChar": "欸",
+        "title": "复韵母 ei",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": ["L40"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L41_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L41_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L41-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": "L41_quiz_Q1",
+                "stimulusText": "欸 ēi",
+                "stimulusStem": "ei1",
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": [
+            "占位练习步骤一：……",
+            "占位练习步骤二：……",
+            "占位练习步骤三：……",
+        ],
+        "professional": {
+            "description": "占位专业与声学说明。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：欸",
+            "evaluationText": "欸",
+            "evaluationPinyin": "ei1",
+            "evaluationStem": "ei1",
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "final_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "tone_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "missing_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "extra_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+            ],
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    },
+    {
+        "id": "L42",
+        "order": 42,
+        "layer": "final",
+        "type": "复韵母",
+        "targetSound": "ao",
+        "pinyin": "ao",
+        "representativeChar": "熬",
+        "title": "复韵母 ao",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": ["L43"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L42_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L42_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L42-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": "L42_quiz_Q1",
+                "stimulusText": "熬 áo",
+                "stimulusStem": "ao2",
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": [
+            "占位练习步骤一：……",
+            "占位练习步骤二：……",
+            "占位练习步骤三：……",
+        ],
+        "professional": {
+            "description": "占位专业与声学说明。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：熬",
+            "evaluationText": "熬",
+            "evaluationPinyin": "ao2",
+            "evaluationStem": "ao2",
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "final_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "tone_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "missing_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "extra_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+            ],
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    },
+    {
+        "id": "L43",
+        "order": 43,
+        "layer": "final",
+        "type": "复韵母",
+        "targetSound": "ou",
+        "pinyin": "ou",
+        "representativeChar": "欧",
+        "title": "复韵母 ou",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": ["L42"],
+        "articulation": {
+            "media": [],
+        },
+        "demos": [
+            {"ref": "L43_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": "L43_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": "L43-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": "L43_quiz_Q1",
+                "stimulusText": "欧 ōu",
+                "stimulusStem": "ou1",
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": [
+            "占位练习步骤一：……",
+            "占位练习步骤二：……",
+            "占位练习步骤三：……",
+        ],
+        "professional": {
+            "description": "占位专业与声学说明。",
+        },
+        "detection": {
+            "promptText": "请自然朗读：欧",
+            "evaluationText": "欧",
+            "evaluationPinyin": "ou1",
+            "evaluationStem": "ou1",
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": [
+                {"tag": "low_overall_score", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "final_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "tone_error", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "missing_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+                {"tag": "extra_syllable", "phenomenon": "占位现象。", "possibleCause": "占位原因。", "cue": "占位提示。", "practice": "占位短练习。"},
+            ],
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    },
 ]
 
 # ---------------- 关卡 VTL 发音媒体注入（任务 05） ----------------
 
 # 关卡 →（构型键, 演示音节或 None）。单韵母/声母关只保留该音素本体的静态构型剖面
 # （单韵母取韵腹稳态帧，声母取成阻/稳态主构型），syllable 为 None 不配构音动画；
-# 鼻韵母关（L34–L39）配韵腹构型剖面与整音节构音动画（与全音素库 _PHONEME_FINAL_DEMO 同口径，
-# in/ing 用零声母拼写 yin/ying）；L30–L33 拼读关的同类条目已并入上方 MA_ARTICULATION，不在此表。
+# 鼻韵母关（L34–L39）与复韵母关（L40–L43）配韵腹构型剖面与整音节构音动画（与全音素库
+# _PHONEME_FINAL_DEMO 同口径，in/ing 用零声母拼写 yin/ying）；L30–L33 拼读关的同类条目
+# 已并入上方 MA_ARTICULATION，不在此表。
 _VTL_LEVEL_DEMO = {
     "L01": ("final:a:1", None),
     "L02": ("final:o:1", None),
@@ -2404,6 +2638,10 @@ _VTL_LEVEL_DEMO = {
     "L37": ("final:eng:1", "eng"),
     "L38": ("final:in:1", "yin"),
     "L39": ("final:ing:1", "ying"),
+    "L40": ("final:ai:1", "ai"),
+    "L41": ("final:ei:1", "ei"),
+    "L42": ("final:ao:1", "ao"),
+    "L43": ("final:ou:1", "ou"),
 }
 
 for _item in LEVELS:

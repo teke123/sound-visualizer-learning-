@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from app import config
-from app.acoustics import analysis, f0_pipeline, transcode
+from app.acoustics import analysis, f0_pipeline, formants, transcode, vowel_stats
 from app.content import usecases as content_uc
 from app.content.models import (
     CalibrationTextRow, LevelConfusableRow, LevelRow, MediaAssetRow,
@@ -54,6 +54,18 @@ _VOWEL_ANCHOR_STEMS: dict[str, tuple[str, ...]] = {
     "u": ("wu1", "wu2", "wu4"),
     "ü": ("yu1", "yu2", "yu4"),
 }
+
+# 四个复合韵母 → 语料库纯复合韵母词干。基线按滑动轨迹统计（韵母区间 11 点
+# 等时 F1/F2，参考 overall z 空间逐点均值/标准差），稳态单点语义对复合韵母
+# 不成立；第三声低音区易带挤喉嗓音干扰共振峰，与单韵母锚点同样只取 1/2/4 声。
+_COMPOUND_VOWEL_STEMS: dict[str, tuple[str, ...]] = {
+    "ai": ("ai1", "ai2", "ai4"),
+    "ei": ("ei1", "ei2", "ei4"),
+    "ao": ("ao1", "ao2", "ao4"),
+    "ou": ("ou1", "ou2", "ou4"),
+}
+
+TRAJECTORY_POINTS = 11   # 韵母区间等时采样点数，与用户侧 measure.VOWEL_POSITIONS 同口径
 
 
 def _require_corpus_dir() -> Path:
@@ -219,9 +231,99 @@ def seed_articulation_media(db) -> None:
               f"（{', '.join(m.get('component', m.get('kind', 'media')) for m in media)}）")
 
 
-def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, float, dict]:
-    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space
-    （v2：每元音 F1/F2 均值与标准差 + 样本数，overall 统计，algorithmVersion）。"""
+def _select_vowel_ceiling(wav_path: Path, gender_key: str, vowel: str) -> float:
+    """单条元音录音的共振峰上限：有声 F0 中位数分档的性别默认为基础上限，
+    ±500 Hz 候选里按该单韵母的期望范围门控 + 轨迹平滑度寻优
+    （formants.select_ceiling，与用户侧测量/个人标定同一实现）。"""
+    import parselmouth
+
+    snd = parselmouth.Sound(str(wav_path))
+    track = f0_pipeline.extract_track_from_sound(snd)
+    voiced_f0 = track.f0[np.isfinite(track.f0)]
+    base = (formants.default_ceiling(float(np.median(voiced_f0)))
+            if voiced_f0.size else formants.CEILING_FEMALE_HZ)
+    fm = formants.to_formant_burg(snd, base)
+    times = np.asarray(fm.xs(), dtype=float)
+    frames = np.isfinite(formants.f0_nearest(track.times, track.f0, times))
+    ceiling, _, _, _ = formants.select_ceiling(
+        formants.burg_cache(snd), times, frames, base, vowel,
+        vowel_window=formants.vowel_expected_window(gender_key, vowel))
+    return ceiling
+
+
+def _sample_final_trajectory(fm: analysis.FormantResult, n: int = TRAJECTORY_POINTS,
+                             half_win: float = 0.010) -> list[tuple[float | None, float | None]]:
+    """最长有声段内 n 点等时 F1/F2（Hz）：每点取 ±half_win 内有效帧的中位数
+    （与用户侧测量层 formants_at 同窗口口径），缺测记 None。"""
+    t0, t1 = max(fm.vowel_segments, key=lambda seg: seg[1] - seg[0])
+    frames = [(fr["t"], fr["f1"], fr["f2"]) for fr in fm.frames if "f1" in fr and "f2" in fr]
+    samples: list[tuple[float | None, float | None]] = []
+    for i in range(n):
+        t = float(t0) + (i / (n - 1)) * (float(t1) - float(t0))
+        near = [(f1, f2) for ft, f1, f2 in frames if abs(ft - t) <= half_win]
+        if near:
+            samples.append((float(np.median([f1 for f1, _ in near])),
+                            float(np.median([f2 for _, f2 in near]))))
+        else:
+            samples.append((None, None))
+    return samples
+
+
+def _compound_vowel_baseline(corpus: Path, speaker_code: str, gender_key: str,
+                             vowel: str, stems: tuple[str, ...],
+                             overall: dict) -> dict | None:
+    """复合韵母基线轨迹：各 token 韵母区间 11 点等时 F1/F2 → 参考 overall z
+    空间逐点均值/标准差（content._reference_trajectory 与复合韵母关参考轨迹
+    的取数源）。共振峰上限走 select_ceiling 的复合韵母路径（无单韵母期望
+    范围门控，按 F2 带宽可信性 + 轨迹平滑度寻优）。某等时点全部 token 缺测
+    视为轨迹不完整，返回 None 不下发。"""
+    z_rows: list[list[tuple[float | None, float | None]]] = []
+    for stem in stems:
+        wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
+        ceiling = _select_vowel_ceiling(wav_path, gender_key, vowel)
+        fm = analysis.extract_formants(wav_path, max_formant=ceiling)
+        samples = _sample_final_trajectory(fm)
+        if not any(f1 is not None and f2 is not None for f1, f2 in samples):
+            continue
+        z_rows.append([
+            (None if f1 is None or f2 is None else
+             tuple(vowel_stats.z_score([f1, f2],
+                                       [overall["f1Mean"], overall["f2Mean"]],
+                                       [overall["f1Std"], overall["f2Std"]])))
+            for f1, f2 in samples])
+    if not z_rows:
+        return None
+    f1_z: list[float] = []
+    f2_z: list[float] = []
+    f1_std: list[float] = []
+    f2_std: list[float] = []
+    for i in range(TRAJECTORY_POINTS):
+        col = np.asarray([row[i] for row in z_rows
+                          if row[i] is not None], dtype=float)
+        if col.shape[0] == 0:
+            return None
+        f1_z.append(round(float(col[:, 0].mean()), 3))
+        f2_z.append(round(float(col[:, 1].mean()), 3))
+        f1_std.append(round(float(col[:, 0].std()), 3))
+        f2_std.append(round(float(col[:, 1].std()), 3))
+    return {"kind": "trajectory",
+            "t": [round(i / (TRAJECTORY_POINTS - 1), 3) for i in range(TRAJECTORY_POINTS)],
+            "f1Z": f1_z, "f2Z": f2_z, "f1StdZ": f1_std, "f2StdZ": f2_std,
+            "nSamples": len(z_rows)}
+
+
+def _compute_speaker_baseline(corpus: Path, speaker_code: str, gender: str) -> tuple[float, float, dict]:
+    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与元音空间 vowel_space：
+    六单韵母 v2 逐元音统计（F1/F2 均值与标准差 + 样本数，overall 统计），
+    外加四复合韵母的滑动轨迹统计（kind=trajectory，逐点 z 均值/标准差）。
+
+    元音共振峰上限与参考语料 speakers.json 同一口径（public/data/speakers.json，
+    由 references/vowel-space-prototype/dataprep/build_speakers_json.py 生成，
+    EXPECTED_F 与 formants.EXPECTED_FORMANT_HZ 同表）：每条 token 在性别基础
+    上限 ±500 Hz 内按「单韵母期望范围门控 + 轨迹平滑度」寻优（女声 [i] 在
+    固定上限 5500 Hz 及以下 F2 塌缩至 1900–2300 Hz，6000 Hz 才锁定真实 F2）。
+    DB 参考发音人基线与 speakers.json 两套数据面同源，改动口径必须两边同时
+    重算（speakers.json 用 build_speakers_json.py，DB 基线重跑本脚本）。"""
     hz_all: list[float] = []
     for stem in _PITCH_POOL_STEMS:
         wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
@@ -232,6 +334,7 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         raise RuntimeError(f"发音人 {speaker_code} 音域统计失败")
     f_lo, f_hi = rng
 
+    gender_key = "M" if gender == "male" else "F"
     vowel_space: dict = {}
     f1_all: list[float] = []
     f2_all: list[float] = []
@@ -240,7 +343,8 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         v_f2s: list[float] = []
         for stem in stems:
             wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
-            fm = analysis.extract_formants(wav_path)
+            ceiling = _select_vowel_ceiling(wav_path, gender_key, vowel)
+            fm = analysis.extract_formants(wav_path, max_formant=ceiling)
             stats = analysis.formant_stats_in_segments(
                 fm, fm.vowel_segments, transcode.read_pcm_samples(wav_path))
             if stats:
@@ -263,6 +367,13 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         "f1Std": round(float(np.std(f1_all)), 1) or 1.0,
         "f2Std": round(float(np.std(f2_all)), 1) or 1.0,
     }
+    # 复合韵母轨迹统计放在 overall 之后：z 归一化用六单韵母锚点的 overall 统计，
+    # 复合韵母不进入 overall（锚点口径保持纯单韵母）
+    for vowel, stems in _COMPOUND_VOWEL_STEMS.items():
+        baseline = _compound_vowel_baseline(corpus, speaker_code, gender_key,
+                                            vowel, stems, vowel_space["overall"])
+        if baseline is not None:
+            vowel_space[vowel] = baseline
     vowel_space["algorithmVersion"] = config.ALGORITHM_VERSION
     return f_lo, f_hi, vowel_space
 
@@ -287,7 +398,7 @@ def seed_reference_speakers(db, corpus: Path) -> dict[str, str]:
 
     speakers: dict[str, str] = {}
     for code, display_name, gender, _ in CORPUS_SPEAKERS:
-        f_lo, f_hi, vowel_space = _compute_speaker_baseline(corpus, code)
+        f_lo, f_hi, vowel_space = _compute_speaker_baseline(corpus, code, gender)
         row = ReferenceSpeakerRow(
             id=new_id("spk_"), name=display_name, gender=gender,
             f_lo=f_lo, f_hi=f_hi,

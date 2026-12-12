@@ -28,6 +28,8 @@ practice 是页面上的发音要领。禁止重复通用说明中的标准定�
 
 先听录音，再用波形和语谱图核对。对齐边界、音高、共振峰、事件位置和声学数值都由程序自动估计，可能有误。归一化依赖自动测量和个人标定，也可能有误。它们仅供辅助；如果与录音或底图不符，可以忽略。有疑问的追踪结果及其归一化版本不能互相印证。
 
+automaticMeasurements 的韵母条目给出 F1/F2 中点值、稳态中位数（Hz）与个人元音空间 z 值；vowelComparison 是韵母中点 z 值相对参考发音人元音区的位置，deviation 为 z 空间偏差。没有稳态参考区的关卡（如复韵母）的韵母条目另带 trajectoryLengthHz、trajectoryAngleDegree、f2SlopeHzPerMs 动态轨迹特征，反映发音过程中的滑动动程。这些数据与 phenomena 里的 deviation 同样仅供辅助，可能有误。
+
 能辨认具体偏差时，返回 explained。analysis 用一句话描述本次录音中听到或看到的偏差；nextAction 给一个下一遍就能做的调整。可以建议怎样动舌或调整口型，但不要把录音无法确认的动作写成事实。
 
 录音质量不足、可用证据不足，或证据矛盾且无法消解时，返回 unable_to_assess，选择最贴切的 reasonCode，不写分析或建议。逐项判断，一项无法判断不影响其他项。
@@ -41,11 +43,12 @@ class AdviceRequest:
     context: dict
     targets: dict[str, dict]
     parts_by_index: dict[int, set[str]]
+    formants: dict | None = None   # 结果侧共振峰对比报告（_formants_report），供韵母数值与参考区
 
 
 def plan_request(provider, detection: dict, practice: list[str], *, phenomena: list[dict],
                  score: dict | None, level_layer: str, target_sound: str | None,
-                 dialect: str | None) -> AdviceRequest | None:
+                 dialect: str | None, formants: dict | None) -> AdviceRequest | None:
     """Use explicit phone results; missing diagnostics do not count as passed.
 
     音节/词层 dp_message 非 0（漏/增/回/替整个音节）时部位判定不可信，
@@ -107,12 +110,13 @@ def plan_request(provider, detection: dict, practice: list[str], *, phenomena: l
         "syllables": syllables,
         "practice": practice,
         "phenomena": [{"tag": p["tag"], "description": p["description"],
-                       "syllable": p.get("syllable")} for p in phenomena],
+                       "syllable": p.get("syllable"), "deviation": p.get("deviation")}
+                      for p in phenomena],
         "score": score,
         "level": {"layer": level_layer, "targetSound": target_sound},
         "dialectBackground": dialect,
     }
-    return AdviceRequest(context, targets, parts_by_index)
+    return AdviceRequest(context, targets, parts_by_index, formants)
 
 
 def response_schema(targets: dict[str, dict]) -> dict:
@@ -145,17 +149,44 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
     model = os.environ["LLM_PRONUNCIATION_MODEL"].strip()
     key = os.environ["LLM_PRONUNCIATION_API_KEY"].strip()
     context = dict(request.context)
+    report = request.formants or {}
+    if report:
+        # 只带参考区中心与偏差，椭圆顶点不下发（省 token，模型也用不上）
+        comparison = {"status": report["status"]}
+        if report.get("note"):
+            comparison["note"] = report["note"]
+        if report.get("status") == "ok":
+            comparison.update(space=report["space"], user=report["user"],
+                              referenceRegion={"center": report["referenceRegion"]["center"]},
+                              deviation=report["deviation"])
+        context["vowelComparison"] = comparison
     if measured is not None:
         numbers = []
+        # 复韵母等无稳态参考区语义的关卡：韵母条目改带动态轨迹特征
+        trajectory = "referenceRegion" not in report
         for index, parts in request.parts_by_index.items():
             s = measured.syllables[index]
             consonant = s["consonant"] or {}
             if "initial" in parts and s["reliability"]["vot"]:
                 numbers.append({"syllableIndex": index, "estimatedVotMs": consonant["vot_ms"],
                                 "intervalSec": [consonant["release_s"], consonant["voicing_onset_s"]]})
+            if "final" in parts and s["reliability"]["vowel"]:
+                vowel = s["vowel"]
+                entry = {"syllableIndex": index, "vowelLabel": s["final"]["label"],
+                         "f1MidHz": vowel["mid_hz"][0], "f2MidHz": vowel["mid_hz"][1],
+                         "f1SteadyHz": vowel["steady_hz"][0], "f2SteadyHz": vowel["steady_hz"][1]}
+                mid_z = vowel.get("mid_z")
+                if mid_z is not None:
+                    entry.update(f1MidZ=mid_z[0], f2MidZ=mid_z[1])
+                if trajectory:
+                    entry.update(trajectoryLengthHz=vowel.get("trajectory_length_hz"),
+                                 trajectoryAngleDegree=vowel.get("trajectory_angle_degree"),
+                                 f2SlopeHzPerMs=(s["nasal_coda"] or {}).get("F2_slope_hz_per_ms"))
+                numbers.append(entry)
         if numbers:
             context["automaticMeasurements"] = numbers
-    png = render_advice(measured, request.parts_by_index) if measured is not None else None
+    region = report["referenceRegion"] if report.get("status") == "ok" else None
+    png = render_advice(measured, request.parts_by_index, region) if measured is not None else None
     response = generate_json(
         SYSTEM_PROMPT, json.dumps(context, ensure_ascii=False, allow_nan=False), path, png,
         schema=response_schema(request.targets), model=model, api_key=key, base_url=base,

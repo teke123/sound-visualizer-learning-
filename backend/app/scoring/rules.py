@@ -398,6 +398,7 @@ def build_phenomena_and_four_steps(
             "tag": "formant_deviation", "syllable": None,
             "position": {"syllableIndex": None, "part": "final"},
             "description": "元音的位置离标准参考区较远（舌位/开口度差别）",
+            "deviation": formant_deviation,
         })
     score = _score_breakdown(provider) if "score" in allowed else None
     if score is not None and score["overall"] < 60:

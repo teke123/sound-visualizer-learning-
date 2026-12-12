@@ -157,6 +157,26 @@ def test_four_formants_and_bandwidths_are_reported(pa):
     assert 'bandwidth_null' in metadata
 
 
+@pytest.fixture(scope='module')
+def ai4():
+    aln = load_alignment(CORPUS / '对齐结果' / 'alignment.json')['ai4_FV1.wav']
+    return analyze(load_recording(CORPUS / '样本' / 'FV1' / aln.file, aln))
+
+
+def test_final_trajectory_tracks_diphthong_glide(ai4):
+    """韵母区间滑动轨迹（vowel.trajectory_hz）：取未平滑轨迹按有效帧跨度等时
+    采样（与参考语料 speakers.json 同口径）。ai 的滑动语义 = F1 下降、F2 上升，
+    起止点齐备；平滑轨迹会滞后快速滑移，不得用于轨迹采样。"""
+    s = ai4.syllables[0]
+    traj = s['vowel']['trajectory_hz']
+    assert traj is not None and traj['t'][0] == 0.0 and traj['t'][-1] == 1.0
+    assert traj['t'] == sorted(traj['t']) and len(traj['F1_hz']) == 11
+    pairs = [(f1, f2) for f1, f2 in zip(traj['F1_hz'], traj['F2_hz']) if None not in (f1, f2)]
+    assert len(pairs) >= 9
+    assert pairs[-1][0] < pairs[0][0]   # a → i：F1 下降
+    assert pairs[-1][1] > pairs[0][1]   # a → i：F2 上升
+
+
 def test_formant_feature_frames_carry_f4_and_bandwidths(pa, tmp_path):
     path = tmp_path/'a.wav'
     wav(path, pa.rec.x)
@@ -255,7 +275,7 @@ def test_personal_vowel_space_anchor_entry():
         rec = _sustained_recording(formants)
         recordings[vowel] = [rec, deepcopy(rec)]
     space = calibrate_vowel_space(recordings)
-    assert space['algorithmVersion'] == 'personal-anchors-v3'
+    assert space['algorithmVersion'] == 'personal-anchors-v4'
     assert 4500 <= space['speaker_max_formant'] <= 5500   # 合成基频 130 Hz → 男声上限
     anchors = space['anchors']
     assert anchors['a']['f1Median'] > anchors['i']['f1Median']
@@ -281,7 +301,8 @@ def test_personal_vowel_space_anchor_entry():
     sample = analyze(load_recording(CORPUS/'样本/FV1'/name, alignments[name],
                                     vowel_norm=space, formant_ceiling_hz=space['speaker_max_formant'],
                                     signal_quality=QUALITY))
-    assert sample.formant_ceiling == space['speaker_max_formant']
+    # 个人标定上限作为测量上限寻优的基础（±500 Hz）
+    assert abs(sample.formant_ceiling - space['speaker_max_formant']) <= 500
     assert sample.syllables[0]['vowel']['mid_z'] is not None
     assert any(image['name'] == 'P02_tone_vowel_norm.png' for image in build_bundle(sample)['images'])
 

@@ -4,9 +4,13 @@
  *
  * - 声调/韵母关（focus='pitch'）主视图为 F0 音高轨迹（半音纵轴，带五度刻度），
  *   声母关（focus='onset'')主视图为时域能量包络，清音送气/摩擦段按谱重心配色；
- *   单韵母关（focus='vowel'）主视图为元音空间（F1–F2 共振峰空间）：参考光斑 +
- *   实时小球 + 短尾迹，小球取最近有效帧，清晰度不足或静音/清辅音段置灰；
- * - 录音中滚动显示最近 4 秒；停止后整段轨迹定格，供本地试听时画播放游标回看；
+ *   纯元音韵母关（单韵母与 ai/ao 等复韵母，focus='vowel'）主视图为
+ *   RealtimeVowelSpace 元音空间：Hz / Bark
+ *   差值 / Lobanov z / 个人空间四种口径随时切换，实时发音点 + 渐隐尾迹；
+ * - 本组件持有元音追踪 Worker 与帧流展示态（尾迹、当前点、Lobanov 累积统计），
+ *   无效帧（静音/未过门限）保持末值并让置信度线性衰减；
+ * - 声调/声母关：录音中滚动显示最近 4 秒；停止后整段轨迹定格，供本地试听时
+ *   画播放游标回看；
  * - PCM 经 AudioWorklet 采集、Worker 按固定采样步长分析；rAF 只负责绘制。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -23,24 +27,24 @@ import {
   type AcousticFrame,
   type ToneValue,
 } from '@/utils/realtimeAcoustics'
-import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
 import type { RealtimeTrackFrame, VowelTrackingReply } from '@/workers/vowelTracking.worker'
+import RealtimeVowelSpace from '@/components/RealtimeVowelSpace.vue'
 import {
-  DEFAULT_VOWEL_VIEW,
-  MANDARIN_VOWEL_REFS,
-  f1ToFraction,
-  f2ToFraction,
-  fractionToCanvas,
-  isInView,
-  linearTicks,
-  type VowelViewRange,
-} from '@/renderers/vowelSpace'
+  HOLD_LAST_MS,
+  RunningStats,
+  type LobanovStats,
+  type PersonalLobanovStats,
+  type RealtimeFrame,
+} from '@/utils/realtimeSpace'
+import { computeAnchorLobanovModel, type VowelTemplatePoint } from '@/utils/vowelSpaceStats'
+import { loadSpeakers } from '@/data/corpus'
+import type { VowelSpaceGlobalStats } from '@/api'
 
 const props = withDefaults(
   defineProps<{
     /** 录音进行中；false 时定格整段回看 */
     active: boolean
-    /** 主视图：声调/韵母关 'pitch'，声母关 'onset'（包络为主），单韵母关 'vowel'（元音空间） */
+    /** 主视图：声调/韵母关 'pitch'，声母关 'onset'（包络为主），纯元音韵母关 'vowel'（元音空间） */
     focus?: 'pitch' | 'onset' | 'vowel'
     /** 本关目标调型（可从关卡 pinyin 声调符号推导）；无则不画五度刻度 */
     targetTone?: ToneValue | null
@@ -49,8 +53,10 @@ const props = withDefaults(
     /** 试听播放游标（秒）；仅定格回看时生效 */
     playheadSec?: number | null
     takeDurationSec?: number | null
+    /** 个人锚点全局统计（vowelSpaceGlobal）：实时元音空间个人口径 z 映射（未标定 null） */
+    anchors?: VowelSpaceGlobalStats | null
   }>(),
-  { focus: 'pitch', targetTone: null, rangeHz: null, playheadSec: null, takeDurationSec: null },
+  { focus: 'pitch', targetTone: null, rangeHz: null, playheadSec: null, takeDurationSec: null, anchors: null },
 )
 
 const recorder = useRecorderStore()
@@ -76,6 +82,33 @@ const vowelPillText = computed(() =>
   currentVowel.value ? `${Math.round(currentVowel.value.f1Hz)} / ${Math.round(currentVowel.value.f2Hz)} Hz` : '—',
 )
 
+/* ------------------------------ 个人空间映射与语料模板 ------------------------------ */
+
+/** 服务端 vowelSpaceGlobal → 锚点口径 z 映射统计量（未标定 null） */
+const personalStats = computed<PersonalLobanovStats | null>(() => {
+  const anchors = props.anchors
+  if (!anchors) return null
+  return { mean1: anchors.mean1, std1: anchors.std1, mean2: anchors.mean2, std2: anchors.std2 }
+})
+
+/** 语料 z 空间元音模板（个人空间参考图层；语料文件应用内只取一次） */
+const vowelTemplates = ref<VowelTemplatePoint[]>([])
+
+watch(
+  () => props.focus,
+  (focus) => {
+    if (focus !== 'vowel' || vowelTemplates.value.length > 0) return
+    loadSpeakers()
+      .then((file) => {
+        vowelTemplates.value = computeAnchorLobanovModel(file).templates
+      })
+      .catch(() => {
+        // 语料加载失败：个人空间模板层缺失，实时点与映射不受影响
+      })
+  },
+  { immediate: true },
+)
+
 const volumeText = computed(
   () => ({ quiet: '音量偏轻，凑近一点', ok: '音量适中', loud: '爆音！离麦克风远一点' })[volumeLevel.value],
 )
@@ -89,11 +122,18 @@ let unsubscribePcm: (() => void) | null = null
 /** 元音追踪 worker 与其状态（仅 focus='vowel' 启动） */
 let vowelWorker: Worker | null = null
 let unsubscribeVowelPcm: (() => void) | null = null
-/** 有效元音帧（整段保留：录音中作短尾迹，定格后回看全程轨迹） */
-let vowelFrames: RealtimeTrackFrame[] = []
-/** 最近一帧未过置信门限（静音/清辅音）：小球保持位置并置灰 */
-let vowelLatestInvalid = false
+/** 元音帧展示态：全程尾迹（画布按 active 取窗）+ 当前点 + Lobanov 累积统计 */
+const vowelTrail: RealtimeFrame[] = []
+const vowelCurrent = ref<RealtimeFrame | null>(null)
+const vowelStats = ref<LobanovStats>({ mean1: 0, std1: 0, mean2: 0, std2: 0 })
+const vowelF1Stats = new RunningStats()
+const vowelF2Stats = new RunningStats()
+/** 尾迹采样间隔（毫秒）：追踪帧率约 50Hz，80ms 取一点足够平滑 */
+const TRAIL_POINT_INTERVAL_MS = 80
 let vowelHeaderAt = 0
+/** 无效帧保持末值的置信度衰减基准（与 demo RealtimePage 同一口径） */
+let vowelLastValidAt = 0
+let vowelLastValidClarity = 0
 let pitchWindow = new AdaptivePitchWindow()
 let rafHandle: number | null = null
 let lastFrameT = 0
@@ -110,13 +150,62 @@ function resetSession(): void {
   currentHz.value = null
   centroidLabel.value = null
   volumeLevel.value = 'ok'
-  vowelFrames = []
-  vowelLatestInvalid = false
+  vowelTrail.length = 0
+  vowelCurrent.value = null
+  vowelF1Stats.reset()
+  vowelF2Stats.reset()
+  vowelStats.value = { mean1: 0, std1: 0, mean2: 0, std2: 0 }
   vowelHeaderAt = 0
+  vowelLastValidAt = 0
   currentVowel.value = null
 }
 
 /* ------------------------------ 实时元音追踪 ------------------------------ */
+
+/**
+ * 接收追踪帧并维护展示态（移植自原型 RealtimePage.acceptFrames）：
+ * 无效帧保持末值圆点并让置信度随时间线性衰减，超过保持时长后隐藏；
+ * 有效帧按采样间隔入尾迹、刷新当前点并累积 Lobanov 统计。
+ */
+function acceptVowelFrames(framesIn: Array<RealtimeTrackFrame | null>): void {
+  const now = performance.now()
+  for (const frame of framesIn) {
+    if (frame === null) {
+      const held = vowelCurrent.value
+      if (held) {
+        const age = now - vowelLastValidAt
+        if (age <= HOLD_LAST_MS) {
+          const decay = 1 - Math.max(age, 0) / HOLD_LAST_MS
+          vowelCurrent.value = { ...held, clarity: vowelLastValidClarity * decay, wallMs: now }
+        } else {
+          vowelCurrent.value = null
+        }
+      }
+      continue
+    }
+    const received: RealtimeFrame = {
+      wallMs: now,
+      f1Hz: frame.f1Hz,
+      f2Hz: frame.f2Hz,
+      f3Hz: frame.f3Hz,
+      clarity: frame.clarity,
+    }
+    const lastTrailPoint = vowelTrail.at(-1)
+    if (!lastTrailPoint || now - lastTrailPoint.wallMs >= TRAIL_POINT_INTERVAL_MS) vowelTrail.push(received)
+    vowelCurrent.value = received
+    vowelLastValidAt = now
+    vowelLastValidClarity = frame.clarity
+    vowelF1Stats.push(frame.f1Hz)
+    vowelF2Stats.push(frame.f2Hz)
+    if (now - vowelHeaderAt > 120) {
+      vowelHeaderAt = now
+      currentVowel.value = { f1Hz: frame.f1Hz, f2Hz: frame.f2Hz }
+    }
+  }
+  const s1 = vowelF1Stats.stats
+  const s2 = vowelF2Stats.stats
+  vowelStats.value = { mean1: s1.mean, std1: s1.std, mean2: s2.mean, std2: s2.std }
+}
 
 function stopVowelWorker(): void {
   unsubscribeVowelPcm?.()
@@ -133,26 +222,12 @@ function startVowelWorker(sampleRate: number): void {
   worker.onmessage = ({ data }: MessageEvent<VowelTrackingReply>) => {
     if (vowelWorker !== worker) return
     if (data.type === 'flushed') {
-      // 录音尾段已消费完：定格前收尾（worker 返回 flushed 后自行终止）
+      // 录音尾段已消费完（worker 返回 flushed 后自行终止）
       stopVowelWorker()
-      draw()
       return
     }
     emit('vowel-frames', data.frames)
-    for (const frame of data.frames) {
-      if (frame === null) {
-        vowelLatestInvalid = true
-        continue
-      }
-      vowelLatestInvalid = false
-      vowelFrames.push(frame)
-    }
-    const now = performance.now()
-    if (now - vowelHeaderAt > 120) {
-      vowelHeaderAt = now
-      const latest = vowelFrames.at(-1)
-      currentVowel.value = latest ? { f1Hz: latest.f1Hz, f2Hz: latest.f2Hz } : null
-    }
+    acceptVowelFrames(data.frames)
   }
   // PCM 复制转发（不转移所有权）：本订阅仍先于分析 Worker 注册，理由同上。
   unsubscribeVowelPcm = recorder.subscribePcm((samples, startSample) => {
@@ -256,11 +331,7 @@ function draw(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, cssW, cssH)
 
-  // 元音空间主视图：录音未开始也先铺参考系，元音轨迹随后叠加
-  if (props.focus === 'vowel') {
-    drawVowelSpace(ctx)
-    return
-  }
+  // 元音空间主视图由 RealtimeVowelSpace 组件自绘，本画布只负责音高/包络视图
 
   if (frames.length === 0) {
     ctx.fillStyle = COLOR.text
@@ -429,164 +500,6 @@ function drawEnvelopeLane(
   }
 }
 
-/* ------------------------------ 元音空间主视图 ------------------------------ */
-
-/** 元音视图配色：沿用本画布暖色 token——参考光斑琥珀、实时小球品牌红 */
-const VOWEL_COLOR = {
-  frame: '#e3d3b8',
-  grid: '#f0e3cf',
-  text: '#a89078',
-  ink: '#7c6a52',
-  refGlow: 'rgba(201, 135, 70, 0.32)',
-  refGlowEdge: 'rgba(201, 135, 70, 0)',
-  refCore: 'rgba(169, 111, 51, 0.8)',
-  trailLine: 'rgba(203, 58, 46, 0.3)',
-  ball: '#cb3a2e',
-  ballHalo: 'rgba(203, 58, 46, 0.4)',
-  ballGray: '#a89078',
-  ballGrayHalo: 'rgba(168, 144, 120, 0.24)',
-} as const
-
-/** 录音中尾迹时间窗（秒）：只画最近一段，避免整段轨迹糊满参考系；定格后回看全程 */
-const VOWEL_TRAIL_SEC = 0.9
-
-const VOWEL_MARGIN = { left: 38, right: 18, top: 16, bottom: 30 }
-
-function drawVowelSpace(ctx: CanvasRenderingContext2D): void {
-  const range: VowelViewRange = DEFAULT_VOWEL_VIEW
-  const plot = {
-    left: VOWEL_MARGIN.left,
-    top: VOWEL_MARGIN.top,
-    width: cssW - VOWEL_MARGIN.left - VOWEL_MARGIN.right,
-    height: cssH - VOWEL_MARGIN.top - VOWEL_MARGIN.bottom,
-  }
-  const xOf = (f2: number) => fractionToCanvas(f2ToFraction(f2, range, 'linear'), 0, plot).x
-  const yOf = (f1: number) => fractionToCanvas(0, f1ToFraction(f1, range, 'linear'), plot).y
-
-  // 绘图区边框与网格刻度
-  ctx.strokeStyle = VOWEL_COLOR.frame
-  ctx.lineWidth = 1.2
-  ctx.strokeRect(plot.left, plot.top, plot.width, plot.height)
-  ctx.strokeStyle = VOWEL_COLOR.grid
-  ctx.lineWidth = 1
-  ctx.font = '10px system-ui, sans-serif'
-  ctx.fillStyle = VOWEL_COLOR.text
-  for (const tick of linearTicks(range.f1Min, range.f1Max, 200)) {
-    const y = yOf(tick)
-    ctx.beginPath()
-    ctx.moveTo(plot.left, y)
-    ctx.lineTo(plot.left + plot.width, y)
-    ctx.stroke()
-    ctx.textAlign = 'right'
-    ctx.fillText(String(tick), plot.left - 5, y + 3)
-  }
-  for (const tick of linearTicks(range.f2Min, range.f2Max, 500)) {
-    const x = xOf(tick)
-    ctx.beginPath()
-    ctx.moveTo(x, plot.top)
-    ctx.lineTo(x, plot.top + plot.height)
-    ctx.stroke()
-    ctx.textAlign = 'center'
-    ctx.fillText(String(tick), x, plot.top + plot.height + 14)
-  }
-
-  // 轴标题（语音学方向：横轴舌位前后、纵轴舌位高低）
-  ctx.fillStyle = VOWEL_COLOR.text
-  ctx.textAlign = 'center'
-  ctx.font = '10.5px system-ui, sans-serif'
-  ctx.fillText('F2 (Hz) · 左前 → 右后', plot.left + plot.width / 2, cssH - 6)
-  ctx.save()
-  ctx.translate(11, plot.top + plot.height / 2)
-  ctx.rotate(-Math.PI / 2)
-  ctx.fillText('F1 (Hz) · 上闭 → 下开', 0, -4)
-  ctx.restore()
-
-  // 参考元音光斑 + IPA 标签（数值来自 vowelSpace.ts 烘焙参考点）
-  for (const ref of MANDARIN_VOWEL_REFS) {
-    if (!isInView(ref, range)) continue
-    const x = xOf(ref.f2Hz)
-    const y = yOf(ref.f1Hz)
-    const glow = ctx.createRadialGradient(x, y, 1, x, y, 15)
-    glow.addColorStop(0, VOWEL_COLOR.refGlow)
-    glow.addColorStop(1, VOWEL_COLOR.refGlowEdge)
-    ctx.fillStyle = glow
-    ctx.beginPath()
-    ctx.arc(x, y, 15, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = VOWEL_COLOR.refCore
-    ctx.beginPath()
-    ctx.arc(x, y, 2.6, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = VOWEL_COLOR.ink
-    ctx.font = '11.5px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(ref.ipa, x, y - 8)
-  }
-
-  // 实时尾迹：彗星尾样式——细连线 + 按新近度衰减透明度的点；定格后展示整段
-  const latest = vowelFrames.at(-1)
-  if (latest) {
-    const tStart = props.active ? latest.t - VOWEL_TRAIL_SEC : Number.NEGATIVE_INFINITY
-    const pts: Array<{ x: number; y: number } | null> = []
-    for (const frame of vowelFrames) {
-      if (frame.t < tStart) continue
-      pts.push(isInView(frame, range) ? { x: xOf(frame.f2Hz), y: yOf(frame.f1Hz) } : null)
-    }
-    ctx.strokeStyle = VOWEL_COLOR.trailLine
-    ctx.lineWidth = 1.5
-    ctx.lineJoin = 'round'
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    let started = false
-    for (const pt of pts) {
-      if (!pt) {
-        started = false
-        continue
-      }
-      if (started) ctx.lineTo(pt.x, pt.y)
-      else ctx.moveTo(pt.x, pt.y)
-      started = true
-    }
-    ctx.stroke()
-    for (let i = 0; i < pts.length; i += 1) {
-      const pt = pts[i]
-      if (!pt) continue
-      const alpha = 0.12 + 0.55 * ((i + 1) / pts.length)
-      ctx.fillStyle = `rgba(203, 58, 46, ${alpha.toFixed(3)})`
-      ctx.beginPath()
-      ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    // 实时小球：最近有效帧位置；清晰度不足或静音/清辅音段置灰（保持位置不跳动）
-    if (isInView(latest, range)) {
-      const gray = vowelLatestInvalid || latest.clarity < VOWEL_CLARITY_GATE
-      const x = xOf(latest.f2Hz)
-      const y = yOf(latest.f1Hz)
-      const haloColor = gray ? VOWEL_COLOR.ballGrayHalo : VOWEL_COLOR.ballHalo
-      const halo = ctx.createRadialGradient(x, y, 2, x, y, 17)
-      halo.addColorStop(0, haloColor)
-      halo.addColorStop(1, VOWEL_COLOR.refGlowEdge)
-      ctx.fillStyle = halo
-      ctx.beginPath()
-      ctx.arc(x, y, 17, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.globalAlpha = gray ? 0.85 : 1
-      ctx.fillStyle = gray ? VOWEL_COLOR.ballGray : VOWEL_COLOR.ball
-      ctx.beginPath()
-      ctx.arc(x, y, gray ? 4 : 5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.globalAlpha = 1
-    }
-  } else {
-    // 尚无有效共振峰：提示语
-    ctx.fillStyle = VOWEL_COLOR.text
-    ctx.font = '12px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(props.active ? '持续发元音，小球会落到对应的参考光斑附近' : '本次未录到有效元音', plot.left + plot.width / 2, plot.top + plot.height / 2)
-  }
-}
-
 /* ------------------------------ 生命周期与尺寸 ------------------------------ */
 
 let resizeObserver: ResizeObserver | null = null
@@ -611,7 +524,8 @@ watch(
       resetSession()
       startAnalysis()
       resize()
-      rafHandle = requestAnimationFrame(loop)
+      // 元音空间组件自带动画循环，本画布的 rAF 只服务音高/包络视图
+      if (props.focus !== 'vowel') rafHandle = requestAnimationFrame(loop)
     } else {
       draw() // 定格整段
     }
@@ -638,12 +552,9 @@ onBeforeUnmount(() => {
   resizeObserver = null
 })
 
-const ariaLabel = computed(() => {
-  if (props.focus === 'vowel') {
-    return props.active ? '实时声学反馈：元音空间共振峰位置' : '刚才录音的元音空间轨迹（已定格）'
-  }
-  return props.active ? '实时声学反馈：音高轨迹与音量' : '刚才录音的音高轨迹与音量（已定格）'
-})
+const ariaLabel = computed(() =>
+  props.active ? '实时声学反馈：音高轨迹与音量' : '刚才录音的音高轨迹与音量（已定格）',
+)
 </script>
 
 <template>
@@ -658,7 +569,18 @@ const ariaLabel = computed(() => {
       </span>
       <span v-if="centroidLabel" class="rt-pill centroid">{{ centroidLabel }}</span>
     </div>
-    <canvas ref="canvasEl" class="rt-canvas" :class="{ vowel: focus === 'vowel' }" :aria-label="ariaLabel"></canvas>
+    <!-- 元音空间主视图：四种口径切换 + 实时发音点 + 渐隐尾迹 + 定格回看 -->
+    <RealtimeVowelSpace
+      v-if="focus === 'vowel'"
+      :frames="vowelTrail"
+      :current="vowelCurrent"
+      :stats="vowelStats"
+      :active="active"
+      :personal="personalStats"
+      :templates="vowelTemplates"
+      :height="320"
+    />
+    <canvas v-else ref="canvasEl" class="rt-canvas" :aria-label="ariaLabel"></canvas>
     <p v-if="!active" class="rt-frozen-hint">已定格刚才的整段轨迹：点「试听」可见游标回放，不满意直接重录。</p>
   </div>
 </template>
@@ -703,9 +625,6 @@ const ariaLabel = computed(() => {
   height: 168px
   background: var(--vs-panel)
   border-radius: 8px
-  /* 元音空间是 vowel 模式的主视图：占满更高区域而非缩略图 */
-  &.vowel
-    height: 320px
 
 .rt-frozen-hint
   margin: 6px 0 0

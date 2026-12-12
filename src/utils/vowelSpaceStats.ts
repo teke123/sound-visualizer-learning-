@@ -278,3 +278,29 @@ export function computeAnchorLobanovModel(file: SpeakersFile): AnchorLobanovMode
   }
   return { speakers, templates }
 }
+
+export interface TemplateMatch {
+  key: VowelKey
+  label: string
+  /** 欧氏距离（z 空间，单位 σ） */
+  distSigma: number
+}
+
+/**
+ * 近邻模板反馈：z 点到 6 元音模板点的最近者与偏差（欧氏距离，σ 单位）。
+ * 移植自原型 src/realtime/anchorLobanov.ts 的 nearestTemplate；模型为 null
+ * 或无模板点时返回 null（调用方据实隐藏读数）。
+ */
+export function nearestTemplate(
+  model: Pick<AnchorLobanovModel, 'templates'> | null,
+  x: number,
+  y: number,
+): TemplateMatch | null {
+  if (!model || model.templates.length === 0) return null
+  let best: TemplateMatch | null = null
+  for (const template of model.templates) {
+    const dist = Math.hypot(x - template.x, y - template.y)
+    if (best === null || dist < best.distSigma) best = { key: template.key, label: template.label, distSigma: dist }
+  }
+  return best
+}

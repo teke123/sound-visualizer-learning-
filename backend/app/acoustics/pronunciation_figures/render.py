@@ -394,8 +394,13 @@ def _approximant(fig, a):
         lower.set(xlim=(0, end-origin), ylabel="电平 (dB)", xlabel="相对音节起点 (s)")
 
 
-def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
-    """Draw recorded signal separately from the requested automatic estimates."""
+def render_advice(a: Analysis, targets: dict[int, set[str]],
+                  region: dict | None = None) -> bytes | None:
+    """Draw recorded signal separately from the requested automatic estimates.
+
+    region 为参考元音区（personal_z 空间的 center/points）时，在归一化面板
+    按每个共振峰的椭圆范围画参考带与中心线（时间轴面板画不下椭圆本身）。
+    """
     selected = [(a.aln.syllables[i], a.syllables[i], parts) for i, parts in targets.items()]
     if not selected:
         return None
@@ -457,6 +462,15 @@ def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
                 ax.set_title("F1 blue, F2 red", loc="left", fontsize=9)
                 if normalized is not None:
                     normalized.set_ylabel("Personal F1/F2 (z)")
+                    if region is not None and region.get("center") and region.get("points"):
+                        vertices = np.asarray(region["points"], dtype=float)
+                        for k, color in enumerate(FORMANT_COLORS[:2]):
+                            normalized.axhspan(vertices[:, k].min(), vertices[:, k].max(),
+                                               color=color, alpha=.12, lw=0)
+                            normalized.axhline(region["center"][k], color=color, lw=1,
+                                               ls="--", alpha=.8)
+                        normalized.set_title("虚线=参考区中心，色带=参考区范围", loc="left",
+                                             fontsize=9)
             if tones:
                 ax = next(panels)
                 normalized = next(panels) if norm_tone else None

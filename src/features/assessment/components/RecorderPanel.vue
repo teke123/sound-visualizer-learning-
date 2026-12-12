@@ -4,7 +4,8 @@
  * 状态由 useAssessmentFlow 提供；录音中与已录制阶段常驻
  * RealtimeAcousticCanvas（实时 → 定格回看，试听时画播放游标）；
  * 上传与提交期间禁用按钮防重复提交；有未提交录音时 beforeunload 由流程挂载。
- * 单韵母关（focus='vowel'）且提供语料韵母键时，画布下方追加共振峰轨迹图：
+ * 纯元音韵母关（单韵母/复韵母，focus='vowel'）且提供语料韵母键时，画布下方
+ * 追加共振峰轨迹图：
  * 实时追踪帧与语料参考带（Lobanov 归一化，需个人锚点统计）同图对比。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -34,7 +35,7 @@ const props = defineProps<{
   recorderError: string | null
   /** 是否已登录：录音与结果都要落账号，未登录时入口直接改为「登录后录音」 */
   authenticated: boolean
-  /** 实时反馈主视图：声母关看包络，单韵母关看元音空间，其余看音高轨迹（FR-907 按关卡聚焦） */
+  /** 实时反馈主视图：声母关看包络，纯元音韵母关看元音空间，其余看音高轨迹（FR-907 按关卡聚焦） */
   focus?: 'pitch' | 'onset' | 'vowel'
   /** 本关目标调型（可推导时），画五度刻度 */
   targetTone?: ToneValue | null
@@ -68,7 +69,7 @@ const canvasVisible = computed(
   () => props.state === 'recording' || props.state === 'recorded' || props.state === 'uploading' || props.state === 'submitting',
 )
 
-/* ------------------------------ 共振峰轨迹（单韵母关） ------------------------------ */
+/* ------------------------------ 共振峰轨迹（纯元音韵母关） ------------------------------ */
 
 /** 本次录音的实时追踪帧（重录时清空；vowel-frames 事件逐批累积） */
 const trackFrames = ref<Array<RealtimeTrackFrame | null>>([])
@@ -101,7 +102,7 @@ watch(
   { immediate: true },
 )
 
-/** 轨迹图显隐：单韵母关且提供语料韵母键 */
+/** 轨迹图显隐：纯元音韵母关且提供语料韵母键 */
 const trajectoryVisible = computed(() => props.focus === 'vowel' && Boolean(props.trajectoryVowel))
 /** 语料参考曲线是否可用（无 anchors 时图表内部回落 Hz） */
 const referenceReady = computed(() => corpusReference.value !== null)
@@ -183,10 +184,11 @@ const startLabel = computed(() => {
         :range-hz="rangeHz ?? null"
         :playhead-sec="playheadSec"
         :take-duration-sec="takeDurationSec"
+        :anchors="anchors ?? null"
         @vowel-frames="trackFrames = trackFrames.concat($event)"
       />
 
-      <!-- 共振峰轨迹（单韵母关）：实时帧 vs 语料参考带（Lobanov 归一化；
+      <!-- 共振峰轨迹（纯元音韵母关）：实时帧 vs 语料参考带（Lobanov 归一化；
            未标定时图表内部回落 Hz 并保留参考带） -->
       <template v-if="trajectoryVisible">
         <p v-if="corpusFailed || !referenceReady" class="trajectory-note">

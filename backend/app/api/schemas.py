@@ -677,11 +677,31 @@ class FormantRegion(BaseModel):
     points: Optional[List[List[float]]] = None   # 参考区置信椭圆顶点（67% 覆盖率，z 空间）
 
 
+class FormantTrajectoryPoint(BaseModel):
+    """韵母区间内等时进度采样点：z 为锚点口径 Lobanov 分数（横轴 F2 z、纵轴 F1 z）。
+
+    测量缺失的帧为 null（前端断线，不插值）；f1Hz/f2Hz 为同点原始共振峰（Hz 附注）。"""
+    t: float                                     # 韵母区间内等时进度 0–1（时间升序）
+    f1: Optional[float] = None
+    f2: Optional[float] = None
+    f1Hz: Optional[float] = None
+    f2Hz: Optional[float] = None
+
+
+class FormantTrajectory(BaseModel):
+    """滑动轨迹点列（复合韵母）：用户侧为本次录音韵母区间的等时采样（个人 z 空间），
+    参考侧为示范发音人基线均值轨迹（参考 z 空间）。轨迹语义，不是稳态参考区椭圆。"""
+    vowel: Optional[str] = None
+    points: List[FormantTrajectoryPoint] = Field(default_factory=list)
+
+
 class ResultFormants(BaseModel):
     status: Literal["ok", "not_available"]
     space: Optional[str] = None
     user: Optional[FormantUser] = None
+    userTrajectory: Optional[FormantTrajectory] = None
     referenceRegion: Optional[FormantRegion] = None
+    referenceTrajectory: Optional[FormantTrajectory] = None
     deviation: Optional[float] = None
     note: Optional[str] = None
 

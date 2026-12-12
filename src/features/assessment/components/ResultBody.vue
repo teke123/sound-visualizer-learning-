@@ -21,6 +21,7 @@ import {
   DEFAULT_RETRY_AFTER_MS, detectionApi, audioFileUrl, audioSpectrogramPngUrl, mediaUrl,
   type AssessmentResult, type FourStep, type PronunciationAdviceResult,
 } from '@/api'
+import { isCompoundVowel } from '@/data/corpus'
 import QualityVerdict from './QualityVerdict.vue'
 import ScoreCard from './ScoreCard.vue'
 import PhenomenaList from './PhenomenaList.vue'
@@ -50,7 +51,9 @@ const props = defineProps<{
 }>()
 
 /* Lobanov 元音空间的用户点：个人锚点口径 z 分数（F2 z 横轴、F1 z 纵轴）；
-   raw.f1Mean / f2Mean 作 Hz 附注。无 ok 数据时不画用户点。 */
+   raw.f1Mean / f2Mean 作 Hz 附注。无 ok 数据时不画用户点。
+   复合韵母关为滑动语义：不画单点，改画用户轨迹（红色）与参考基线轨迹（蓝色）；
+   单韵母关维持单点，即使后端同样下发了轨迹字段。 */
 const userPoint = computed(() => {
   const formants = props.result.formants
   if (formants?.status !== 'ok' || !formants.user) return null
@@ -62,6 +65,25 @@ const userPoint = computed(() => {
   }
 })
 const hasUserPoint = computed(() => userPoint.value !== null)
+const compoundFinal = computed(() => isCompoundVowel(props.trajectoryVowel ?? ''))
+const userTrajectory = computed(() => {
+  const formants = props.result.formants
+  if (!compoundFinal.value || formants?.status !== 'ok') return null
+  const traj = formants.userTrajectory
+  return traj && (traj.points?.length ?? 0) > 0 ? traj : null
+})
+const referenceTrajectory = computed(() => {
+  const formants = props.result.formants
+  if (!compoundFinal.value || formants?.status !== 'ok') return null
+  const traj = formants.referenceTrajectory
+  return traj && (traj.points?.length ?? 0) > 0 ? traj : null
+})
+/* 单点共振峰对比仅对单韵母关成立：复合韵母 ok 报告只有轨迹（user 为空），
+   该卡让位给元音空间图上的轨迹对比。 */
+const hasFormantPoint = computed(() => {
+  const formants = props.result.formants
+  return Boolean(formants && (formants.status !== 'ok' || formants.user))
+})
 
 // 频谱图按 audioId 读取派生图片，加载失败时给说明而不是留破图；
 // 结果（录音）变化时组件内自动重置，免去各页各自处理
@@ -149,26 +171,32 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
     </QCardSection>
   </QCard>
 
-  <!-- 共振峰（单韵母关） -->
-  <QCard v-if="result.formants" flat bordered class="result-section" aria-label="共振峰对比">
+  <!-- 共振峰（单韵母关单点对比；复合韵母关只有轨迹报告，由元音空间图呈现） -->
+  <QCard v-if="hasFormantPoint" flat bordered class="result-section" aria-label="共振峰对比">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">共振峰对比</component>
-      <FormantChart :formants="result.formants" :height="formantHeight" />
+      <FormantChart :formants="result.formants!" :height="formantHeight" />
     </QCardSection>
   </QCard>
 
-  <!-- 元音空间（Lobanov 归一化）：参考说话人语料 + 本次位置（个人锚点口径 z 分数） -->
+  <!-- 元音空间（Lobanov 归一化）：参考说话人语料 + 本次位置/轨迹（个人锚点口径 z 分数） -->
   <QCard v-if="trajectoryVowel" flat bordered class="result-section" aria-label="元音空间（Lobanov 归一化）">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">元音空间（Lobanov 归一化）</component>
       <p class="curve-note">
         参考说话人语料按个人锚点归一化：淡色小点为各发音人录音，椭圆为每个元音的 67% 置信范围，
         橙色点为本次录音的位置（横轴 F2 z、纵轴 F1 z，与参考系同域可直接比较）。
+        <template v-if="userTrajectory">
+          复合韵母看滑动轨迹：红色折线为本次发音（圆点为起止点，箭头指向收尾元音），
+          蓝色折线为示范发音人的基线轨迹，彩色细线为语料各说话人的轨迹。
+        </template>
       </p>
-      <p v-if="!hasUserPoint" class="curve-note">本次结果没有可用的元音位置测量。</p>
+      <p v-if="!hasUserPoint && !userTrajectory" class="curve-note">本次结果没有可用的元音位置测量。</p>
       <LobanovVowelSpace
         :highlight-final="trajectoryVowel ?? null"
         :user-point="userPoint"
+        :user-trajectory="userTrajectory"
+        :reference-trajectory="referenceTrajectory"
         :height="300"
       />
     </QCardSection>

@@ -2260,6 +2260,17 @@ export interface components {
             points?: number[][] | null;
         };
         /**
+         * FormantTrajectory
+         * @description 滑动轨迹点列（复合韵母）：用户侧为本次录音韵母区间的等时采样（个人 z 空间），
+         *     参考侧为示范发音人基线均值轨迹（参考 z 空间）。轨迹语义，不是稳态参考区椭圆。
+         */
+        FormantTrajectory: {
+            /** Vowel */
+            vowel?: string | null;
+            /** Points */
+            points?: components["schemas"]["FormantTrajectoryPoint"][];
+        };
+        /**
          * FormantTrajectoryFrame
          * @description 共振峰轨迹单帧（保留真实时间戳，时间归一化由前端做）。
          */
@@ -2274,6 +2285,24 @@ export interface components {
             f3Hz?: number | null;
             /** F4Hz */
             f4Hz?: number | null;
+        };
+        /**
+         * FormantTrajectoryPoint
+         * @description 韵母区间内等时进度采样点：z 为锚点口径 Lobanov 分数（横轴 F2 z、纵轴 F1 z）。
+         *
+         *     测量缺失的帧为 null（前端断线，不插值）；f1Hz/f2Hz 为同点原始共振峰（Hz 附注）。
+         */
+        FormantTrajectoryPoint: {
+            /** T */
+            t: number;
+            /** F1 */
+            f1?: number | null;
+            /** F2 */
+            f2?: number | null;
+            /** F1Hz */
+            f1Hz?: number | null;
+            /** F2Hz */
+            f2Hz?: number | null;
         };
         /** FormantTrajectoryResponse */
         FormantTrajectoryResponse: {
@@ -2860,7 +2889,9 @@ export interface components {
             /** Space */
             space?: string | null;
             user?: components["schemas"]["FormantUser"] | null;
+            userTrajectory?: components["schemas"]["FormantTrajectory"] | null;
             referenceRegion?: components["schemas"]["FormantRegion"] | null;
+            referenceTrajectory?: components["schemas"]["FormantTrajectory"] | null;
             /** Deviation */
             deviation?: number | null;
             /** Note */
