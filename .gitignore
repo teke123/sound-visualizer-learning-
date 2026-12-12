@@ -87,6 +87,8 @@ temp/
 *.cache
 
 openwiki/
+# 与代理协作的临时通讯文件（不入库）
+插话.txt
 # 后端运行数据（SQLite/音频/密钥/删除日志）
 backend/data/
 
