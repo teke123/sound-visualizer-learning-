@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * P05 关卡页（FR-601–610）：加载与 404 态在此处理，内容交 LevelLearnSection；
  * 进入时校验已开放；404/LEVEL_NOT_PUBLISHED → 统一不可见并刷新 levels（NFR-11）。
@@ -9,6 +9,7 @@ import { ApiError, type LevelDetail } from '@/api'
 import { useLevelsStore } from '@/stores/levels'
 import LevelLearnSection from '@/features/assessment/components/LevelLearnSection.vue'
 import PageState from '@/components/PageState.vue'
+import { rememberEntry } from '@/features/entry/source'
 
 const route = useRoute()
 const levelsStore = useLevelsStore()
@@ -18,6 +19,15 @@ const level = ref<LevelDetail | null>(null)
 const loading = ref(true)
 const notVisible = ref(false)
 const loadError = ref<unknown>(null)
+
+// 入口来源（纪要待办）：带 ?from= 进入时记一笔，供跳关统计；不带就什么都不写
+watch(
+  [levelId, () => route.query.from],
+  ([id, from]) => {
+    if (id) rememberEntry(id, from)
+  },
+  { immediate: true },
+)
 
 async function load(): Promise<void> {
   loading.value = true
@@ -82,3 +92,4 @@ watch(
   .level-page
     padding-bottom: 0
 </style>
+

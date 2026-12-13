@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.content.models import (
-    ArticleRow, CalibrationTextRow, CategoryRow, LevelConfusableRow, LevelRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow, LevelRow,
     MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, now
@@ -106,9 +106,11 @@ def availability_of(level: LevelRow) -> str:
     return "open" if level.published else "closed"
 
 
-def open_levels(db: Session) -> list[LevelRow]:
-    return (db.query(LevelRow).filter(LevelRow.published.is_(True))
-            .order_by(LevelRow.order).all())
+def open_levels(db: Session, audience: str | None = None) -> list[LevelRow]:
+    query = db.query(LevelRow).filter(LevelRow.published.is_(True))
+    if audience is not None:
+        query = query.join(LevelAudienceRow).filter(LevelAudienceRow.audience == audience)
+    return query.order_by(LevelRow.order).all()
 
 
 def level_summary(db: Session, level: LevelRow) -> dict:
@@ -131,15 +133,16 @@ def level_summary(db: Session, level: LevelRow) -> dict:
     }
 
 
-def levels_response(db: Session) -> dict:
-    levels = open_levels(db)
+def levels_response(db: Session, audience: str | None = None) -> dict:
+    levels = open_levels(db, audience)
     summaries = [level_summary(db, lv) for lv in levels]
     open_ids = {lv.id for lv in levels}
+    candidates = db.query(LevelRow).order_by(LevelRow.order).all() if audience is None else []
     skeleton = [
         {"id": lv.id, "order": lv.order, "layer": lv.layer,
          "targetSound": lv.target_sound or "",
          "availability": "closed"}
-        for lv in db.query(LevelRow).order_by(LevelRow.order).all()
+        for lv in candidates
         if not lv.published and lv.skeleton_public
     ]
     pairs = [
@@ -602,10 +605,12 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考侧（共振峰）：单韵母关下发参考元音区——参考值一律 v2（含每元音标准差），
-    # 67% 覆盖率的 z 空间置信椭圆顶点，缺标准差或样本不足时不下发参考区（结果侧
-    # 按不可用处理，不用固定圆替代）；复合韵母关稳态参考区语义不成立，改下发
-    # 参考发音人的基线滑动轨迹（参考 z 空间等时均值点列），无统计时不下发。
+    # 参考侧（共振峰）：单韵母关与鼻韵母关下发参考元音区——参考值一律 v2（含每元音
+    # 标准差），67% 覆盖率的 z 空间置信椭圆顶点，缺标准差或样本不足时不下发参考区
+    # （结果侧按不可用处理，不用固定圆替代）；targetSound 不在元音空间（如鼻韵母
+    # an/ang/en/eng/in/ing）时按评测拼音回退解析主元音取区；复合韵母关稳态参考区
+    # 语义不成立，改下发参考发音人的基线滑动轨迹（参考 z 空间等时均值点列），
+    # 无统计时不下发。
     from app.acoustics.imagery.common import final_type
 
     reference_region = None
@@ -616,6 +621,14 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
         if final_type(target_vowel) == "diphthong":
             reference_trajectory = _reference_trajectory(vowel_space, target_vowel)
         else:
+            if target_vowel not in vowel_space:
+                det = content.get("detection") or {}
+                try:
+                    entries = annotated_syllables(det.get("evaluationText") or "",
+                                                  det.get("evaluationPinyin") or "")
+                except ValueError:
+                    entries = []
+                target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
             reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
@@ -645,10 +658,13 @@ def prepare_level_content(db: Session, content: dict) -> dict:
 
 # ---------------- 保存与开放切换（保存即生效） ----------------
 
-def save_level(db: Session, level_id: str, content: dict) -> dict:
+def save_level(db: Session, level_id: str, content: dict, operator: str | None = None) -> dict:
     level = db.get(LevelRow, level_id)
     if level is None:
         raise ApiError(404, "NOT_FOUND", "关卡不存在")
+    from app.content import review as review_uc
+
+    review_uc.ensure_editable(level)          # 待审 / 已发布不允许改内容
     confusables = content.get("confusables")
     content = prepare_level_content(db, content)   # 标准曲线计算需要完整文档
     cols = split_level_content(content)
@@ -656,9 +672,12 @@ def save_level(db: Session, level_id: str, content: dict) -> dict:
         setattr(level, key, value)
     _sync_confusables(db, level_id, confusables)
     level.content = JSONText.dump(content)
+    level.version = (level.version or 1) + 1  # 每次内容编辑 +1，可追溯
+    if operator and not level.creator:
+        level.creator = operator
     level.updated_at = now()
     db.commit()
-    return {"levelId": level_id}
+    return {"levelId": level_id, "version": level.version}
 
 
 def set_level_published(db: Session, level_id: str, published: bool) -> dict:
@@ -673,6 +692,9 @@ def set_level_published(db: Session, level_id: str, published: bool) -> dict:
                            "关卡内容不完整：" + "；".join(missing),
                            data={"missing": missing})
     level.published = bool(published)
+    from app.content import review as review_uc
+
+    review_uc.sync_for_publish(level, bool(published))   # 与 review_status 保持同口径
     level.updated_at = now()
     db.commit()
     return {"levelId": level_id, "published": level.published}

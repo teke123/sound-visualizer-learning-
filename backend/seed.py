@@ -13,18 +13,23 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 
 from app import config
 from app.acoustics import analysis, f0_pipeline, formants, transcode, vowel_stats
 from app.content import usecases as content_uc
 from app.content.models import (
-    CalibrationTextRow, LevelConfusableRow, LevelRow, MediaAssetRow,
+    CalibrationTextRow, LevelAudienceRow, LevelConfusableRow, LevelRow, MediaAssetRow,
     ReferenceSpeakerRow,
 )
 from app.db import JSONText, create_all, get_session, now
 from app.ids import new_id
 
 SEED_ACTOR = "seed"
+
+# 备考和职场通过关卡 ID 共享这六关的核心内容。
+_NASAL_FINAL_LEVEL_IDS = ("L34", "L35", "L36", "L37", "L38", "L39")
 
 # 六位真人发音人：(语料库子目录/编号, 展示名称, 性别, 示范 voice 标签)
 CORPUS_SPEAKERS: list[tuple[str, str, str, str]] = [
@@ -481,6 +486,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
                         published=True,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
+                        review_status="published", creator="seed", version=1,
                         created_at=now(), updated_at=now(), **cols))
         # 混淆项可能引用尚未插入的关卡（前向引用），全部关卡就绪后统一建关联
         pending_confusables.extend(
@@ -493,6 +499,22 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
     db.commit()
     if pending_confusables:
         print(f"[seed] 关卡混淆项关联：{len(pending_confusables)} 条")
+
+
+def seed_level_audiences(db) -> None:
+    level_ids = db.scalars(
+        select(LevelRow.id).where(LevelRow.id.in_(_NASAL_FINAL_LEVEL_IDS))
+    ).all()
+    if not level_ids:
+        return
+
+    rows = [
+        {"level_id": level_id, "audience": audience}
+        for level_id in level_ids
+        for audience in ("exam", "workplace")
+    ]
+    db.execute(insert(LevelAudienceRow).values(rows).on_conflict_do_nothing())
+    db.commit()
 
 
 def main() -> None:
@@ -515,6 +537,7 @@ def main() -> None:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
         seed_levels(db, corpus, speakers, open_count)
+        seed_level_audiences(db)
         seed_articulation_media(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:

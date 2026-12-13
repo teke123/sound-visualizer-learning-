@@ -362,8 +362,9 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
                      measured: "Analysis | None") -> tuple[dict, float | None]:
     """韵母关共振峰对比（FR-1005）。
 
-    单韵母关：学习者稳态中点 z 值 vs 参考发音人置信区，比较发生在个人元音
-    空间 z 空间（参考侧有协方差时为马氏距离，否则为欧氏距离）。
+    单韵母关与鼻韵母关：学习者稳态中点 z 值 vs 参考发音人置信区（鼻韵母关的
+    参考区为评测拼音主元音口径，见 content 侧 compute_standard_curve），
+    比较发生在个人元音空间 z 空间（参考侧有协方差时为马氏距离，否则为欧氏距离）。
     复合韵母关：元音正中点是滑动过渡区，稳态参考区与单点语义均不成立，
     改按轨迹下发——用户侧为韵母区间 11 点等时采样（个人锚点 z 空间），
     参考侧为示范发音人基线轨迹（参考 z 空间），不下发单点与偏差。
@@ -382,7 +383,7 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
         standard = content.get("standardCurve") or {}
         if compound:
             reference_trajectory = standard.get("referenceTrajectory")
-        elif level.layer == "vowel":
+        elif level.layer in ("vowel", "final"):
             region = standard.get("referenceRegion")
     if compound:
         return _formants_trajectory_report(measured, reference_trajectory)

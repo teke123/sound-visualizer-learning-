@@ -210,7 +210,7 @@ def _vowel_level_content(region: dict | None) -> dict:
 
 
 def _compound_level_content(reference_trajectory: dict | None) -> dict:
-    """复合韵母关内容（L40 型）：targetSound 为 ai，参考侧为基线轨迹。"""
+    """复合韵母关内容（L42 型）：targetSound 为 ai，参考侧为基线轨迹。"""
     det = {
         "promptText": "请自然朗读：哀", "evaluationText": "哀", "evaluationPinyin": "ai1",
         "sampleVoice": "female", "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],

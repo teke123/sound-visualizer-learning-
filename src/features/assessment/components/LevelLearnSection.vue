@@ -3,13 +3,17 @@
  * LevelLearnSection：关卡页内容区（level 已就绪，P05 = 学习与录音检测一体，FR-609）。
  * 在此一次性建立 quiz / practice / assessment 流程（level 引用稳定）。
  */
-import { computed, onBeforeUnmount, ref, toRef } from 'vue'
-import { detectionApi, mediaUrl, type LevelDetail, type VowelSpaceGlobalStats } from '@/api'
+import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
+import {
+  detectionApi, identityApi, mediaUrl, type LevelDetail, type QuizProgress,
+  type QuizQuestion, type VowelSpaceGlobalStats,
+} from '@/api'
 import { useAssessmentFlow } from '@/features/assessment'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
 import LevelView from '@/renderers/LevelView.vue'
 import LevelNav from '@/components/LevelNav.vue'
+import QuizPanel from '@/components/QuizPanel.vue'
 import CompactReferenceBar from '@/components/CompactReferenceBar.vue'
 import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
@@ -26,6 +30,46 @@ const recorder = useRecorderStore()
 const contextStore = useContextStore()
 
 const levelRef = toRef(props, 'level')
+const quizProgress = ref<QuizProgress>()
+const quizSaving = ref(false)
+const quizError = ref(false)
+const localAnswers = ref<Record<string, boolean>>({})
+const localCorrect = computed(() => Object.values(localAnswers.value).filter(Boolean).length)
+const localAnswered = computed(() => Object.keys(localAnswers.value).length)
+
+watch(() => contextStore.context.accountId, async (accountId, _, onCleanup) => {
+  quizProgress.value = undefined
+  quizError.value = false
+  if (!accountId || !props.level.quizzes?.length) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const response = await identityApi.progress()
+    if (active && !quizSaving.value && !quizProgress.value) {
+      quizProgress.value = response.data.levels.find((item) => item.levelId === props.level.id)?.quizProgress ?? undefined
+    }
+  } catch {
+    // 单次加载失败不阻止小测，本次作答返回最新进度。
+  }
+}, { immediate: true })
+
+async function onQuizAnswer({ question, choiceIndex, correct }: {
+  question: QuizQuestion; choiceIndex: number; correct: boolean
+}) {
+  localAnswers.value[question.id] = correct
+  const accountId = contextStore.context.accountId
+  if (quizSaving.value || !accountId) return
+  quizSaving.value = true
+  quizError.value = false
+  try {
+    const response = await identityApi.saveQuizAnswer(props.level.id, question.id, { choiceIndex })
+    if (contextStore.context.accountId === accountId) quizProgress.value = response.data.progress
+  } catch {
+    if (contextStore.context.accountId === accountId) quizError.value = true
+  } finally {
+    quizSaving.value = false
+  }
+}
 
 /** 页内结果区当前展示的记录（null = 未提交/已重录，隐藏结果区） */
 const activeRecordingId = ref<string | null>(null)
@@ -112,10 +156,11 @@ function onCalibrationDismiss() {
 }
 
 onBeforeUnmount(() => recorder.release())
+
 </script>
 
 <template>
-  <div class="level-learn">
+  <div class="level-learn" :class="{ 'has-quiz': Boolean(level.quizzes?.length) }">
     <!-- 窄屏（<1024px）滚动到 #record 时的顶部紧凑参照栏（docs §3.1 响应式退化），自身 fixed 定位 -->
     <CompactReferenceBar :level="level" />
 
@@ -164,6 +209,24 @@ onBeforeUnmount(() => recorder.release())
       </template>
     </LevelView>
 
+    <section v-if="level.quizzes?.length" class="quiz-block vs-card" aria-label="听辨小测">
+      <h2>听辨小测</h2>
+      <QuizPanel
+        :questions="level.quizzes"
+        :media-resolver="mediaUrl"
+        :saving="quizSaving"
+        @answer="onQuizAnswer"
+      />
+      <p v-if="quizError" class="quiz-score" role="alert">作答未保存，请重新选一次。</p>
+      <p v-else-if="quizProgress" class="quiz-score" aria-live="polite">
+        已完成 {{ quizProgress.answered }} / {{ quizProgress.total }} 题，答对 {{ quizProgress.correct }} 题
+      </p>
+      <p v-else-if="localAnswered > 0" class="quiz-score" aria-live="polite">
+        本次答对 {{ localCorrect }} / {{ localAnswered }} 题
+      </p>
+      <p v-if="!contextStore.isAuthenticated" class="quiz-lead">登录后可保存小测完成度。</p>
+    </section>
+
     <LevelNav :level="level" />
 
     <FeedbackWidget :source-page="`/learn/${level.id}`" :level-id="level.id" />
@@ -181,6 +244,29 @@ onBeforeUnmount(() => recorder.release())
 .level-learn
   padding-bottom: 4px
 
+/* 听辨小测（AC07）：题目区在底部，独立成卡片 */
+.quiz-block
+  margin-top: 16px
+  padding: 18px 20px
+
+  h2
+    margin: 0 0 8px
+    font-size: 18px
+    font-weight: 900
+    letter-spacing: -0.2px
+
+.quiz-lead
+  margin: 12px 0 0
+  font-size: 13px
+  color: var(--vs-sub)
+  line-height: 1.7
+
+.quiz-score
+  margin: 12px 0 0
+  font-size: 13px
+  font-weight: 700
+  color: var(--vs-brand-d)
+
 /* 桌面工作台：整页高度固定为一屏，LevelView 占满剩余高度，
    下一关与反馈入口留在底部；滚动只发生在 LevelView 右栏内部。 */
 @media (min-width: 1024px)
@@ -192,4 +278,12 @@ onBeforeUnmount(() => recorder.release())
 
   .level-learn > :not(.level-view)
     flex: none
+
+  /* 有小测时工作台不再锁一屏：否则小测会把两栏挤扁，改为整页可滚，工作台保底一屏 */
+  .level-learn.has-quiz
+    height: auto
+    min-height: calc(100dvh - 64px)
+
+  .level-learn.has-quiz > .level-view
+    min-height: calc(100dvh - 240px)
 </style>

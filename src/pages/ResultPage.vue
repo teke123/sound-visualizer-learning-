@@ -21,6 +21,7 @@ import PageState from '@/components/PageState.vue'
 import PageHead from '@/components/ui/PageHead.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ResultBody from '@/features/assessment/components/ResultBody.vue'
+import NextLevelSuggestions from '@/features/assessment/components/NextLevelSuggestions.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -164,6 +165,8 @@ async function onRetrySubmission() {
         </div>
       </section>
 
+      <NextLevelSuggestions :result="assessment" />
+
       <!-- 原始声学折叠区（FD-16） -->
       <AcousticDetail v-if="recording.audioId" :audio-id="recording.audioId" />
     </template>
@@ -177,6 +180,12 @@ async function onRetrySubmission() {
   display: flex
   flex-direction: column
   gap: 16px
+
+/* 宽屏不再锁 820px：会上反馈「分析页画面过窄」，1440 下图表被挤成细条。
+   1200 起放宽到 1120px，图表与四步两栏都能舒展开；窄屏保持原样。 */
+@media (min-width: 1200px)
+  .result-page
+    max-width: 1120px
 
 .result-section
   padding: 24px
