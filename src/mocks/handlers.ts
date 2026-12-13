@@ -218,8 +218,12 @@ export const handlers = [
       return fail(422, 'VALIDATION_ERROR', '学习入口标签无效')
     }
     if (audience) {
-      return envelope({ levels: LEVEL_SUMMARIES.filter((item) => item.id === 'L34'),
-        skeleton: [], confusablePairs: [] })
+      const levelIds = new Set(['L34', 'L35', 'L36', 'L37', 'L38', 'L39'])
+      return envelope({
+        levels: LEVEL_SUMMARIES.filter((item) => levelIds.has(item.id)),
+        skeleton: [],
+        confusablePairs: CONFUSABLE_PAIRS.filter(({ a, b }) => levelIds.has(a) && levelIds.has(b)),
+      })
     }
     const data: LevelsResponse = {
       levels: LEVEL_SUMMARIES,

@@ -19,7 +19,6 @@ import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
 import FeedbackWidget from '@/components/FeedbackWidget.vue'
 import InlineResultSection from './InlineResultSection.vue'
-import QuizPanel from '@/components/QuizPanel.vue'
 import { toneNumberOf } from '@/phonology/mandarin'
 import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
@@ -34,6 +33,9 @@ const levelRef = toRef(props, 'level')
 const quizProgress = ref<QuizProgress>()
 const quizSaving = ref(false)
 const quizError = ref(false)
+const localAnswers = ref<Record<string, boolean>>({})
+const localCorrect = computed(() => Object.values(localAnswers.value).filter(Boolean).length)
+const localAnswered = computed(() => Object.keys(localAnswers.value).length)
 
 watch(() => contextStore.context.accountId, async (accountId, _, onCleanup) => {
   quizProgress.value = undefined
@@ -51,7 +53,10 @@ watch(() => contextStore.context.accountId, async (accountId, _, onCleanup) => {
   }
 }, { immediate: true })
 
-async function onQuizAnswer({ question, choiceIndex }: { question: QuizQuestion; choiceIndex: number }) {
+async function onQuizAnswer({ question, choiceIndex, correct }: {
+  question: QuizQuestion; choiceIndex: number; correct: boolean
+}) {
+  localAnswers.value[question.id] = correct
   const accountId = contextStore.context.accountId
   if (quizSaving.value || !accountId) return
   quizSaving.value = true
@@ -151,18 +156,6 @@ function onCalibrationDismiss() {
 
 onBeforeUnmount(() => recorder.release())
 
-/**
- * 听辨小测（AC07）：题目来自关卡内容的 quizzes；作答只在本地判对错并记本次成绩。
- * 小测成绩暂不计入完成度——服务端口径的「完成」仍是「本关提交过录音检测」，
- * 等 C 的完成度记录接口接入后再改口径，这里不编造完成度。
- */
-const quizAnswers = ref<Array<{ correct: boolean }>>([])
-const quizCorrect = computed(() => quizAnswers.value.filter((item) => item.correct).length)
-const quizTotal = computed(() => quizAnswers.value.length)
-
-function onQuizAnswer(payload: { correct: boolean }) {
-  quizAnswers.value = [...quizAnswers.value, { correct: payload.correct }]
-}
 </script>
 
 <template>
@@ -176,20 +169,6 @@ function onQuizAnswer(payload: { correct: boolean }) {
       :has-result="Boolean(activeRecordingId)"
       :range-hz="realtimeRangeHz"
     >
-      <template v-if="level.quizzes?.length" #quiz>
-        <QuizPanel
-          :questions="level.quizzes"
-          :media-resolver="mediaUrl"
-          :saving="quizSaving"
-          @answer="onQuizAnswer"
-        />
-        <p v-if="!contextStore.isAuthenticated">登录后可保存小测完成度。</p>
-        <p v-else-if="quizError" role="alert">作答未保存，请重新选一次。</p>
-        <p v-else-if="quizProgress" aria-live="polite">
-          已完成 {{ quizProgress.answered }}/{{ quizProgress.total }} 题，答对 {{ quizProgress.correct }} 题
-        </p>
-      </template>
-
       <template #assessment>
         <RecorderPanel
           :state="flow.state.value"
@@ -229,16 +208,22 @@ function onQuizAnswer(payload: { correct: boolean }) {
       </template>
     </LevelView>
 
-    <!-- 听辨小测（AC07）：有题目才出现，答完给本次成绩；成绩暂不计入完成度 -->
     <section v-if="level.quizzes?.length" class="quiz-block vs-card" aria-label="听辨小测">
       <h2>听辨小测</h2>
-      <p class="quiz-lead">
-        听完题干再选，答错会解释为什么。小测成绩只记这一轮，不计入完成度——完成度按「本关提交过录音检测」算。
+      <QuizPanel
+        :questions="level.quizzes"
+        :media-resolver="mediaUrl"
+        :saving="quizSaving"
+        @answer="onQuizAnswer"
+      />
+      <p v-if="quizError" class="quiz-score" role="alert">作答未保存，请重新选一次。</p>
+      <p v-else-if="quizProgress" class="quiz-score" aria-live="polite">
+        已完成 {{ quizProgress.answered }} / {{ quizProgress.total }} 题，答对 {{ quizProgress.correct }} 题
       </p>
-      <QuizPanel :questions="level.quizzes" :media-resolver="mediaUrl" @answer="onQuizAnswer" />
-      <p v-if="quizTotal > 0" class="quiz-score">
-        本次答对 {{ quizCorrect }} / {{ quizTotal }} 题
+      <p v-else-if="localAnswered > 0" class="quiz-score" aria-live="polite">
+        本次答对 {{ localCorrect }} / {{ localAnswered }} 题
       </p>
+      <p v-if="!contextStore.isAuthenticated" class="quiz-lead">登录后可保存小测完成度。</p>
     </section>
 
     <LevelNav :level="level" />
@@ -270,7 +255,7 @@ function onQuizAnswer(payload: { correct: boolean }) {
     letter-spacing: -0.2px
 
 .quiz-lead
-  margin: 0 0 12px
+  margin: 12px 0 0
   font-size: 13px
   color: var(--vs-sub)
   line-height: 1.7

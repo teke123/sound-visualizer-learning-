@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** P03 发音地图（FR-401–404 / FD-13）：三层闯关定位 + 骨架 + 易混对 + ?compare= */
-import { computed, onMounted, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { contentApi, type LevelsResponse } from '@/api'
 import { useLevelsStore } from '@/stores/levels'
 import { useProgressStore } from '@/stores/progress'
 import { useComparePanel } from '@/features/compare'
-import { SCENE_LABELS, syncSceneTagFromQuery, useSceneTag } from '@/composables/useSceneTag'
+import { SCENE_LABELS, syncSceneTagFromQuery } from '@/composables/useSceneTag'
 import LayerMap from '@/components/LayerMap.vue'
 import ConfusablePairList from '@/components/ConfusablePairList.vue'
 import ComparePanel from '@/components/ComparePanel.vue'
@@ -16,20 +17,49 @@ const levelsStore = useLevelsStore()
 const progressStore = useProgressStore()
 const compare = useComparePanel()
 const route = useRoute()
-const { tag: sceneTag } = useSceneTag()
-
-/** AC04：入口标签只改入口与文案，地图内容不变 */
-const sceneLabel = computed(() => SCENE_LABELS[sceneTag.value])
-
-watch(
-  () => route.query.tag,
-  (value) => syncSceneTagFromQuery(value),
-  { immediate: true },
-)
-
-onMounted(() => {
-  if (!levelsStore.loaded) void levelsStore.refresh()
+const audience = computed(() => {
+  if (route.query.tag === 'exam') return 'exam'
+  if (route.query.tag === 'work') return 'workplace'
+  return undefined
 })
+
+const sceneLabel = computed(() => SCENE_LABELS[route.query.tag === 'work' ? 'work' : 'exam'])
+const filtered = shallowRef<LevelsResponse>()
+const filteredError = shallowRef<unknown>()
+const retryCount = ref(0)
+
+watch(() => route.query.tag, syncSceneTagFromQuery, { immediate: true })
+watch([audience, retryCount], async ([selected], _, onCleanup) => {
+  filtered.value = undefined
+  filteredError.value = undefined
+  if (!selected) {
+    if (!levelsStore.loaded) void levelsStore.refresh()
+    return
+  }
+
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  try {
+    const response = await contentApi.levels(selected, { signal: request.signal })
+    if (!request.signal.aborted) filtered.value = response.data
+  } catch (err) {
+    if (!request.signal.aborted) filteredError.value = err
+  }
+}, { immediate: true })
+
+const mapLevels = computed(() => audience.value ? filtered.value?.levels ?? [] : levelsStore.levels)
+const mapSkeletons = computed(() => audience.value ? filtered.value?.skeleton ?? [] : levelsStore.skeletons)
+const mapPairs = computed(() => audience.value ? filtered.value?.confusablePairs ?? [] : levelsStore.confusablePairs)
+const mapLevelsById = computed(() => new Map(mapLevels.value.map((level) => [level.id, level])))
+const error = computed(() => audience.value ? filteredError.value : levelsStore.error)
+const loading = computed(() => audience.value
+  ? !filtered.value && !filteredError.value
+  : levelsStore.loading && !levelsStore.loaded)
+
+function retry() {
+  if (audience.value) retryCount.value += 1
+  else void levelsStore.refresh()
+}
 
 const compareOpen = computed(() => compare.pair.value !== null)
 
@@ -42,26 +72,20 @@ function openPair(pair: { a: string; b: string }) {
   <div class="map-page">
     <PageHead title="发音地图" icon="map" />
 
-    <!-- AC04：从带标签的入口进来时标一下入口，内容仍是同一套 -->
-    <p v-if="sceneTag !== 'general'" class="scene-note">
-      当前入口：{{ sceneLabel }}（内容与通用入口一致）
+    <p v-if="audience" class="scene-note">
+      {{ sceneLabel }}关卡 · <RouterLink to="/map">查看全部关卡</RouterLink>
     </p>
 
-
-    <PageState v-if="levelsStore.loading && !levelsStore.loaded" state="loading" />
-    <PageState
-      v-else-if="levelsStore.error && levelsStore.levels.length === 0"
-      state="error"
-      :error="levelsStore.error"
-      @retry="levelsStore.refresh()"
-    />
+    <PageState v-if="loading" state="loading" />
+    <PageState v-else-if="error && mapLevels.length === 0" state="error" :error="error" @retry="retry" />
+    <PageState v-else-if="audience && mapLevels.length === 0" state="empty" text="这个入口暂时没有开放的关卡" />
     <template v-else>
       <LayerMap
-        :levels="levelsStore.levels"
-        :skeletons="levelsStore.skeletons"
+        :levels="mapLevels"
+        :skeletons="mapSkeletons"
         :completed-ids="progressStore.completedIds"
       />
-      <ConfusablePairList :pairs="levelsStore.confusablePairs" :levels-by-id="levelsStore.byId" @compare="openPair" />
+      <ConfusablePairList :pairs="mapPairs" :levels-by-id="mapLevelsById" @compare="openPair" />
     </template>
 
     <ComparePanel

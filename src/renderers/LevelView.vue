@@ -146,11 +146,6 @@ onBeforeUnmount(() => {
         <PracticeTextList :steps="level.practice ?? []" />
       </section>
 
-      <section v-if="$slots.quiz" class="level-section" aria-label="本关小测">
-        <h2>本关小测</h2>
-        <slot name="quiz" />
-      </section>
-
       <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区；
            已提交后整卡收起（FR-611 录音区收起、结果区原地展开），重录时复原 -->
       <section

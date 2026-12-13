@@ -8,13 +8,13 @@ import { QBtn, QCard, QCardSection } from 'quasar'
 import type { QuizQuestion } from '@/api'
 import { usePlayerStore } from '@/stores/player'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   questions: QuizQuestion[]
   mediaResolver: (mediaId: string) => string
   /** false = 预览：可播放但不作答 */
   interactive?: boolean
   saving?: boolean
-}>()
+}>(), { interactive: true })
 
 const emit = defineEmits<{
   (e: 'answer', payload: { question: QuizQuestion; choiceIndex: number; correct: boolean }): void

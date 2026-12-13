@@ -11,9 +11,9 @@ import type {
 } from '../generated/types'
 
 export const contentApi = {
-  levels(audience?: 'exam' | 'workplace') {
+  levels(audience?: 'exam' | 'workplace', options: { signal?: AbortSignal } = {}) {
     const query = audience ? `?audience=${encodeURIComponent(audience)}` : ''
-    return apiRequest<LevelsResponse>(`/levels${query}`)
+    return apiRequest<LevelsResponse>(`/levels${query}`, { signal: options.signal })
   },
   level(id: string, options: { signal?: AbortSignal } = {}) {
     return apiRequest<LevelDetail>(`/levels/${encodeURIComponent(id)}`, { signal: options.signal })
