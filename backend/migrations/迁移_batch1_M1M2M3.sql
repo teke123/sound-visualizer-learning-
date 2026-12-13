@@ -19,15 +19,23 @@ PRAGMA foreign_keys = ON;
 BEGIN;
 
 -- ------------------------------------------------------------
--- M1：pronunciation_advice → recording（1:1，advice 内联）
+-- M1：pronunciation_advice → recording（1:1，advice + 四步话术内联）
+-- 2026-12-13 更新：基线升至 main @ 9b68828，pronunciation_advice 已新增
+-- script_status / script 两列（四步话术双产出，a566b3f），一并内联。
 -- ------------------------------------------------------------
 ALTER TABLE recording ADD COLUMN advice_status TEXT;
 ALTER TABLE recording ADD COLUMN advice_items TEXT;
+ALTER TABLE recording ADD COLUMN script_status TEXT;
+ALTER TABLE recording ADD COLUMN script TEXT;
 
 UPDATE recording
 SET advice_status = (SELECT status FROM pronunciation_advice
                      WHERE pronunciation_advice.recording_id = recording.id),
     advice_items  = (SELECT items  FROM pronunciation_advice
+                     WHERE pronunciation_advice.recording_id = recording.id),
+    script_status = (SELECT script_status FROM pronunciation_advice
+                     WHERE pronunciation_advice.recording_id = recording.id),
+    script        = (SELECT script        FROM pronunciation_advice
                      WHERE pronunciation_advice.recording_id = recording.id)
 WHERE EXISTS (SELECT 1 FROM pronunciation_advice
               WHERE pronunciation_advice.recording_id = recording.id);

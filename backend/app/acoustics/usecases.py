@@ -355,9 +355,9 @@ def get_media_f0_hum(db: Session, media_id: str,
     if asset is None or asset.deleted_at is not None:
         return None
     for level in db.query(LevelRow).order_by(LevelRow.id).all():
-        content = JSONText.load(level.content, {})
-        if (content.get("detection") or {}).get("sampleMediaId") != media_id:
+        if level.sample_media_id != media_id:   # 示范媒体引用已拆列存储
             continue
+        content = JSONText.load(level.content, {})
         curve = content.get("standardCurve") or {}
         if curve.get("sampleMediaId") != media_id or not _curve_frames(curve):
             curve = compute_standard_curve(db, content) or {}

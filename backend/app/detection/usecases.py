@@ -20,6 +20,7 @@ from app.acoustics import analysis, f0_pipeline, vowel_stats
 from app.acoustics.models import AudioRow
 from app.acoustics.usecases import audio_path
 from app.content.models import LevelRow, ReferenceSpeakerRow
+from app.content.usecases import level_full_content
 from app.content_seed_data import GLOBAL_FOUR_STEP_FALLBACKS
 from app.db import JSONText, get_session, now
 from app.detection import pronunciation_advice
@@ -216,7 +217,7 @@ def run_pipeline(recording_id: str) -> None:
             return
         path = audio_path(audio)
         level = db.get(LevelRow, rec.level_id)
-        content = JSONText.load(level.content, {}) if level else {}
+        content = level_full_content(db, level) if level else {}
         det = content.get("detection") or {}
 
         def set_stage(stage: str) -> None:

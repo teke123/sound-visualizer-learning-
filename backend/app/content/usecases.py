@@ -40,13 +40,27 @@ _LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "skeletonPublic")
 def split_level_content(content: dict) -> dict:
     """从完整内容文档抽取列值（返回给 LevelRow 用的字段字典）；content 被就地瘦身。"""
     det = content.get("detection") or {}
+    prof = content.get("professional") or {}
     cols = {
         "title": content.pop("title", None),
         "target_sound": content.pop("targetSound", None),
         "pinyin": content.pop("pinyin", None),
         "sample_media_id": det.pop("sampleMediaId", None),
         "reference_speaker_id": det.pop("referenceSpeakerId", None),
+        # 第二批拆列（v1.3 口径：representativeChar 保留在 JSON，不拆）
+        "type": content.pop("type", None),
+        "author": content.pop("author", None),
+        "license": content.pop("license", None),
+        "change_note": content.pop("changeNote", None),
+        "professional_description": prof.pop("description", None),
+        "evaluation_text": det.pop("evaluationText", None),
+        "evaluation_pinyin": det.pop("evaluationPinyin", None),
+        "prompt_text": det.pop("promptText", None),
     }
+    if prof:
+        content["professional"] = prof
+    else:
+        content.pop("professional", None)
     if det:
         content["detection"] = det
     else:
@@ -58,14 +72,39 @@ def split_level_content(content: dict) -> dict:
 
 
 def level_full_content(db: Session, level: LevelRow) -> dict:
-    """列与混淆项关联拼回完整内容文档（保存回显、预检、管理端编辑的统一视图）。"""
+    """列与混淆项关联拼回完整内容文档（保存回显、预检、管理端编辑的统一视图）。
+
+    列值优先：仅当列为非空时回填对应键（拆列前的 JSON 若仍带旧键、列为空时
+    保持 JSON 原值，两种存储形状均可正确读回）。"""
     content = JSONText.load(level.content, {})
-    content["title"] = level.title
-    content["targetSound"] = level.target_sound
-    content["pinyin"] = level.pinyin
-    det = content.get("detection") or {}
-    det["sampleMediaId"] = level.sample_media_id
-    det["referenceSpeakerId"] = level.reference_speaker_id
+    if level.title is not None:
+        content["title"] = level.title
+    if level.target_sound is not None:
+        content["targetSound"] = level.target_sound
+    if level.pinyin is not None:
+        content["pinyin"] = level.pinyin
+    if level.type is not None:
+        content["type"] = level.type
+    if level.author is not None:
+        content["author"] = level.author
+    if level.license is not None:
+        content["license"] = level.license
+    if level.change_note is not None:
+        content["changeNote"] = level.change_note
+    if level.professional_description is not None:
+        content["professional"] = {**content.get("professional", {}),
+                                   "description": level.professional_description}
+    det = dict(content.get("detection") or {})
+    if level.sample_media_id is not None:
+        det["sampleMediaId"] = level.sample_media_id
+    if level.reference_speaker_id is not None:
+        det["referenceSpeakerId"] = level.reference_speaker_id
+    if level.evaluation_text is not None:
+        det["evaluationText"] = level.evaluation_text
+    if level.evaluation_pinyin is not None:
+        det["evaluationPinyin"] = level.evaluation_pinyin
+    if level.prompt_text is not None:
+        det["promptText"] = level.prompt_text
     content["detection"] = det
     content["confusables"] = confusable_ids_of(db, level.id)
     return content
@@ -120,7 +159,7 @@ def level_summary(db: Session, level: LevelRow) -> dict:
         "id": level.id,
         "order": level.order,
         "layer": level.layer,
-        "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
+        "type": level.type or LAYER_LABEL.get(level.layer, level.layer),
         "targetSound": level.target_sound or "",
         "pinyin": level.pinyin or "",
         "representativeChar": content.get("representativeChar") or "",
@@ -227,7 +266,8 @@ def level_detail(db: Session, level_id: str) -> dict:
     level = db.get(LevelRow, level_id)
     if level is None or not level.published:
         raise ApiError(404, "NOT_FOUND", "关卡不存在或未开放")
-    content = JSONText.load(level.content, {})
+    # 拆列后以「列 + 关联拼回」的完整内容文档为准，响应与拆列前完全一致
+    content = level_full_content(db, level)
     return {
         "id": level.id,
         "order": level.order,
@@ -375,6 +415,28 @@ def _category_names(db: Session, category_ids: set[int | None]) -> dict[int | No
     return {cid: names.get(cid, "") for cid in category_ids}
 
 
+def split_article_content(content: dict) -> dict:
+    """从文章内容文档抽取列值（返回给 ArticleRow 用的字段字典）；content 被就地瘦身。"""
+    return {
+        "title": content.pop("title", None),
+        "summary": content.pop("summary", None),
+        "markdown": content.pop("markdown", None),
+        "demo_media_id": content.pop("demoMediaId", None),
+        "demo_text": content.pop("demoText", None),
+    }
+
+
+def article_full_content(a: ArticleRow) -> dict:
+    """列拼回文章完整内容文档（列表/详情读回与响应一致）。"""
+    content = JSONText.load(a.content, {})
+    content["title"] = a.title
+    content["summary"] = a.summary
+    content["markdown"] = a.markdown
+    content["demoMediaId"] = a.demo_media_id
+    content["demoText"] = a.demo_text
+    return content
+
+
 def articles_list(db: Session, category: str | None = None) -> dict:
     rows = (db.query(ArticleRow).filter(ArticleRow.published.is_(True))
             .order_by(ArticleRow.updated_at.desc()).all())
@@ -383,7 +445,7 @@ def articles_list(db: Session, category: str | None = None) -> dict:
     for a in rows:
         if category and names[a.category_id] != category:
             continue
-        c = JSONText.load(a.content, {})
+        c = article_full_content(a)
         open_ids_now = {lv.id for lv in open_levels(db)}
         out.append({
             "slug": a.slug, "title": c.get("title", ""),
@@ -400,7 +462,7 @@ def article_detail(db: Session, slug: str) -> dict:
     a = db.get(ArticleRow, slug)
     if a is None or not a.published:
         raise ApiError(404, "NOT_FOUND", "文章不存在")
-    c = JSONText.load(a.content, {})
+    c = article_full_content(a)
     cat = db.get(CategoryRow, a.category_id) if a.category_id else None
     open_ids_now = {lv.id for lv in open_levels(db)}
     related = [lid for lid in (c.get("relatedLevelIds") or []) if lid in open_ids_now]
@@ -662,18 +724,21 @@ def save_article(db: Session, slug: str, content: dict, *, create: bool = False)
         cat = db.query(CategoryRow).filter(CategoryRow.name == category_name).one_or_none()
         if cat is None:
             raise ApiError(422, "VALIDATION_ERROR", f"分类不存在：{category_name}")
+    cols = split_article_content(content)   # 拆列存储，JSON 与列不再双写
     if create:
         slug = (slug or "").strip()
         if not slug or db.get(ArticleRow, slug) is not None:
             raise ApiError(409, "INVALID_STATE", "slug 缺失或已存在")
         db.add(ArticleRow(slug=slug, published=False, category_id=cat.id if cat else None,
                           content=JSONText.dump(content),
-                          created_at=now(), updated_at=now()))
+                          created_at=now(), updated_at=now(), **cols))
     else:
         article = db.get(ArticleRow, slug)
         if article is None:
             raise ApiError(404, "NOT_FOUND", "文章不存在")
         article.category_id = cat.id if cat else None
+        for key, value in cols.items():
+            setattr(article, key, value)
         article.content = JSONText.dump(content)
         article.updated_at = now()
     db.commit()

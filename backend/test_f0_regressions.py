@@ -154,8 +154,8 @@ class HumSnapshotRegressions(unittest.TestCase):
     def test_public_hum_reuses_standard_curve_and_rebuilds_missing_file(self):
         standard = {"sampleMediaId": self.asset.id, "segments": [{"frames": self.frames}]}
         self.db.add(LevelRow(id="L01", order=1, layer="vowel", published=True,
-                             content=JSONText.dump({"detection": {"sampleMediaId": self.asset.id},
-                                                    "standardCurve": standard}),
+                             sample_media_id=self.asset.id,   # 示范媒体引用已拆列存储
+                             content=JSONText.dump({"standardCurve": standard}),
                              created_at=now(), updated_at=now()))
         self.db.commit()
         with patch.object(fp, "extract_track", side_effect=AssertionError("must reuse chart")), \

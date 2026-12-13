@@ -15,20 +15,26 @@ BEGIN;
 
 -- ------------------------------------------------------------
 -- R-M1：重建 pronunciation_advice，清除 recording 内联列
+-- 2026-12-13 更新：基线升至 main @ 9b68828，pronunciation_advice 含
+-- script_status / script 两列（四步话术），一并恢复。
 -- ------------------------------------------------------------
 CREATE TABLE pronunciation_advice (
-    recording_id TEXT PRIMARY KEY REFERENCES recording(id) ON DELETE CASCADE,
-    status       TEXT NOT NULL,
-    items        TEXT
+    recording_id  TEXT PRIMARY KEY REFERENCES recording(id) ON DELETE CASCADE,
+    status        TEXT NOT NULL,
+    items         TEXT,
+    script_status TEXT NOT NULL,
+    script        TEXT
 );
 
-INSERT INTO pronunciation_advice (recording_id, status, items)
-SELECT id, advice_status, advice_items
+INSERT INTO pronunciation_advice (recording_id, status, items, script_status, script)
+SELECT id, advice_status, advice_items, COALESCE(script_status, 'unavailable'), script
 FROM recording
 WHERE advice_status IS NOT NULL;
 
 ALTER TABLE recording DROP COLUMN advice_status;
 ALTER TABLE recording DROP COLUMN advice_items;
+ALTER TABLE recording DROP COLUMN script_status;
+ALTER TABLE recording DROP COLUMN script;
 
 -- ------------------------------------------------------------
 -- R-M2：重建 calibration_take，清除 calibration_session 内联列

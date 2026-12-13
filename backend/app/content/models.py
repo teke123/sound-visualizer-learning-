@@ -33,6 +33,15 @@ class LevelRow(Base):
         String(64), ForeignKey("reference_speaker.id", ondelete="RESTRICT"))
     # 内容文档 JSON（demos/quizzes/practice/articulation/detection/tags 等整篇）
     content: Mapped[str] = mapped_column(Text)
+    # 第二批拆列：内容文档业务字段直读列（保存时从 content 抽取，读回时拼回）
+    type: Mapped[str | None] = mapped_column(String(32))
+    author: Mapped[str | None] = mapped_column(String(128))
+    license: Mapped[str | None] = mapped_column(String(128))
+    change_note: Mapped[str | None] = mapped_column(Text)
+    professional_description: Mapped[str | None] = mapped_column(Text)
+    evaluation_text: Mapped[str | None] = mapped_column(Text)
+    evaluation_pinyin: Mapped[str | None] = mapped_column(Text)
+    prompt_text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)
 
@@ -55,8 +64,15 @@ class ArticleRow(Base):
     published: Mapped[bool] = mapped_column(default=False)
     category_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("category.id", ondelete="RESTRICT"))
-    # 文章内容文档 JSON（title/summary/markdown/demo/relatedLevelIds 等整篇）
+    # 文章内容文档 JSON（practice/references/relatedLevelIds 等整篇）
     content: Mapped[str] = mapped_column(Text)
+    # 第二批拆列：文章内容文档业务字段直读列
+    title: Mapped[str | None] = mapped_column(String(256))
+    summary: Mapped[str | None] = mapped_column(Text)
+    markdown: Mapped[str | None] = mapped_column(Text)
+    demo_media_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("media_asset.id", ondelete="SET NULL"))
+    demo_text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime)
 
