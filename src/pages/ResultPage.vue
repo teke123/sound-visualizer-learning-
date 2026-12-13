@@ -21,6 +21,7 @@ import PageState from '@/components/PageState.vue'
 import PageHead from '@/components/ui/PageHead.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ResultBody from '@/features/assessment/components/ResultBody.vue'
+import NextLevelSuggestions from '@/features/assessment/components/NextLevelSuggestions.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -163,6 +164,8 @@ async function onRetrySubmission() {
           <RouterLink :to="result.retakeRoute()" class="vs-btn vs-btn--ghost">重录一次</RouterLink>
         </div>
       </section>
+
+      <NextLevelSuggestions :result="assessment" />
 
       <!-- 原始声学折叠区（FD-16） -->
       <AcousticDetail v-if="recording.audioId" :audio-id="recording.audioId" />
