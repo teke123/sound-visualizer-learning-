@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /**
- * AppShell · V5（清透蓝 / 右侧竖导航）
- * 右侧固定竖导航（可收起）+ 内容滚动区 + 页脚；窄屏改为顶部品牌条 + 抽屉式导航。
+ * 桌面左侧固定导航，窄屏改为顶部品牌条和左侧抽屉。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
@@ -30,6 +29,12 @@ const toolItems: RailItem[] = [
 
 const railHidden = ref(false)
 const mobileOpen = ref(false)
+const narrow = ref(window.innerWidth <= 900)
+const expanded = computed(() => narrow.value ? mobileOpen.value : !railHidden.value)
+const toggleLabel = computed(() => {
+  if (narrow.value) return mobileOpen.value ? '关闭导航' : '打开导航'
+  return railHidden.value ? '展开导航' : '收起导航'
+})
 
 function isActive(to: string): boolean {
   if (to === '/') return route.path === '/'
@@ -38,12 +43,8 @@ function isActive(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`)
 }
 
-function isNarrow(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth <= 900
-}
-
 function toggleRail() {
-  if (isNarrow()) {
+  if (narrow.value) {
     mobileOpen.value = !mobileOpen.value
     return
   }
@@ -62,7 +63,8 @@ watch(
 )
 
 function onResize() {
-  if (!isNarrow()) mobileOpen.value = false
+  narrow.value = window.innerWidth <= 900
+  if (!narrow.value) closeMobile()
 }
 
 onMounted(() => {
@@ -79,8 +81,8 @@ onBeforeUnmount(() => {
     class="app-shell"
     :class="{ 'rail-hidden': railHidden, 'mobile-open': mobileOpen }"
   >
-    <aside class="rail" aria-label="主导航">
-      <RouterLink to="/" class="rail-brand" title="回到首页">
+    <aside class="rail" aria-label="主导航" :inert="!expanded">
+      <RouterLink to="/" class="rail-brand" title="回到首页" @click="closeMobile">
         <span class="mark"><AppIcon name="wave" size="sm" /></span>
         <div>
           <b>看得见的声音</b>
@@ -118,9 +120,9 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="rail-toggle"
-      :aria-expanded="isNarrow() ? mobileOpen : !railHidden"
-      :aria-label="isNarrow() ? '打开导航' : railHidden ? '展开导航' : '收起导航'"
-      :title="isNarrow() ? '打开导航' : railHidden ? '展开导航' : '收起导航'"
+      :aria-expanded="expanded"
+      :aria-label="toggleLabel"
+      :title="toggleLabel"
       @click="toggleRail"
     >
       <AppIcon name="chev" size="sm" />
@@ -151,12 +153,12 @@ onBeforeUnmount(() => {
 .app-shell
   min-height: 100%
 
-/* ============================ 右侧竖导航 ============================ */
+/* ============================ 左侧竖导航 ============================ */
 
 .rail
   position: fixed
   top: 16px
-  right: 16px
+  left: 16px
   bottom: 16px
   width: 236px
   z-index: 58
@@ -189,7 +191,7 @@ onBeforeUnmount(() => {
   position: relative
 
 .rail-hidden .rail
-  transform: translateX(calc(100% + 30px))
+  transform: translateX(calc(-100% - 30px))
   opacity: 0
   pointer-events: none
 
@@ -302,11 +304,11 @@ onBeforeUnmount(() => {
   background: rgba(30, 147, 232, 0.12)
   color: #1573bc
 
-/* 导航收起开关：贴在导航左侧中缝 */
+/* 收起开关贴在导航右侧 */
 .rail-toggle
   position: fixed
   top: 50%
-  right: 254px
+  left: 254px
   transform: translateY(-50%)
   z-index: 59
   width: 30px
@@ -321,17 +323,17 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.94)
   color: #1467a8
   box-shadow: 0 10px 26px rgba(10, 45, 80, 0.16), 0 2px 8px rgba(10, 45, 80, 0.08)
-  transition: right 0.42s var(--vs-ease), opacity 0.25s var(--vs-ease)
+  transition: left 0.42s var(--vs-ease), opacity 0.25s var(--vs-ease)
 
 .rail-toggle .vs-ico
   transform: rotate(-90deg)
   transition: transform 0.42s var(--vs-ease)
 
-.rail-hidden .rail-toggle
-  right: 10px
+.rail-toggle[aria-expanded='false']
+  left: 10px
   opacity: 0.6
 
-.rail-hidden .rail-toggle .vs-ico
+.rail-toggle[aria-expanded='true'] .vs-ico
   transform: rotate(90deg)
 
 .rail-scrim
@@ -340,11 +342,11 @@ onBeforeUnmount(() => {
 /* ============================ 内容区 ============================ */
 
 .pane
-  margin-right: 288px
-  transition: margin-right 0.42s var(--vs-ease)
+  margin-left: 288px
+  transition: margin-left 0.42s var(--vs-ease)
 
 .rail-hidden .pane
-  margin-right: 0
+  margin-left: 0
 
 .pane-main
   max-width: 1040px
@@ -364,12 +366,12 @@ onBeforeUnmount(() => {
 @media (max-width: 900px)
   .rail
     top: 10px
-    right: 10px
+    left: 10px
     bottom: 10px
-    width: 264px
+    width: min(264px, 100vw - 52px)
     border-radius: 20px
     z-index: 70
-    transform: translateX(calc(100% + 30px))
+    transform: translateX(calc(-100% - 30px))
     opacity: 0
     pointer-events: none
 
@@ -379,17 +381,17 @@ onBeforeUnmount(() => {
     pointer-events: auto
 
   .pane
-    margin-right: 0
+    margin-left: 0
 
   .rail-toggle
     z-index: 71
     width: 28px
     height: 62px
-    right: 10px
+    left: 10px
     opacity: 0.6
 
   .mobile-open .rail-toggle
-    right: 278px
+    left: min(278px, 100vw - 38px)
     opacity: 1
 
   .rail-scrim
@@ -464,5 +466,12 @@ onBeforeUnmount(() => {
 
   .pane-main
     padding: 16px 20px 32px
+
+  /* 允许上下关按钮随两列收窄，长标题沿用已有的省略样式。 */
+  .pane-main :deep(.level-nav)
+    grid-template-columns: repeat(2, minmax(0, 1fr))
+
+  .pane-main :deep(.level-nav .nav-label)
+    flex: none
 
 </style>
