@@ -124,6 +124,9 @@ export type ArchiveListResponse = Schemas['ArchiveListResponse']
 export type ClearArchiveResponse = Schemas['ClearArchiveResponse']
 
 export type ProgressLevel = Schemas['ProgressLevel']
+export type QuizAnswerBody = Schemas['QuizAnswerBody']
+export type QuizAnswerResult = Schemas['QuizAnswerResult']
+export type QuizProgress = Schemas['QuizProgress']
 export type MeProgress = Schemas['MeProgress']
 
 /* -------------------------------- 账号 ------------------------------------ */

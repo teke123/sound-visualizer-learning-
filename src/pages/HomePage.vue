@@ -75,7 +75,7 @@ const faq = [
         </button>
       </form>
 
-      <!-- 入口标签（AC04）：只改入口与文案，内容始终是同一套；不带 tag 的通用路径照常直达 -->
+      <!-- 入口标签（AC04）：地图按场景筛选，通用入口直达全部关卡 -->
       <div class="scene-tags" role="group" aria-label="选择入口场景">
         <button
           v-for="item in sceneTags"

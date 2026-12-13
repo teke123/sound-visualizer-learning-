@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.content.models import (
-    ArticleRow, CalibrationTextRow, CategoryRow, LevelConfusableRow, LevelRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow, LevelRow,
     MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, now
@@ -106,9 +106,11 @@ def availability_of(level: LevelRow) -> str:
     return "open" if level.published else "closed"
 
 
-def open_levels(db: Session) -> list[LevelRow]:
-    return (db.query(LevelRow).filter(LevelRow.published.is_(True))
-            .order_by(LevelRow.order).all())
+def open_levels(db: Session, audience: str | None = None) -> list[LevelRow]:
+    query = db.query(LevelRow).filter(LevelRow.published.is_(True))
+    if audience is not None:
+        query = query.join(LevelAudienceRow).filter(LevelAudienceRow.audience == audience)
+    return query.order_by(LevelRow.order).all()
 
 
 def level_summary(db: Session, level: LevelRow) -> dict:
@@ -131,15 +133,16 @@ def level_summary(db: Session, level: LevelRow) -> dict:
     }
 
 
-def levels_response(db: Session) -> dict:
-    levels = open_levels(db)
+def levels_response(db: Session, audience: str | None = None) -> dict:
+    levels = open_levels(db, audience)
     summaries = [level_summary(db, lv) for lv in levels]
     open_ids = {lv.id for lv in levels}
+    candidates = db.query(LevelRow).order_by(LevelRow.order).all() if audience is None else []
     skeleton = [
         {"id": lv.id, "order": lv.order, "layer": lv.layer,
          "targetSound": lv.target_sound or "",
          "availability": "closed"}
-        for lv in db.query(LevelRow).order_by(LevelRow.order).all()
+        for lv in candidates
         if not lv.published and lv.skeleton_public
     ]
     pairs = [
@@ -594,6 +597,14 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
     if vowel_space:
+        if target_vowel not in vowel_space:
+            det = content.get("detection") or {}
+            try:
+                entries = annotated_syllables(det.get("evaluationText") or "",
+                                              det.get("evaluationPinyin") or "")
+            except ValueError:
+                entries = []
+            target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
         reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
@@ -621,10 +632,13 @@ def prepare_level_content(db: Session, content: dict) -> dict:
 
 # ---------------- 保存与开放切换（保存即生效） ----------------
 
-def save_level(db: Session, level_id: str, content: dict) -> dict:
+def save_level(db: Session, level_id: str, content: dict, operator: str | None = None) -> dict:
     level = db.get(LevelRow, level_id)
     if level is None:
         raise ApiError(404, "NOT_FOUND", "关卡不存在")
+    from app.content import review as review_uc
+
+    review_uc.ensure_editable(level)          # 待审 / 已发布不允许改内容
     confusables = content.get("confusables")
     content = prepare_level_content(db, content)   # 标准曲线计算需要完整文档
     cols = split_level_content(content)
@@ -632,9 +646,12 @@ def save_level(db: Session, level_id: str, content: dict) -> dict:
         setattr(level, key, value)
     _sync_confusables(db, level_id, confusables)
     level.content = JSONText.dump(content)
+    level.version = (level.version or 1) + 1  # 每次内容编辑 +1，可追溯
+    if operator and not level.creator:
+        level.creator = operator
     level.updated_at = now()
     db.commit()
-    return {"levelId": level_id}
+    return {"levelId": level_id, "version": level.version}
 
 
 def set_level_published(db: Session, level_id: str, published: bool) -> dict:
@@ -649,6 +666,9 @@ def set_level_published(db: Session, level_id: str, published: bool) -> dict:
                            "关卡内容不完整：" + "；".join(missing),
                            data={"missing": missing})
     level.published = bool(published)
+    from app.content import review as review_uc
+
+    review_uc.sync_for_publish(level, bool(published))   # 与 review_status 保持同口径
     level.updated_at = now()
     db.commit()
     return {"levelId": level_id, "published": level.published}

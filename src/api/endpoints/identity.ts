@@ -6,6 +6,8 @@ import type {
   LoggedOutResponse,
   MeContext,
   MeProgress,
+  QuizAnswerBody,
+  QuizAnswerResult,
   ProfileResponse,
   RegisterResponse,
 } from '../generated/types'
@@ -33,6 +35,10 @@ export const identityApi = {
     return apiRequest<DeletedResponse>('/me/account', { method: 'DELETE', body: payload })
   },
   /** 登录账号进度；关卡完成 = 本关至少提交过一次录音检测 */
+  saveQuizAnswer(levelId: string, questionId: string, body: QuizAnswerBody) {
+    const path = `/me/progress/${encodeURIComponent(levelId)}/quiz/${encodeURIComponent(questionId)}`
+    return apiRequest<QuizAnswerResult>(path, { method: 'PUT', body })
+  },
   progress() {
     return apiRequest<MeProgress>('/me/progress')
   },

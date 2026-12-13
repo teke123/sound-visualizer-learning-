@@ -64,12 +64,44 @@ def get_session() -> Session:
     return _SessionLocal()
 
 
+def _ensure_column(table: str, column: str, ddl_type: str) -> None:
+    """老库补列（1.0 无迁移历史，create_all 不会给已存在的表加列）。"""
+    from sqlalchemy import inspect, text
+
+    assert _engine is not None
+    insp = inspect(_engine)
+    if table not in insp.get_table_names():
+        return
+    if column in {c["name"] for c in insp.get_columns(table)}:
+        return
+    with _engine.begin() as conn:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+
+
 def create_all() -> None:
     """建全表。开发阶段以删库重建（seed.py --reset）演进结构，无迁移历史。"""
     from app import models_registry  # noqa: F401  确保全部表已注册
 
     init_engine()
     Base.metadata.create_all(_engine)
+    # 2.0 人审位：老库补列后按 published 回填，保持两套口径一致
+    for col, ddl in (
+        ("review_status", "VARCHAR(16)"),
+        ("submitted_at", "DATETIME"),
+        ("reviewed_at", "DATETIME"),
+        ("reviewer", "VARCHAR(64)"),
+        ("review_comment", "TEXT"),
+        ("creator", "VARCHAR(64)"),
+        ("version", "INTEGER"),
+    ):
+        _ensure_column("level", col, ddl)
+    from sqlalchemy import text
+
+    with _engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE level SET review_status = CASE WHEN published = 1 THEN 'published' "
+            "ELSE 'draft' END WHERE review_status IS NULL"))
+        conn.execute(text("UPDATE level SET version = 1 WHERE version IS NULL"))
 
 
 # --- JSON 便捷序列化（SQLite 存 JSON 文本列）---
