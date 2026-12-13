@@ -1,0 +1,55 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV1\\li1_MV1.wav",
+    "language": "zh",
+    "durationSec": 0.3
+  },
+  "expected": {
+    "pinyin": "li1",
+    "plain": "li",
+    "initial": "l",
+    "final": "i",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "离",
+    "syllables": [
+      {
+        "text": "离",
+        "pinyin": "li1",
+        "initial": "l",
+        "final": "i",
+        "tone": 1,
+        "startSec": 0.0,
+        "endSec": 0.3,
+        "confidence": 0.4806,
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "pass"
+        },
+        "toneWhisper": 2,
+        "toneSource": "f0"
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": true,
+    "mismatched": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 42,
+    "meanHz": 192.3,
+    "slopeHzPerSec": -14.48
+  }
+}

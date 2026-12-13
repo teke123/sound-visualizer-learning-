@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\FV2\\sha1_FV2.wav",
+    "language": "zh",
+    "durationSec": 0.44
+  },
+  "expected": {
+    "pinyin": "sha1",
+    "plain": "sha",
+    "initial": "sh",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "沙",
+    "syllables": [
+      {
+        "text": "沙",
+        "pinyin": "sha4",
+        "initial": "sh",
+        "final": "a",
+        "tone": 4,
+        "startSec": 0.0,
+        "endSec": 0.44,
+        "confidence": 0.5466,
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "fail"
+        },
+        "toneWhisper": 1,
+        "toneSource": "f0"
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": "沙",
+        "pinyin": "sha4",
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "fail"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 4,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 297.3,
+    "slopeHzPerSec": -85.7
+  }
+}

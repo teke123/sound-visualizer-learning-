@@ -7,7 +7,7 @@
     "fp16": false
   },
   "audio": {
-    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\FV3\\ha1_FV3.wav",
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\FV3\\ha1_FV3.wav",
     "language": "zh",
     "durationSec": 0.4
   },
@@ -34,7 +34,9 @@
           "initial": "pass",
           "final": "pass",
           "tone": "pass"
-        }
+        },
+        "toneWhisper": 1,
+        "toneSource": "f0"
       }
     ]
   },
@@ -42,5 +44,12 @@
     "partPassRates": null,
     "matched": true,
     "mismatched": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 61,
+    "meanHz": 257.2,
+    "slopeHzPerSec": 4.9
   }
 }

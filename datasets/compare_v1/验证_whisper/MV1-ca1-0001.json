@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV1\\ca1_MV1.wav",
+    "language": "zh",
+    "durationSec": 0.3
+  },
+  "expected": {
+    "pinyin": "ca1",
+    "plain": "ca",
+    "initial": "c",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "差",
+    "syllables": [
+      {
+        "text": "差",
+        "pinyin": "cha1",
+        "initial": "ch",
+        "final": "a",
+        "tone": 1,
+        "startSec": 0.0,
+        "endSec": 0.3,
+        "confidence": 0.1449,
+        "verdict": {
+          "initial": "fail",
+          "final": "pass",
+          "tone": "pass"
+        },
+        "toneWhisper": 4,
+        "toneSource": "f0"
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": "差",
+        "pinyin": "cha1",
+        "verdict": {
+          "initial": "fail",
+          "final": "pass",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 156.5,
+    "slopeHzPerSec": -23.44
+  }
+}

@@ -1,19 +1,21 @@
-# 对比数据集 v1（AC05 专属模型对比，第 14 周交付）
+# 对比数据集 v1.1（AC05 专属模型对比，第 14 周交付 v1，第 15 周扩充）
 
 - 作者：B 李嘉怡
-- 日期：2026-12-05
+- 日期：2026-12-05（v1），2026-12-13（v1.1 扩充至 24 条 + F0 定调兜底）
 - 格式：遵循《模型对比数据格式_v1》（第 13 周交付）
-- 构成：12 条样本（拼读类 6 + 易混声母类 6），每类 ≥5，满足第 13–14 周起步量
-- 状态：标注齐全，待 H 的 `scripts/model_compare.py` 到齐后跑两模型对比生成 `records_v1/`
+- 构成：24 条样本（拼读类 12 + 易混声母类 12），满足分工表第 15 周「一类拼读＋一类易混声母 ≥20 条」验收
+- 状态：专属模型侧（whisper-small + F0 定调）已全量跑通并生成 `records_v1/` 与 `report_v1.json`；
+  通用模型侧（讯飞 ISE）输出待 A 提供，届时补齐对比记录与一致率指标
 
 ## 目录结构
 
 ```
 对比数据集_v1/
-├── manifest_v1.jsonl      # 样本清单（12 行，一行一条）
+├── manifest_v1.jsonl      # 样本清单（24 行，一行一条）
 ├── data/<发音人>/<词干>_<发音人>.wav   # 自包含音频副本（与清单 sha256 一一对应）
-├── records_v1/            # 单条对比记录（H 的脚本生成，当前为空）
-├── 验证_whisper/          # 专属模型侧实测输出（asr_diagnose.py，可复现证据）
+├── records_v1/            # 单条对比记录（24 条；generic 侧待 A 补齐，aligned=false 入待复核）
+├── report_v1.json         # 批量评测汇总（专属侧通过率；一致率待 generic 到位）
+├── 验证_whisper/          # 专属模型侧实测输出（asr_diagnose.py --f0-tone，可复现证据）
 └── README_v1.md
 ```
 
@@ -22,14 +24,15 @@
 - 数据源：项目语料库（FV1–FV3、MV1–MV3，共 9839 条 WAV，44.1 kHz 单声道），
   本机经 `D:/corpus_merged` 目录抽取；
 - 全部为一声（tone=1）单音节，便于两模型在最小任务上对比；
-- **拼读类（6 条）**：普通声母+韵母拼读，覆盖 m / n / l / f / h / y 六个声母，
-  发音人 3 女 3 男各一条（ma1、na1、la1、fa1、ha1、ya1）；
-- **易混声母类（6 条）**：三对经典易混声母最小对（同韵母 a）：
-  b/p（ba1、pa1）、d/t（da1、ta1）、zh/z（zha1、za1），每对取不同性别发音人，
-  便于对照送气/平翘舌差异；
+- **拼读类（12 条）**：普通声母+韵母拼读。v1 六条覆盖 m / n / l / f / h / y 声母
+  （ma1、na1、la1、fa1、ha1、ya1）；v1.1 补 w 声母与 i/u 韵母组合六条
+  （wa1、li1、mi1、nu1、fu1、hu1）；
+- **易混声母类（12 条）**：六对经典易混声母最小对（同韵母 a）：
+  b/p（ba1、pa1）、d/t（da1、ta1）、zh/z（zha1、za1）、
+  ch/c（cha1、ca1）、sh/s（sha1、sa1）、g/k（ga1、ka1），
+  每对取不同性别发音人，便于对照送气/平翘舌差异；
 - 鼻韵母类（an/ang、en/eng）为 AC06 新关，按 v1 格式预留枚举，本批次不收录；
-- 代表字为常用字（八/趴/搭/他/扎/匝/妈/那/拉/发/哈/呀），以拼音标注为准，
-  人工复核后填 `annotation.verifiedBy`。
+- 代表字为常用字，以拼音标注为准，人工复核后填 `annotation.verifiedBy`。
 
 ## 标注说明
 
@@ -39,39 +42,49 @@
   （零声母音节 initial 为空串；y/w 按声母处理）；
 - 全部样本 `annotation.verifiedBy = null`，人工复核后回填。
 
-## 可复现验证（专属模型侧实测）
+## 可复现验证（专属模型侧实测，2026-12-13，24 条全量）
 
-已用 `scripts/asr_diagnose.py`（whisper-small，temperature=0，CPU）对 12 条样本
-全部跑通，输出在 `验证_whisper/`。结果摘要（2026-12-05）：
+`scripts/asr_diagnose.py --f0-tone`（whisper-small，temperature=0，CPU，
+F0 定调兜底：Praat "To Pitch (filtered ac)" 走势分类，第 15 周补声学诊断缺口）。
 
-| 样本 | 识别结果 | 结论 |
+**专属侧部位通过率**（report_v1.json）：
+
+| 部位 | 通过率 | 口径 |
 |---|---|---|
-| ma1/la1/ha1/ya1/pa1/ta1 | 单音节命中 | 三部位全 pass |
-| zha1 | 识别为「炸」（zhà） | 声调 fail（一声→二声） |
-| ba1 | 幻觉「拜拜」（2 音节） | final/tone fail |
-| na1/fa1/da1/za1 | 无汉字输出（"Nah"/"Faaaa"/空/日文） | 无法对齐 |
+| 声母 initial | 0.800 | whisper 识别 |
+| 韵母 final | 0.700 | whisper 识别 |
+| 声调 tone | 0.926 | **F0 定调兜底后**（无 F0 兜底时 whisper 声调通过率约 0.6） |
 
-要点：专属模型侧对孤立短音节存在识别失败与幻觉（详见《声学诊断文档_v1》第 5 节）；
-这些样本进入对比时按 v1 格式对齐规则记 `aligned=false`，入待复核清单。
-这也说明选样不能只选"好录"的音节——失败样本正是两模型差异所在。
+**F0 定调兜底效果**（对应《声学诊断文档》第 5 节缺口）：
+
+| 缺口 | v1 表现 | v1.1 修复 |
+|---|---|---|
+| 声调误判 | zha1→「炸」、li1→「离」、hu1→「互」、ka1→「卡」、ca1→「差」、ba1→四声 | 6 条全部按 F0 走势修正为一声 ✓ |
+| 多音字定不了调 | wa1 tone=null | F0 填调 ✓ |
+| 孤立短音节无输出 | na1/fa1/da1/za1/nu1/sa1/fu1 无汉字 | 补「仅 F0 定调」记录（声母/韵母 unknown，声调 pass）✓ |
+| 短音频幻觉 | ba1→「拜拜」、ga1→「好拜拜」 | 仍无法修复（文本级幻觉），aligned=false 入待复核 |
+| 语料本身滑音 | — | F0 如实判 sha1（降滑，判 4 声）、mi1（升滑，判 2 声）→ tone fail 如实记录（FV2 发音人语料质量备注） |
 
 ## 复现方法
 
 ```bash
-# 1) 重建清单校验（可选）：sha256 与时长已写入 manifest
-python _build_dataset.py   # 在 Documents/第14周交付_李嘉怡/ 下
+# 1) 专属模型侧（whisper-small + F0 定调，结果可复现）：
+python scripts/asr_diagnose.py datasets/compare_v1/data/FV1/ma1_FV1.wav --expected ma1 --f0-tone --out out.json
 
-# 2) 专属模型侧（whisper-small，结果可复现）：
-python scripts/asr_diagnose.py datasets/compare_v1/data/FV1/ma1_FV1.wav --expected ma1 --out out.json
+# 2) 生成对比记录与汇总报告（需要 Documents/第14周交付_李嘉怡 之外的本仓库数据）：
+python _gen_records.py   # 见 svs-setup（本机仓库外脚本，逻辑与 report_v1.json 一致）
 
-# 3) 通用模型侧（讯飞 ISE）与两模型对比：
-#    等 H 的 scripts/model_compare.py 到齐后按《模型对比数据格式_v1》第 2、3 节执行
+# 3) 通用模型侧（讯飞 ISE）：待 A 提供对齐输出后补 records_v1/*.json 的
+#    models.generic 与 comparison.verdicts，重算 verdictAgreementRate
 ```
 
 ## 待办与依赖
 
-1. **H**：交付 `scripts/model_compare.py`（第 13 周遗留，截至 12-05 尚未推送），
-   跑通两模型对比并生成 `records_v1/` 与 `report_v1.json`；
-2. **B/H/Z0**：《模型对比数据格式_v1》第 4 节四个会签点待拍板（第 15 周组会）；
-3. 人工复核代表字与标注后回填 `verifiedBy`；
-4. 第 15 周按分工表扩到 ≥30 条（补易混对 g/k、j/q/x、n/l 及鼻韵母类）。
+1. **A**：讯飞 ISE 侧输出 / AC05 统一诊断口径与两模型对齐（分工表第 15 周 A①，12/9 截止，
+   截至 12-13 尚未推送）——`records_v1/*.json` 的 `models.generic` 与一致率指标待其到位；
+2. **H**：`scripts/model_compare.py`（第 13 周遗留，截至 12-13 仍未推送）——
+   本批 `records_v1/` 与 `report_v1.json` 由 B 按《模型对比数据格式_v1》直接生成，
+   H 的脚本到齐后以其为聚合口径复核；
+3. **B/H/Z0**：《模型对比数据格式_v1》第 4 节四个会签点待拍板（第 15 周组会）；
+4. 人工复核代表字与标注后回填 `verifiedBy`；
+5. 第 16 周按格式文档口径可再扩至 ≥30 条（补 j/q/x、n/l 对与鼻韵母类）。

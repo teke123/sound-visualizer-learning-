@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV2-sha1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "沙",
+      "syllables": [
+        {
+          "text": "沙",
+          "pinyin": "sha4",
+          "initial": "sh",
+          "final": "a",
+          "tone": 4,
+          "startSec": 0.0,
+          "endSec": 0.44,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "fail"
+          },
+          "confidence": 0.5466,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 4,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 297.3,
+    "slopeHzPerSec": -85.7
+  }
+}

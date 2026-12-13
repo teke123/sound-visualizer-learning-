@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV2\\nu1_MV2.wav",
+    "language": "zh",
+    "durationSec": 0.3
+  },
+  "expected": {
+    "pinyin": "nu1",
+    "plain": "nu",
+    "initial": "n",
+    "final": "u",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "no",
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "nu1",
+        "initial": "n",
+        "final": "u",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.3,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "nu1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 65,
+    "meanHz": 160.8,
+    "slopeHzPerSec": 8.12
+  }
+}

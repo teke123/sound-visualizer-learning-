@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV3-ha1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "哈",
+      "syllables": [
+        {
+          "text": "哈",
+          "pinyin": "ha1",
+          "initial": "h",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.4,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.3869,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 61,
+    "meanHz": 257.2,
+    "slopeHzPerSec": 4.9
+  }
+}

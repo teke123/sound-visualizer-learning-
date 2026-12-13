@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "MV3-ya1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "呀",
+      "syllables": [
+        {
+          "text": "呀",
+          "pinyin": "ya1",
+          "initial": "y",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.2,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.2357,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 34,
+    "meanHz": 172.5,
+    "slopeHzPerSec": -14.24
+  }
+}

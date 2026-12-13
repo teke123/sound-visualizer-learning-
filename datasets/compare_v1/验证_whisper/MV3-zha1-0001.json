@@ -7,7 +7,7 @@
     "fp16": false
   },
   "audio": {
-    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\MV3\\zha1_MV3.wav",
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV3\\zha1_MV3.wav",
     "language": "zh",
     "durationSec": 0.24
   },
@@ -23,34 +23,33 @@
     "syllables": [
       {
         "text": "炸",
-        "pinyin": "zha4",
+        "pinyin": "zha1",
         "initial": "zh",
         "final": "a",
-        "tone": 4,
+        "tone": 1,
         "startSec": 0.0,
         "endSec": 0.24,
         "confidence": 0.5162,
         "verdict": {
           "initial": "pass",
           "final": "pass",
-          "tone": "fail"
-        }
+          "tone": "pass"
+        },
+        "toneWhisper": 4,
+        "toneSource": "f0"
       }
     ]
   },
   "diagnosis": {
     "partPassRates": null,
-    "matched": false,
-    "mismatched": [
-      {
-        "text": "炸",
-        "pinyin": "zha4",
-        "verdict": {
-          "initial": "pass",
-          "final": "pass",
-          "tone": "fail"
-        }
-      }
-    ]
+    "matched": true,
+    "mismatched": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 37,
+    "meanHz": 158.0,
+    "slopeHzPerSec": -4.62
   }
 }

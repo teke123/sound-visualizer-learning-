@@ -1,0 +1,55 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV3\\ka1_MV3.wav",
+    "language": "zh",
+    "durationSec": 0.28
+  },
+  "expected": {
+    "pinyin": "ka1",
+    "plain": "ka",
+    "initial": "k",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "卡",
+    "syllables": [
+      {
+        "text": "卡",
+        "pinyin": "ka1",
+        "initial": "k",
+        "final": "a",
+        "tone": 1,
+        "startSec": 0.0,
+        "endSec": 0.28,
+        "confidence": 0.6082,
+        "verdict": {
+          "initial": "pass",
+          "final": "pass",
+          "tone": "pass"
+        },
+        "toneWhisper": 3,
+        "toneSource": "f0"
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": true,
+    "mismatched": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 35,
+    "meanHz": 163.0,
+    "slopeHzPerSec": 25.96
+  }
+}

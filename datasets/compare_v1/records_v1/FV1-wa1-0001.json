@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV1-wa1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "哇",
+      "syllables": [
+        {
+          "text": "哇",
+          "pinyin": "wa1",
+          "initial": "w",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.28,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.5029,
+          "toneSource": "f0",
+          "toneWhisper": null
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 65,
+    "meanHz": 296.9,
+    "slopeHzPerSec": -1.04
+  }
+}

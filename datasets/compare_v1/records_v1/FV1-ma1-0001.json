@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV1-ma1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "媽",
+      "syllables": [
+        {
+          "text": "媽",
+          "pinyin": "ma1",
+          "initial": "m",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.3,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.1026,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 70,
+    "meanHz": 314.4,
+    "slopeHzPerSec": -4.49
+  }
+}

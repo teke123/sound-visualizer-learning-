@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "MV1-ca1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "差",
+      "syllables": [
+        {
+          "text": "差",
+          "pinyin": "cha1",
+          "initial": "ch",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.3,
+          "verdict": {
+            "initial": "fail",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.1449,
+          "toneSource": "f0",
+          "toneWhisper": 4
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 156.5,
+    "slopeHzPerSec": -23.44
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV3-ga1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "好 拜拜",
+      "syllables": [
+        {
+          "text": "好",
+          "pinyin": "hao1",
+          "initial": "h",
+          "final": "ao",
+          "tone": 1,
+          "startSec": 0.46,
+          "endSec": 0.58,
+          "verdict": {
+            "initial": "fail",
+            "final": "fail",
+            "tone": "pass"
+          },
+          "confidence": 0.0356,
+          "toneSource": "f0",
+          "toneWhisper": 3
+        },
+        {
+          "text": "拜",
+          "pinyin": "bai1",
+          "initial": "b",
+          "final": "ai",
+          "tone": 1,
+          "startSec": 0.64,
+          "endSec": 0.65,
+          "verdict": {
+            "initial": "fail",
+            "final": "fail",
+            "tone": "pass"
+          },
+          "confidence": 0.0231,
+          "toneSource": "f0",
+          "toneWhisper": 4
+        },
+        {
+          "text": "拜",
+          "pinyin": "bai1",
+          "initial": "b",
+          "final": "ai",
+          "tone": 1,
+          "startSec": 0.65,
+          "endSec": 0.66,
+          "verdict": {
+            "initial": "fail",
+            "final": "fail",
+            "tone": "pass"
+          },
+          "confidence": 0.0231,
+          "toneSource": "f0",
+          "toneWhisper": 4
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 63,
+    "meanHz": 258.8,
+    "slopeHzPerSec": -0.28
+  }
+}

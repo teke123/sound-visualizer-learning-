@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV2\\sa1_MV2.wav",
+    "language": "zh",
+    "durationSec": 0.76
+  },
+  "expected": {
+    "pinyin": "sa1",
+    "plain": "sa",
+    "initial": "s",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "さぁ",
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "sa1",
+        "initial": "s",
+        "final": "a",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.76,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "sa1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 52,
+    "meanHz": 145.0,
+    "slopeHzPerSec": 1.28
+  }
+}

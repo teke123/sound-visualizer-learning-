@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV1-cha1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "超",
+      "syllables": [
+        {
+          "text": "超",
+          "pinyin": "chao1",
+          "initial": "ch",
+          "final": "ao",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.38,
+          "verdict": {
+            "initial": "pass",
+            "final": "fail",
+            "tone": "pass"
+          },
+          "confidence": 0.0665,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 63,
+    "meanHz": 294.6,
+    "slopeHzPerSec": -17.25
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\FV3\\ga1_FV3.wav",
+    "language": "zh",
+    "durationSec": 0.66
+  },
+  "expected": {
+    "pinyin": "ga1",
+    "plain": "ga",
+    "initial": "g",
+    "final": "a",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "好 拜拜",
+    "syllables": [
+      {
+        "text": "好",
+        "pinyin": "hao1",
+        "initial": "h",
+        "final": "ao",
+        "tone": 1,
+        "startSec": 0.46,
+        "endSec": 0.58,
+        "confidence": 0.0356,
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        },
+        "toneWhisper": 3,
+        "toneSource": "f0"
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai1",
+        "initial": "b",
+        "final": "ai",
+        "tone": 1,
+        "startSec": 0.64,
+        "endSec": 0.65,
+        "confidence": 0.0231,
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        },
+        "toneWhisper": 4,
+        "toneSource": "f0"
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai1",
+        "initial": "b",
+        "final": "ai",
+        "tone": 1,
+        "startSec": 0.65,
+        "endSec": 0.66,
+        "confidence": 0.0231,
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        },
+        "toneWhisper": 4,
+        "toneSource": "f0"
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": "好",
+        "pinyin": "hao1",
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        }
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai1",
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        }
+      },
+      {
+        "text": "拜",
+        "pinyin": "bai1",
+        "verdict": {
+          "initial": "fail",
+          "final": "fail",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 63,
+    "meanHz": 258.8,
+    "slopeHzPerSec": -0.28
+  }
+}

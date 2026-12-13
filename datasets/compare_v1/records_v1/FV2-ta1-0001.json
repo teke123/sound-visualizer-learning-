@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV2-ta1-0001",
+  "generatedAt": "2026-12-13T06:52:04Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "他",
+      "syllables": [
+        {
+          "text": "他",
+          "pinyin": "ta1",
+          "initial": "t",
+          "final": "a",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.22,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.1979,
+          "toneSource": "f0",
+          "toneWhisper": 1
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 46,
+    "meanHz": 322.1,
+    "slopeHzPerSec": 20.93
+  }
+}

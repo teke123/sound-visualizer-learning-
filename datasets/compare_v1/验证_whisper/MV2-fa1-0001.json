@@ -7,7 +7,7 @@
     "fp16": false
   },
   "audio": {
-    "path": "C:\\Users\\15920\\Documents\\第14周交付_李嘉怡\\对比数据集_v1\\data\\MV2\\fa1_MV2.wav",
+    "path": "C:\\Users\\15920\\sound-visualizer-learning-\\datasets\\compare_v1\\data\\MV2\\fa1_MV2.wav",
     "language": "zh",
     "durationSec": 0.56
   },
@@ -20,11 +20,46 @@
   },
   "recognized": {
     "text": "Faaaa",
-    "syllables": []
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "fa1",
+        "initial": "f",
+        "final": "a",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.56,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
   },
   "diagnosis": {
     "partPassRates": null,
     "matched": false,
-    "mismatched": []
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "fa1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 57,
+    "meanHz": 158.7,
+    "slopeHzPerSec": -8.76
   }
 }
