@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * LayerMap：P03 闯关定位图（FR-401/402/404，FD-13）。
  * 分层按关卡数据生成（单韵母 → 声母 → 拼读 → 鼻韵母），有几层数据渲染几层；
@@ -90,7 +90,7 @@ const layers = computed(() => {
         <template v-for="node in layer.nodes" :key="node.id">
           <RouterLink
             v-if="node.published"
-            :to="`/learn/${node.id}`"
+            :to="{ path: `/learn/${node.id}`, query: { from: 'home' } }"
             class="node"
             :class="{ completed: node.completed }"
             :aria-label="`${node.label}${node.completed ? '（已完成）' : ''}`"
@@ -193,3 +193,4 @@ const layers = computed(() => {
   color: var(--vs-mute)
   border-style: dashed
 </style>
+

@@ -140,8 +140,10 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </div>
   <ScoreCard v-else-if="result.score" :score="result.score" />
 
+  <!-- 图表区：宽屏两列（曲线｜频谱、元音空间｜共振峰轨迹），窄屏单列 -->
+  <div class="chart-grid">
   <!-- 音高曲线对比 -->
-  <QCard v-if="result.curve" flat bordered class="result-section" aria-label="音高曲线对比">
+  <QCard v-if="result.curve" flat bordered class="result-section chart-curve" aria-label="音高曲线对比">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">音高曲线对比</component>
       <p class="curve-note">曲线按本次音域换算为五度值，展示各音节的音高变化。</p>
@@ -150,7 +152,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 共振峰（单韵母关） -->
-  <QCard v-if="result.formants" flat bordered class="result-section" aria-label="共振峰对比">
+  <QCard v-if="result.formants" flat bordered class="result-section chart-formants" aria-label="共振峰对比">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">共振峰对比</component>
       <FormantChart :formants="result.formants" :height="formantHeight" />
@@ -158,7 +160,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 元音空间（Lobanov 归一化）：参考说话人语料 + 本次位置（个人锚点口径 z 分数） -->
-  <QCard v-if="trajectoryVowel" flat bordered class="result-section" aria-label="元音空间（Lobanov 归一化）">
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-vowel" aria-label="元音空间（Lobanov 归一化）">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">元音空间（Lobanov 归一化）</component>
       <p class="curve-note">
@@ -175,7 +177,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 共振峰轨迹（Lobanov 归一化）：后端轨迹帧 vs 语料参考带（数据由分区组件自取） -->
-  <QCard v-if="trajectoryVowel" flat bordered class="result-section" aria-label="共振峰轨迹（Lobanov 归一化）">
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-track" aria-label="共振峰轨迹（Lobanov 归一化）">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">共振峰轨迹（Lobanov 归一化）</component>
       <p class="curve-note">本次发音各共振峰随时间的变化（蓝色带为参考说话人的均值 ± 1 个标准差范围）。</p>
@@ -188,7 +190,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 送气段波形对比（声母关） -->
-  <QCard v-if="result.vot" flat bordered class="result-section" aria-label="送气段波形对比">    <QCardSection>
+  <QCard v-if="result.vot" flat bordered class="result-section chart-vot" aria-label="送气段波形对比">    <QCardSection>
       <component :is="headingLevel ?? 'h2'">送气段波形对比（VOT）</component>
       <p class="curve-note">横轴是时间，高亮区域是清辅音（送气/摩擦）噪声段，竖线是嗓音起始；两者间隔即 VOT——送气声母这段明显更长。</p>
       <VotWaveformChart
@@ -200,7 +202,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 频谱图 -->
-  <QCard flat bordered class="result-section" aria-label="频谱图">
+  <QCard flat bordered class="result-section chart-spec" aria-label="频谱图">
     <QCardSection>
       <component :is="headingLevel ?? 'h2'">频谱图</component>
       <p class="curve-note">横轴是时间，纵轴是频率，颜色越亮表示这一时刻该频率的能量越强，用来整体查看这次录音的频率能量分布。</p>
@@ -215,6 +217,7 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
       <p v-else class="curve-note">频谱图暂时读取不到，可刷新页面重试。</p>
     </QCardSection>
   </QCard>
+  </div>
 
   <!-- 现象与统一反馈卡（AC01）：规则模板与大模型产出（话术+按音节建议）两栏并排，卡片底部为发音证据区 -->
   <PhenomenaList v-if="result.phenomena" :phenomena="result.phenomena" />
@@ -260,4 +263,58 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   border-radius: 8px
   background: var(--vs-card)
 
+/* 图表区：默认单列（等同改造前）；≥1200 两列只并排「曲线｜频谱」，
+   元音空间与共振峰轨迹先通栏；≥1440 这两张也并排，整页少滚约一屏。 */
+.chart-grid
+  display: flex
+  flex-direction: column
+  gap: 16px
+
+@media (min-width: 1200px)
+  .chart-grid
+    display: grid
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
+    gap: 16px
+    align-items: start
+
+  .chart-curve
+    grid-column: 1
+    grid-row: 1
+
+  .chart-spec
+    grid-column: 2
+    grid-row: 1
+
+  .chart-vowel
+    grid-column: 1 / -1
+    grid-row: 2
+
+  .chart-track
+    grid-column: 1 / -1
+    grid-row: 3
+
+  .chart-formants
+    grid-column: 1 / -1
+    grid-row: 4
+
+  .chart-vot
+    grid-column: 1 / -1
+    grid-row: 5
+
+@media (min-width: 1440px)
+  .chart-vowel
+    grid-column: 1
+    grid-row: 2
+
+  .chart-track
+    grid-column: 2
+    grid-row: 2
+
+  .chart-formants
+    grid-row: 3
+
+  .chart-vot
+    grid-row: 4
+
 </style>
+

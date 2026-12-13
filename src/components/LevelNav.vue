@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * LevelNav：上一关 / 下一关（FR-610 改版）。
  * 页面底部附属模块（样式口径与报错模块一致）：整行左右均匀分布、视觉对称，
@@ -40,7 +40,7 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
 <template>
   <nav class="level-nav" aria-label="关卡导航">
     <div class="nav-slot nav-prev">
-      <QBtn v-if="prev?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="`/learn/${prev.id}`">
+      <QBtn v-if="prev?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="{ path: `/learn/${prev.id}`, query: { from: 'level' } }">
         <span class="nav-text">
           <span class="nav-label">← {{ prev.label }}</span>
           <span class="nav-title">{{ prev.title }}</span>
@@ -54,7 +54,7 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
       </QBtn>
     </div>
     <div class="nav-slot nav-next">
-      <QBtn v-if="next?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="`/learn/${next.id}`">
+      <QBtn v-if="next?.available" outline no-caps color="primary" text-color="primary" class="nav-link" :to="{ path: `/learn/${next.id}`, query: { from: 'level' } }">
         <span class="nav-text">
           <span class="nav-label">{{ next.label }} →</span>
           <span class="nav-title">{{ next.title }}</span>
@@ -116,3 +116,4 @@ const next = computed(() => toItem(props.level.nav?.next, '下一关'))
   text-overflow: ellipsis
   white-space: nowrap
 </style>
+

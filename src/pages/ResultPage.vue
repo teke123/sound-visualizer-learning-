@@ -178,6 +178,12 @@ async function onRetrySubmission() {
   flex-direction: column
   gap: 16px
 
+/* 宽屏不再锁 820px：会上反馈「分析页画面过窄」，1440 下图表被挤成细条。
+   1200 起放宽到 1120px，图表与四步两栏都能舒展开；窄屏保持原样。 */
+@media (min-width: 1200px)
+  .result-page
+    max-width: 1120px
+
 .result-section
   padding: 24px
   h2

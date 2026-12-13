@@ -1,14 +1,34 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * P01 首页：按原型 V5 重做。
  * 英雄区（搜索 + 四个入口）→ 为什么用它 → 专业资料 → 家长科普 → 小问答。
  */
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import { useLevelsStore } from '@/stores/levels'
+import { useProgressStore } from '@/stores/progress'
+import { useSceneTag } from '@/composables/useSceneTag'
 
 const router = useRouter()
 const keyword = ref('')
+
+const levelsStore = useLevelsStore()
+const progressStore = useProgressStore()
+const { tag: sceneTag, setSceneTag, tags: sceneTags, labels: sceneLabels } = useSceneTag()
+
+/** 首页「接着练」：优先服务端 nextLevelId，未登录时回落到公开顺序里的第一关 */
+const nextLevel = computed(() => {
+  const id = progressStore.nextLevelId
+  return id ? (levelsStore.byId.get(id) ?? null) : null
+})
+
+const publishedCount = computed(() => levelsStore.published.length)
+const completedCount = computed(() => progressStore.completedIds.size)
+
+onMounted(() => {
+  if (!levelsStore.loaded) void levelsStore.refresh()
+})
 
 function submitSearch() {
   const q = keyword.value.trim()
@@ -55,11 +75,26 @@ const faq = [
         </button>
       </form>
 
+      <!-- 入口标签（AC04）：只改入口与文案，内容始终是同一套；不带 tag 的通用路径照常直达 -->
+      <div class="scene-tags" role="group" aria-label="选择入口场景">
+        <button
+          v-for="item in sceneTags"
+          :key="item"
+          type="button"
+          class="scene-tag"
+          :class="{ on: sceneTag === item }"
+          :aria-pressed="sceneTag === item"
+          @click="setSceneTag(item)"
+        >
+          {{ sceneLabels[item] }}
+        </button>
+      </div>
+
       <div class="actions">
         <RouterLink
           v-for="action in actions"
           :key="action.title"
-          :to="action.to"
+          :to="sceneTag === 'general' ? action.to : { path: action.to, query: { tag: sceneTag } }"
           class="action"
           :class="action.cls"
         >
@@ -67,6 +102,18 @@ const faq = [
           <b>{{ action.title }}</b>
           <small>{{ action.desc }}</small>
         </RouterLink>
+      </div>
+
+      <!-- 接着练：下一关 + 完成度（完成 = 本关提交过录音检测，服务端口径） -->
+      <div v-if="nextLevel" class="next-up">
+        <div class="next-up-body">
+          <span class="next-up-label">
+            {{ completedCount === 0 ? '从这一关开始' : '接着练' }}
+          </span>
+          <b class="next-up-title">{{ nextLevel.pinyin }}「{{ nextLevel.title }}」</b>
+          <small class="next-up-progress">已完成 {{ completedCount }} / {{ publishedCount }} 关</small>
+        </div>
+        <RouterLink class="next-up-btn" :to="{ path: `/learn/${nextLevel.id}`, query: { from: 'home' } }">开始练</RouterLink>
       </div>
     </section>
 
@@ -263,6 +310,76 @@ const faq = [
   font-size: 12px
   line-height: 1.6
 
+/* 入口标签（AC04）：通用 / 备考 / 职场 */
+.scene-tags
+  display: flex
+  gap: 6px
+  justify-content: center
+  margin: 14px 0 2px
+
+.scene-tag
+  border: 1px solid var(--vs-line2)
+  background: rgba(255, 255, 255, 0.7)
+  color: var(--vs-sub)
+  border-radius: 999px
+  padding: 5px 14px
+  font-family: inherit
+  font-size: 12.5px
+  font-weight: 700
+  cursor: pointer
+
+.scene-tag.on
+  border-color: var(--vs-brand)
+  background: var(--vs-brand-soft)
+  color: var(--vs-brand-d)
+
+/* 接着练：下一关 + 完成度 */
+.next-up
+  margin-top: 18px
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 16px
+  flex-wrap: wrap
+  padding: 14px 16px
+  border-radius: 14px
+  background: rgba(255, 255, 255, 0.78)
+  border: 1px solid var(--vs-line)
+  box-shadow: var(--vs-sh-1)
+
+.next-up-body
+  display: flex
+  flex-direction: column
+  gap: 3px
+  min-width: 0
+
+.next-up-label
+  font-size: 12px
+  font-weight: 700
+  color: var(--vs-brand-d)
+
+.next-up-title
+  font-size: 15px
+  color: var(--vs-ink)
+  overflow-wrap: anywhere
+
+.next-up-progress
+  font-size: 12px
+  color: var(--vs-sub)
+
+.next-up-btn
+  flex: none
+  padding: 8px 18px
+  border-radius: 999px
+  background: var(--vs-brand)
+  color: #fff
+  font-size: 13px
+  font-weight: 700
+  text-decoration: none
+
+.next-up-btn:hover
+  background: var(--vs-brand-d)
+
 /* ============================ 内容区 ============================ */
 
 .sect
@@ -349,3 +466,4 @@ const faq = [
     font-size: 12px
 
 </style>
+
