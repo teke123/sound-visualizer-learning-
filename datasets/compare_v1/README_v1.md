@@ -1,10 +1,11 @@
 # 对比数据集 v1.1（AC05 专属模型对比，第 14 周交付 v1，第 15 周扩充）
 
 - 作者：B 李嘉怡
-- 日期：2026-12-05（v1），2026-12-13（v1.1 扩充至 24 条 + F0 定调兜底）
+- 日期：2026-12-05（v1），2026-12-13（v1.1 扩充至 24 条 + F0 定调兜底），2026-12-15（H 的 model_compare.py 到位，全量校验通过）
 - 格式：遵循《模型对比数据格式_v1》（第 13 周交付）
 - 构成：24 条样本（拼读类 12 + 易混声母类 12），满足分工表第 15 周「一类拼读＋一类易混声母 ≥20 条」验收
-- 状态：专属模型侧（whisper-small + F0 定调）已全量跑通并生成 `records_v1/` 与 `report_v1.json`；
+- 状态：专属模型侧（whisper-small + F0 定调）已全量跑通并生成 `records_v1/`；
+  `report_v1.json` 由 H 的 `model_compare.py` 生成（12-15 校验 0 错误）；
   通用模型侧（讯飞 ISE）输出待 A 提供，届时补齐对比记录与一致率指标
 
 ## 目录结构
@@ -14,7 +15,7 @@
 ├── manifest_v1.jsonl      # 样本清单（24 行，一行一条）
 ├── data/<发音人>/<词干>_<发音人>.wav   # 自包含音频副本（与清单 sha256 一一对应）
 ├── records_v1/            # 单条对比记录（24 条；generic 侧待 A 补齐，aligned=false 入待复核）
-├── report_v1.json         # 批量评测汇总（专属侧通过率；一致率待 generic 到位）
+├── report_v1.json         # 批量评测汇总（H 的 model_compare.py 生成；一致率待 generic 到位）
 ├── 验证_whisper/          # 专属模型侧实测输出（asr_diagnose.py --f0-tone，可复现证据）
 └── README_v1.md
 ```
@@ -47,7 +48,7 @@
 `scripts/asr_diagnose.py --f0-tone`（whisper-small，temperature=0，CPU，
 F0 定调兜底：Praat "To Pitch (filtered ac)" 走势分类，第 15 周补声学诊断缺口）。
 
-**专属侧部位通过率**（report_v1.json）：
+**专属侧部位通过率**（本 README 记录；report_v1.json 由 H 的脚本生成，一致率待 generic 到位）：
 
 | 部位 | 通过率 | 口径 |
 |---|---|---|
@@ -71,8 +72,10 @@ F0 定调兜底：Praat "To Pitch (filtered ac)" 走势分类，第 15 周补声
 # 1) 专属模型侧（whisper-small + F0 定调，结果可复现）：
 python scripts/asr_diagnose.py datasets/compare_v1/data/FV1/ma1_FV1.wav --expected ma1 --f0-tone --out out.json
 
-# 2) 生成对比记录与汇总报告（需要 Documents/第14周交付_李嘉怡 之外的本仓库数据）：
-python _gen_records.py   # 见 svs-setup（本机仓库外脚本，逻辑与 report_v1.json 一致）
+# 2) 生成对比记录（records_v1/）与汇总报告：
+python _gen_records.py              # 仓库外脚本：只生成 records_v1/，whisper 单侧通过率打印到 stdout
+python model_compare.py validate --dataset datasets/compare_v1   # H 的脚本：格式校验
+python model_compare.py report   --dataset datasets/compare_v1   # H 的脚本：生成 report_v1.json
 
 # 3) 通用模型侧（讯飞 ISE）：待 A 提供对齐输出后补 records_v1/*.json 的
 #    models.generic 与 comparison.verdicts，重算 verdictAgreementRate
@@ -82,9 +85,9 @@ python _gen_records.py   # 见 svs-setup（本机仓库外脚本，逻辑与 rep
 
 1. **A**：讯飞 ISE 侧输出 / AC05 统一诊断口径与两模型对齐（分工表第 15 周 A①，12/9 截止，
    截至 12-13 尚未推送）——`records_v1/*.json` 的 `models.generic` 与一致率指标待其到位；
-2. **H**：`scripts/model_compare.py`（第 13 周遗留，截至 12-13 仍未推送）——
-   本批 `records_v1/` 与 `report_v1.json` 由 B 按《模型对比数据格式_v1》直接生成，
-   H 的脚本到齐后以其为聚合口径复核；
+2. **H**：`model_compare.py`（第 13 周遗留）已于 12-15 收到并校验——本批 24 条
+   `manifest_v1.jsonl` + `records_v1/` 通过其 `validate` 0 错误 0 告警，
+   `report_v1.json` 已改由其 `report` 命令生成，聚合口径以 H 的脚本为准；
 3. **B/H/Z0**：《模型对比数据格式_v1》第 4 节四个会签点待拍板（第 15 周组会）；
 4. 人工复核代表字与标注后回填 `verifiedBy`；
 5. 第 16 周按格式文档口径可再扩至 ≥30 条（补 j/q/x、n/l 对与鼻韵母类）。
