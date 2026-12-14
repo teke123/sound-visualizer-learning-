@@ -581,8 +581,10 @@ export const ARTICLE_SUMMARIES: ArticleSummary[] = ARTICLES.map((article) => ({
 
 /** 标定短文（与后端 content_seed_data.CALIBRATION_TEXT 对齐：文本与版本号须同步） */
 export const CALIBRATION_TEXT = {
-  text: '妈，麻，马，骂。今天天气好，鸟在天上飞，五条鱼在河里游。我们去看花。',
-  textVersion: 'v3',
+  text: '可是他吹得越厉害，行人就把大衣裹得越紧。到后来，北风没法儿了，只好算了。'
+    + '接着太阳出来了。他暖洋洋的照着，没多大工夫，行人就觉得热起来，把大衣脱下来了。'
+    + '这样，北风只好承认，两个人当中，还是太阳的本事大。',
+  textVersion: 'v4',
 }
 
 /** 标定任务配置：边缘元音展示文字与目标条数（与后端 calibration_sessions.VOWEL_TASKS 对齐） */
