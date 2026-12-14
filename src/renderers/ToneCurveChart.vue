@@ -9,6 +9,8 @@
  *   其余缺口（过长/无声）保持断开并以浅色标注带说明「这段声音粗糙/偏弱」。
  *   分析数据与 null 语义不动，桥接只发生在绘图点列生成。
  * - 哼鸣 A/B 试听：听标准音高 / 听我的音高 / 按我的音域听标准，播放游标同步。
+ * - 六人参考范围带（referenceBand）：六位发音人各自音域五度的均值±1标准差
+ *   半透明色带（仅五度视图，tone-prototype 离散带口径），可开关。
  * 本组件由页面异步加载，echarts 不进首屏包（§9）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
@@ -21,6 +23,7 @@ import type { ResultCurve, SyllableCurveSide } from '@/api'
 import { usePlayerStore } from '@/stores/player'
 import { audioF0HumUrl, mediaF0HumUrl } from '@/api'
 import { bridgeVoicedGaps, listPlotGaps, splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
+import { BAND_FILL_COLOR, bandSeries } from '@/renderers/toneBand'
 
 echartsUse([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent, CanvasRenderer])
 
@@ -124,12 +127,20 @@ const segments = computed(() => {
 
 const showUser = ref(true)
 const showRef = ref(true)
+const showBand = ref(true)
+
+/** 六人参考范围带（仅五度视图渲染；Hz 视图无五度语义） */
+const hasBand = computed(() => !!props.curve.referenceBand?.segments?.length)
+const band = computed(() => (view.value === 'degree'
+  ? bandSeries(props.curve.referenceBand, props.curve.segments?.length ?? 0)
+  : null))
 
 const allY = computed(() => {
   const ys: number[] = []
   for (const s of segments.value) {
     for (const p of [...s.user, ...s.ref]) if (p.y != null) ys.push(p.y)
   }
+  if (showBand.value) ys.push(...(band.value?.ys ?? []))
   return ys
 })
 
@@ -226,6 +237,35 @@ const option = computed(() => {
       }
     })(),
     series: [
+      ...(view.value === 'degree' && showBand.value && band.value ? [
+        {
+          name: '六人参考范围带',
+          type: 'line' as const,
+          data: band.value.lo,
+          stack: 'reference-band',
+          showSymbol: false,
+          smooth: false,
+          connectNulls: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          emphasis: { disabled: true },
+          tooltip: { show: false },
+        },
+        {
+          name: '六人参考范围带（填充）',
+          type: 'line' as const,
+          data: band.value.span,
+          stack: 'reference-band',
+          showSymbol: false,
+          smooth: false,
+          connectNulls: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          areaStyle: { color: BAND_FILL_COLOR },
+          emphasis: { disabled: true },
+          tooltip: { show: false },
+        },
+      ] : []),
       ...(showUser.value ? [lineSeries('我的曲线', userSolid, '#1e93e8', false, false)] : []),
       ...(showUser.value ? [lineSeries('我的曲线', userDotted, '#1e93e8', true, false)] : []),
       ...(showRef.value ? [lineSeries('标准曲线', refSolid, '#93a8c4', false, true)] : []),
@@ -333,12 +373,15 @@ const humCursorX = computed<number | null>(() => {
           <button type="button" class="chip ref" :class="{ off: !showRef }" @click="showRef = !showRef">
             <span class="chip-line dashed" /> 标准曲线
           </button>
+          <button v-if="hasBand" type="button" class="chip band" :class="{ off: !showBand }" @click="showBand = !showBand">
+            <span class="chip-line band" /> 六人范围
+          </button>
         </div>
       </div>
 
       <VChart ref="chartRef" :option="option" :style="{ height: chartHeight, width: '100%' }" autoresize />
 
-      <p class="curve-note">实线＝可靠测量；点线＝低置信度或短缺口补全（嘎裂等弱周期段按邻近走势虚线连接）；浅色底带＝声音粗糙或偏弱、测不出音高的段落，常见于三声/四声低音段，属正常发声现象。</p>
+      <p class="curve-note">实线＝可靠测量；点线＝低置信度或短缺口补全（嘎裂等弱周期段按邻近走势虚线连接）；浅色底带＝声音粗糙或偏弱、测不出音高的段落，常见于三声/四声低音段，属正常发声现象。<span v-if="hasBand">蓝色半透明色带＝六位参考发音人同文朗读的五度范围（均值 ±1 标准差，各自音域锚定）。</span></p>
 
       <div v-if="humReady" class="hum-row">
         <button
@@ -432,6 +475,11 @@ const humCursorX = computed<number | null>(() => {
     border-top: 2.5px solid var(--vs-brand)
     &.dashed
       border-top: 2.5px dashed #93a8c4
+    &.band
+      height: 8px
+      border: none
+      background: rgba(11, 114, 185, 0.13)
+      border-radius: 2px
 
 .hum-row
   display: flex

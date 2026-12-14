@@ -18,7 +18,7 @@ from app.pinyin_utils import annotated_syllables, main_vowel, split_pinyin
 
 logger = logging.getLogger("svs.content")
 
-LAYER_LABEL = {"vowel": "单韵母", "final": "鼻韵母", "initial": "声母", "syllable": "拼读"}
+LAYER_LABEL = {"vowel": "单韵母", "final": "韵母", "initial": "声母", "syllable": "拼读"}
 
 # VTL 发音媒体的 mediaId 载荷前缀（与 src/renderers/vocalTractData.ts 同口径）：
 # 交互组件按 mediaId 载荷取烘焙数据，不经媒体解析器取流，
@@ -559,11 +559,108 @@ def _reference_trajectory(vowel_space: dict, vowel: str) -> dict | None:
                        for ti, z1, z2 in zip(t, f1_z, f2_z)]}
 
 
+# ---------------- 六人参考范围带（tone-prototype 离散带口径） ----------------
+
+# 逐点最少有效人数：不足则该点不下发（嘎裂断口保持断开，原型 minCount 同款）
+REFERENCE_BAND_MIN_COUNT = 2
+
+
+def _speaker_by_voice_code(speakers: list[ReferenceSpeakerRow],
+                           voice: str) -> ReferenceSpeakerRow | None:
+    """demo 声音代号（FV1…MV3）→ 参考发音人：与 seed 同口径，代号包含于登记名。"""
+    for row in speakers:
+        if voice in row.name:
+            return row
+    return None
+
+
+def _aggregate_reference_band(curves: list[list[list[float | None]]],
+                              n_segments: int, n_points: int) -> dict | None:
+    """多发音人五度曲线（各自音域锚定）→ 逐点均值 ±1 总体标准差带。
+
+    curves：发音人 → 音节 → 比较序列点五度值（None＝该点无效）。
+    count < REFERENCE_BAND_MIN_COUNT 的点 mean/sd 置 None；全部点无效返回 None。
+    """
+    segments = []
+    for si in range(n_segments):
+        mean: list[float | None] = []
+        sd: list[float | None] = []
+        count: list[int] = []
+        for pi in range(n_points):
+            vals = [curve[si][pi] for curve in curves
+                    if si < len(curve) and pi < len(curve[si])
+                    and curve[si][pi] is not None]
+            count.append(len(vals))
+            if len(vals) < REFERENCE_BAND_MIN_COUNT:
+                mean.append(None)
+                sd.append(None)
+            else:
+                arr = np.asarray(vals, dtype=float)
+                mean.append(round(float(np.mean(arr)), 3))
+                sd.append(round(float(np.std(arr)), 3))   # 总体标准差（原型 groupStats 同式）
+        segments.append({"mean": mean, "sd": sd, "count": count})
+    if not any(v is not None for seg in segments for v in seg["mean"]):
+        return None
+    return {"kind": "degree_mean_sd", "points": n_points, "segments": segments}
+
+
+def _compute_reference_band(db: Session, content: dict, n_segments: int) -> dict | None:
+    """六位参考发音人同文朗读 → 五度离散带（各自音域锚定，tone-prototype 口径）。
+
+    逐发音人提取 demos 音频（不调评分 Provider、不耗评测配额，音节界按有声段
+    等分回退），用其本人音域折算五度，21 点比较序列逐点汇成均值 ±1 总体标准差。
+    单发音人失败跳过；有效发音人不足或全部点无效返回 None，不阻断内容保存。
+    """
+    if n_segments <= 0:
+        return None
+    demos = [d for d in (content.get("demos") or []) if d.get("voice")]
+    if not demos:
+        return None
+    from app.acoustics import f0_pipeline
+
+    speakers = list(db.query(ReferenceSpeakerRow).all())
+    curves: list[list[list[float | None]]] = []
+    for demo in demos:
+        speaker = _speaker_by_voice_code(speakers, demo["voice"])
+        asset = db.get(MediaAssetRow, demo["mediaId"]) if demo.get("mediaId") else None
+        if speaker is None or asset is None:
+            continue
+        path = config.DATA_DIR / asset.storage_path
+        if not path.exists():
+            continue
+        try:
+            track = f0_pipeline.extract_track(path)
+            voiced = [[float(track.times[a]), float(track.times[b])]
+                      for a, b in f0_pipeline._runs(np.isfinite(track.f0)) if b > a]
+            bounds = _split_voiced_equal(voiced, n_segments)
+            if not bounds:
+                continue
+            segments = f0_pipeline.process_syllables(track, bounds, speaker.f_lo, speaker.f_hi)
+            points: list[list[float | None]] = []
+            for seg in segments:
+                pts: list[float | None] = []
+                for cp in seg.get("comparisonPoints") or []:
+                    degree = cp.get("degree")
+                    pts.append(float(degree) if degree is not None
+                               and float(cp.get("confidence") or 0.0)
+                               >= f0_pipeline.ANCHOR_MIN_STRENGTH else None)
+                points.append(pts)
+            curves.append(points)
+        except Exception:   # noqa: BLE001 单发音人失败跳过，剩余人数仍可成带
+            logger.warning("参考范围带跳过发音人 %s（%s）",
+                           demo["voice"], asset.id, exc_info=True)
+    if len(curves) < REFERENCE_BAND_MIN_COUNT:
+        return None
+    return _aggregate_reference_band(curves, n_segments, f0_pipeline.COMPARISON_POINTS)
+
+
 def compute_standard_curve(db: Session, content: dict) -> dict | None:
     """标准示范曲线：与用户录音同一条 F0 管线（filtered AC + 四步清洗 +
     degree 1-5 五度坐标），音域用参考
     发音人自身固定音域。音节边界优先复用同一媒体的登记时间戳，缺省按累计有声时长等分，全程
     不调评分 Provider——seed 关卡与后台保存关卡都不消耗评测配额。
+    同时按 demos 的六位参考发音人计算五度离散带 referenceBand（各自音域锚定、
+    逐点均值 ±1 总体标准差，tone-prototype 口径）。
     提取失败（如清辅音为主）时返回 None，该关结果页曲线对比降级为不可用，
     不阻断内容保存。"""
     det = content.get("detection") or {}
@@ -608,9 +705,9 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     # 参考侧（共振峰）：单韵母关与鼻韵母关下发参考元音区——参考值一律 v2（含每元音
     # 标准差），67% 覆盖率的 z 空间置信椭圆顶点，缺标准差或样本不足时不下发参考区
     # （结果侧按不可用处理，不用固定圆替代）；targetSound 不在元音空间（如鼻韵母
-    # an/ang/en/eng/in/ing）时按评测拼音回退解析主元音取区；复合韵母关稳态参考区
-    # 语义不成立，改下发参考发音人的基线滑动轨迹（参考 z 空间等时均值点列），
-    # 无统计时不下发。
+    # an/ang/en/eng/in/ing）时按评测拼音回退解析主元音取区；复韵母关（二合/三合，
+    # 如 ai/ao/ui/iu）稳态参考区语义不成立，改下发参考发音人的基线滑动轨迹
+    # （参考 z 空间等时均值点列），无统计时不下发。
     from app.acoustics.imagery.common import final_type
 
     reference_region = None
@@ -618,7 +715,7 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
     if vowel_space:
-        if final_type(target_vowel) == "diphthong":
+        if final_type(target_vowel) in ("diphthong", "triphthong"):
             reference_trajectory = _reference_trajectory(vowel_space, target_vowel)
         else:
             if target_vowel not in vowel_space:
@@ -643,6 +740,9 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
         curve["referenceRegion"] = reference_region
     if reference_trajectory:
         curve["referenceTrajectory"] = reference_trajectory
+    band = _compute_reference_band(db, content, len(segments))
+    if band:
+        curve["referenceBand"] = band
     return curve
 
 

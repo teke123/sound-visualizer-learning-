@@ -56,6 +56,8 @@ export interface MockRecording {
   result: AssessmentResult | null
   /** 质量提示演示（每 N 次一次；仅提示，不拦截评分） */
   qualityTips: boolean
+  /** 对照重录：提交时携带的上一条录音 id */
+  followUpOf: string | null
   createdAt: number
 }
 
@@ -145,6 +147,19 @@ function buildCurve(levelId: string, audioId: string): AssessmentResult['curve']
       quality: { validFrames: 52, coverage: 0.85, jumpDensity: 0.04, canDiagnose: true },
     }
   }
+  // 六人参考范围带样例：沿标准曲线轮廓 ±0.3 度，中段一个断口（人数不足置 null）
+  const bandMean = (u: number) => 3 + 0.4 * Math.sin(u * Math.PI * 2)
+  const inBandGap = (i: number) => i >= 9 && i <= 10
+  const referenceBand = {
+    kind: 'degree_mean_sd',
+    points: 21,
+    segments: [{
+      mean: Array.from({ length: 21 }, (_, i) =>
+        inBandGap(i) ? null : Number(bandMean(i / 20).toFixed(3))),
+      sd: Array.from({ length: 21 }, (_, i) => (inBandGap(i) ? null : 0.3)),
+      count: Array.from({ length: 21 }, (_, i) => (inBandGap(i) ? 1 : 6)),
+    }],
+  }
   return {
     status: 'ok',
     scale: 'degree',
@@ -160,6 +175,7 @@ function buildCurve(levelId: string, audioId: string): AssessmentResult['curve']
     rangeSnapshotId: 'range-mock-1',
     userRange,
     referenceRange: refRange,
+    referenceBand,
     sampleMediaId: 'md-mock-sample',
   }
 }

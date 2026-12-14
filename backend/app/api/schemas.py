@@ -644,6 +644,21 @@ class CurveRange(BaseModel):
     fHi: Optional[float] = None
 
 
+class ReferenceBandSegment(BaseModel):
+    """单音节的六人五度离散带：逐比较点（u = 序号/(points-1)）的统计。
+    count < 2 的点 mean/sd 为 null（断口保持断开）。"""
+    mean: Optional[List[Optional[float]]] = None
+    sd: Optional[List[Optional[float]]] = None
+    count: Optional[List[int]] = None
+
+
+class ReferenceBand(BaseModel):
+    """六位参考发音人同文朗读的五度离散带（各自音域锚定、均值 ±1 总体标准差）。"""
+    kind: Optional[str] = None
+    points: Optional[int] = None
+    segments: Optional[List[ReferenceBandSegment]] = None
+
+
 class CurveSegment(BaseModel):
     syllable: Optional[str] = None
     toneValue: Optional[float] = None
@@ -659,6 +674,7 @@ class ResultCurve(BaseModel):
     rangeSnapshotId: Optional[str] = None
     userRange: Optional[CurveRange] = None
     referenceRange: Optional[CurveRange] = None
+    referenceBand: Optional[ReferenceBand] = None
     sampleMediaId: Optional[str] = None
     note: Optional[str] = None
 
@@ -773,6 +789,8 @@ class PronunciationAdviceResult(BaseModel):
     # 四步话术：与建议同一次大模型调用产出，状态独立
     scriptStatus: Literal["pending", "ready", "unavailable"]
     script: Optional[List[FourStep]] = None
+    # 对照重录：本条录音提交时指向的上一条录音（对照反馈），普通录音为 null
+    followUpOf: Optional[str] = None
 
 
 class AssessmentResult(BaseModel):

@@ -2782,6 +2782,8 @@ export interface components {
             scriptStatus: "pending" | "ready" | "unavailable";
             /** Script */
             script?: components["schemas"]["FourStep"][] | null;
+            /** Followupof */
+            followUpOf?: string | null;
         };
         /** PronunciationEvidence */
         PronunciationEvidence: {
@@ -2908,6 +2910,8 @@ export interface components {
             levelId: string;
             /** Submissionid */
             submissionId: string;
+            /** Followupof */
+            followUpOf?: string | null;
         };
         /** RecordingDTO */
         RecordingDTO: {
@@ -2953,6 +2957,31 @@ export interface components {
         RecordingWithResult: {
             recording: components["schemas"]["RecordingDTO"];
             result?: components["schemas"]["AssessmentResult"] | null;
+        };
+        /**
+         * ReferenceBand
+         * @description 六位参考发音人同文朗读的五度离散带（各自音域锚定、均值 ±1 总体标准差）。
+         */
+        ReferenceBand: {
+            /** Kind */
+            kind?: string | null;
+            /** Points */
+            points?: number | null;
+            /** Segments */
+            segments?: components["schemas"]["ReferenceBandSegment"][] | null;
+        };
+        /**
+         * ReferenceBandSegment
+         * @description 单音节的六人五度离散带：逐比较点（u = 序号/(points-1)）的统计。
+         *     count < 2 的点 mean/sd 为 null（断口保持断开）。
+         */
+        ReferenceBandSegment: {
+            /** Mean */
+            mean?: (number | null)[] | null;
+            /** Sd */
+            sd?: (number | null)[] | null;
+            /** Count */
+            count?: number[] | null;
         };
         /** RegisterBody */
         RegisterBody: {
@@ -3007,6 +3036,7 @@ export interface components {
             rangeSnapshotId?: string | null;
             userRange?: components["schemas"]["CurveRange"] | null;
             referenceRange?: components["schemas"]["CurveRange"] | null;
+            referenceBand?: components["schemas"]["ReferenceBand"] | null;
             /** Samplemediaid */
             sampleMediaId?: string | null;
             /** Note */

@@ -181,6 +181,8 @@ def analyze_user_curve(wav_path: str, provider: ProviderResult,
     ref_range = standard_curve.get("referenceRange")
     if ref_range:
         curve["referenceRange"] = ref_range
+    if standard_curve.get("referenceBand"):
+        curve["referenceBand"] = standard_curve["referenceBand"]
     if standard_curve.get("sampleMediaId"):
         curve["sampleMediaId"] = standard_curve["sampleMediaId"]
     return curve
