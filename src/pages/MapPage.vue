@@ -1,14 +1,13 @@
 <script setup lang="ts">
-/** P03 发音地图（FR-401–404 / FD-13）：三层闯关定位 + 骨架 + 易混对 + ?compare= */
+/** P03 发音地图（FR-401–404）：六区闯关定位蛇形路径图 + 易混对并排比较 + ?compare= */
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { contentApi, type LevelsResponse } from '@/api'
+import { contentApi, type ArticleSummary, type LevelsResponse } from '@/api'
 import { useLevelsStore } from '@/stores/levels'
 import { useProgressStore } from '@/stores/progress'
 import { useComparePanel } from '@/features/compare'
 import { SCENE_LABELS, syncSceneTagFromQuery } from '@/composables/useSceneTag'
-import LayerMap from '@/components/LayerMap.vue'
-import ConfusablePairList from '@/components/ConfusablePairList.vue'
+import ZonePathMap from '@/components/ZonePathMap.vue'
 import ComparePanel from '@/components/ComparePanel.vue'
 import PageState from '@/components/PageState.vue'
 import PageHead from '@/components/ui/PageHead.vue'
@@ -50,7 +49,6 @@ watch([audience, retryCount], async ([selected], _, onCleanup) => {
 const mapLevels = computed(() => audience.value ? filtered.value?.levels ?? [] : levelsStore.levels)
 const mapSkeletons = computed(() => audience.value ? filtered.value?.skeleton ?? [] : levelsStore.skeletons)
 const mapPairs = computed(() => audience.value ? filtered.value?.confusablePairs ?? [] : levelsStore.confusablePairs)
-const mapLevelsById = computed(() => new Map(mapLevels.value.map((level) => [level.id, level])))
 const error = computed(() => audience.value ? filteredError.value : levelsStore.error)
 const loading = computed(() => audience.value
   ? !filtered.value && !filteredError.value
@@ -60,6 +58,17 @@ function retry() {
   if (audience.value) retryCount.value += 1
   else void levelsStore.refresh()
 }
+
+/** 发音原理文章（路径上的文章节点）：目录一次拉取，失败不阻塞地图 */
+const articles = shallowRef<ArticleSummary[]>([])
+void contentApi.articles()
+  .then((response) => { articles.value = response.data.articles })
+  .catch(() => { /* 文章缺失时地图不显示文章节点 */ })
+
+/** 进度统计（FR-404）：已完成 X / Y 关（Y 为当前可见的已开放关数） */
+const completedCount = computed(() =>
+  mapLevels.value.filter((level) => progressStore.completedIds.has(level.id)).length)
+const openCount = computed(() => mapLevels.value.length)
 
 const compareOpen = computed(() => compare.pair.value !== null)
 
@@ -80,12 +89,16 @@ function openPair(pair: { a: string; b: string }) {
     <PageState v-else-if="error && mapLevels.length === 0" state="error" :error="error" @retry="retry" />
     <PageState v-else-if="audience && mapLevels.length === 0" state="empty" text="这个入口暂时没有开放的关卡" />
     <template v-else>
-      <LayerMap
+      <p class="progress-note" aria-live="polite">已完成 {{ completedCount }} / {{ openCount }} 关</p>
+      <ZonePathMap
         :levels="mapLevels"
         :skeletons="mapSkeletons"
         :completed-ids="progressStore.completedIds"
+        :pairs="mapPairs"
+        :next-level-id="progressStore.nextLevelId"
+        :articles="articles"
+        @compare="openPair"
       />
-      <ConfusablePairList :pairs="mapPairs" :levels-by-id="mapLevelsById" @compare="openPair" />
     </template>
 
     <ComparePanel
@@ -109,5 +122,10 @@ function openPair(pair: { a: string; b: string }) {
   margin: -8px 0 0
   font-size: 12.5px
   color: var(--vs-sub)
-</style>
 
+.progress-note
+  margin: 0
+  font-size: 14px
+  font-weight: 700
+  color: var(--vs-sub)
+</style>

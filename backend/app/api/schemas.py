@@ -47,11 +47,17 @@ class MeContext(BaseModel):
 
 LearningAudience = Literal["exam", "workplace"]
 
+# 六区学习分区（第 6 区易混专项由 confusablePairs 聚合，不落在关卡上）
+LevelZone = Literal["tone", "vowel", "initial", "final", "syllable"]
+# 关卡形态：standard = 学习 + 录音检测一体；listening = 听辨型（只听不说，quizzes 主导）
+LevelMode = Literal["standard", "listening"]
+
 
 class LevelSummary(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
     type: str
     targetSound: str
     pinyin: str
@@ -66,6 +72,7 @@ class LevelSkeleton(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
     targetSound: str
     availability: Literal["closed"]
 
@@ -165,6 +172,9 @@ class LevelDetail(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
+    # 关卡形态：listening 为听辨型关卡（只听不说），无录音检测区
+    mode: LevelMode = "standard"
     type: str
     targetSound: str
     pinyin: str

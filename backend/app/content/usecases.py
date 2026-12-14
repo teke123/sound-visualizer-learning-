@@ -34,7 +34,7 @@ _PAYLOAD_MEDIA_PREFIXES = (VTL_POSE_MEDIA_PREFIX, VTL_SYLLABLE_MEDIA_PREFIX)
 # 外键列（detection.sampleMediaId/detection.referenceSpeakerId）、
 # 关联表（confusables），以及与 level 表列双写的冗余键
 _LEVEL_COLUMN_KEYS = ("title", "targetSound", "pinyin")
-_LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "skeletonPublic")
+_LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "zone", "skeletonPublic")
 
 
 def split_level_content(content: dict) -> dict:
@@ -122,6 +122,7 @@ def level_summary(db: Session, level: LevelRow) -> dict:
         "id": level.id,
         "order": level.order,
         "layer": level.layer,
+        "zone": level.zone,
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
         "targetSound": level.target_sound or "",
         "pinyin": level.pinyin or "",
@@ -139,7 +140,7 @@ def levels_response(db: Session, audience: str | None = None) -> dict:
     open_ids = {lv.id for lv in levels}
     candidates = db.query(LevelRow).order_by(LevelRow.order).all() if audience is None else []
     skeleton = [
-        {"id": lv.id, "order": lv.order, "layer": lv.layer,
+        {"id": lv.id, "order": lv.order, "layer": lv.layer, "zone": lv.zone,
          "targetSound": lv.target_sound or "",
          "availability": "closed"}
         for lv in candidates
@@ -211,11 +212,12 @@ def level_sections(content: dict) -> dict:
         ],
     }
     detection_raw = content.get("detection") or {}
+    # 听辨型关卡（mode=listening）不配录音检测，detection 不下发
     detection = {
         "promptText": detection_raw.get("promptText", ""),
         "sampleMediaId": detection_raw.get("sampleMediaId"),
         "allowedMetrics": detection_raw.get("allowedMetrics", []),
-    }
+    } if detection_raw else None
     reference_band = (content.get("standardCurve") or {}).get("referenceBand")
     return {
         "articulation": articulation,
@@ -237,6 +239,8 @@ def level_detail(db: Session, level_id: str) -> dict:
         "id": level.id,
         "order": level.order,
         "layer": level.layer,
+        "zone": level.zone,
+        "mode": content.get("mode") or "standard",
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
         "targetSound": level.target_sound,
         "pinyin": level.pinyin,
@@ -438,6 +442,7 @@ def media_publicly_readable(db: Session, media_id: str) -> MediaAssetRow | None:
 def precheck_level(db: Session, content: dict) -> list[str]:
     """开放关卡的基本内容完整性检查：逐项返回缺失/非法。"""
     missing: list[str] = []
+    listening = content.get("mode") == "listening"   # 听辨型关卡：不配录音检测
     if not content.get("targetSound"):
         missing.append("缺少目标音")
     practice = content.get("practice") or []
@@ -451,21 +456,25 @@ def precheck_level(db: Session, content: dict) -> list[str]:
     if not any(d.get("speed") == "normal" and d.get("mediaId") for d in demos):
         missing.append("缺少正常语速示范音频")
     det = content.get("detection") or {}
-    if not det.get("promptText"):
-        missing.append("缺少朗读提示词")
-    if not det.get("evaluationText"):
-        missing.append("缺少评测文本")
-    if not det.get("evaluationPinyin"):
-        missing.append("缺少评测拼音标注")
-    elif det.get("evaluationText"):
-        try:
-            annotated_syllables(det["evaluationText"], det["evaluationPinyin"])
-        except ValueError as e:
-            missing.append(f"评测拼音标注无效：{e}")
-    if not det.get("sampleMediaId"):
-        missing.append("缺少参考示范音频")
-    if not det.get("fourStepTemplates"):
-        missing.append("缺少四步反馈模板")
+    if listening:
+        if not content.get("quizzes"):
+            missing.append("听辨型关卡缺少听辨题")
+    else:
+        if not det.get("promptText"):
+            missing.append("缺少朗读提示词")
+        if not det.get("evaluationText"):
+            missing.append("缺少评测文本")
+        if not det.get("evaluationPinyin"):
+            missing.append("缺少评测拼音标注")
+        elif det.get("evaluationText"):
+            try:
+                annotated_syllables(det["evaluationText"], det["evaluationPinyin"])
+            except ValueError as e:
+                missing.append(f"评测拼音标注无效：{e}")
+        if not det.get("sampleMediaId"):
+            missing.append("缺少参考示范音频")
+        if not det.get("fourStepTemplates"):
+            missing.append("缺少四步反馈模板")
     prof = content.get("professional") or {}
     if not prof.get("description"):
         missing.append("缺少专业与声学说明")

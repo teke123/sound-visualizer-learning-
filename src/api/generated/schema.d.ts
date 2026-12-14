@@ -2481,6 +2481,17 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
+            /**
+             * Mode
+             * @default standard
+             * @enum {string}
+             */
+            mode: "standard" | "listening";
             /** Type */
             type: string;
             /** Targetsound */
@@ -2554,6 +2565,11 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
             /** Targetsound */
             targetSound: string;
             /**
@@ -2573,6 +2589,11 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
             /** Type */
             type: string;
             /** Targetsound */

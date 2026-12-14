@@ -52,6 +52,10 @@ def _collect_media(entry: dict) -> list[dict]:
 _LEVELS_WITH_SEQUENCE = frozenset({"L30", "L31", "L32", "L33"} | {
     level_id for level_id, (_pose, syllable) in _VTL_LEVEL_DEMO.items() if syllable})
 
+# 单关多构型条目（L92 舌尖元音的舌尖前/舌尖后两变体）；其余关卡恰一条剖面。
+_EXPECTED_PROFILES = {"L92": 2}
+_EXPECTED_SEQUENCES = {"L92": 2}
+
 
 @pytest.mark.parametrize("level", LEVELS, ids=lambda lv: lv["id"])
 def test_level_vtl_media(level: dict) -> None:
@@ -61,18 +65,19 @@ def test_level_vtl_media(level: dict) -> None:
     media = _collect_media(level)
     profiles = [m for m in media if m.get("component") == "vtl-profile"]
     sequences = [m for m in media if m.get("component") == "vtl-sequence"]
-    assert len(profiles) == 1, f"{level['id']} 应恰有一条声道剖面条目"
+    assert len(profiles) == _EXPECTED_PROFILES.get(level["id"], 1),         f"{level['id']} 声道剖面条目数不符"
     if level["id"] in _LEVELS_WITH_SEQUENCE:
-        assert len(sequences) == 1, f"{level['id']} 应恰有一条构音动画条目"
+        assert len(sequences) == _EXPECTED_SEQUENCES.get(level["id"], 1),             f"{level['id']} 构音动画条目数不符"
     else:
         assert len(sequences) == 0, f"{level['id']} 不应配构音动画"
     for m in media:
         assert m["kind"] == "animation"
         assert m.get("altText"), f"{level['id']} 媒体条目缺少替代文本"
-    pose_key = profiles[0]["mediaId"].removeprefix("vtl-pose:")
-    assert _pose_registered(pose_key), f"{level['id']} 构型键 {pose_key} 未登记在静态索引"
-    if sequences:
-        syllable = sequences[0]["mediaId"].removeprefix("vtl-syllable:")
+    for profile in profiles:
+        pose_key = profile["mediaId"].removeprefix("vtl-pose:")
+        assert _pose_registered(pose_key), f"{level['id']} 构型键 {pose_key} 未登记在静态索引"
+    for sequence in sequences:
+        syllable = sequence["mediaId"].removeprefix("vtl-syllable:")
         assert _syllable_exists(syllable), f"{level['id']} 音节 {syllable} 不在动画索引"
 
 

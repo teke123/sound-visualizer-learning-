@@ -381,7 +381,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     monkeypatch.setattr(advice, 'enqueue', waiting)
     with sessions() as db:
         db.add(UserRow(id='user', username='user', password_hash='unused', created_at=now()))
-        db.add(LevelRow(id='level', order=1, layer='initial', published=True, created_at=now(), updated_at=now(),
+        db.add(LevelRow(id='level', order=1, layer='initial', zone='initial', published=True, created_at=now(), updated_at=now(),
                         target_sound='p',
                         content=JSONText.dump({'detection':{'evaluationText':syll.text, 'evaluationPinyin':syll.symbol}})))
         db.add(AudioRow(id='audio', user_id='user', purpose='recording', storage_path='unused', duration_sec=pa.duration,

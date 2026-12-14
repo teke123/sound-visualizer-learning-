@@ -57,6 +57,9 @@ const targetFinal = computed(() => phonology.value.final?.key ?? null)
 /** 目标韵母的语料键（Lobanov 参考图高亮；鼻音韵尾等无语料韵母为 null） */
 const corpusFinal = computed(() => corpusKeyOfFinal(targetFinal.value))
 
+/** 听辨型关卡（只听不说）：主检测位由听辨题组承担 */
+const listening = computed(() => props.level.mode === 'listening')
+
 /* ------------------- 粘性头部的让位测量（运行时实测） ------------------- */
 const headerEl = ref<HTMLElement | null>(null)
 
@@ -140,13 +143,14 @@ onBeforeUnmount(() => {
         <PracticeTextList :steps="level.practice ?? []" />
       </section>
 
-      <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区；
-           已提交后整卡收起（FR-611 录音区收起、结果区原地展开），重录时复原 -->
+      <!-- 2 本关录音 / 听辨练习（FR-609）：由页面挂载 assessment 区；
+           听辨型关卡该位为听辨题组（FR-612）；已提交后整卡收起
+           （FR-611 录音区收起、结果区原地展开），重录时复原 -->
       <section
         v-if="$slots.assessment && !hasResult"
         id="record"
         class="level-section sec-record"
-        aria-label="本关录音"
+        :aria-label="listening ? '听辨练习' : '本关录音'"
       >
         <slot name="assessment" />
       </section>

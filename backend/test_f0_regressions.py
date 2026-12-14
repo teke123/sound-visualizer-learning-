@@ -180,7 +180,7 @@ class HumSnapshotRegressions(unittest.TestCase):
 
     def test_public_hum_reuses_standard_curve_and_rebuilds_missing_file(self):
         standard = {"sampleMediaId": self.asset.id, "segments": [{"frames": self.frames}]}
-        self.db.add(LevelRow(id="L01", order=1, layer="vowel", published=True,
+        self.db.add(LevelRow(id="L01", order=1, layer="vowel", zone="vowel", published=True,
                              content=JSONText.dump({"detection": {"sampleMediaId": self.asset.id},
                                                     "standardCurve": standard}),
                              created_at=now(), updated_at=now()))

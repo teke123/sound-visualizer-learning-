@@ -1,6 +1,8 @@
 /**
- * MSW 固定样例数据（用固定样例关卡 L01、L07、L30–L33（ma 四声）、L34–L39（鼻韵母）
- * —— 外加 L08/L13/L14 支撑易混对 —— 开发与验收结构）。
+ * MSW 固定样例数据：六区学习路径的代表性样例关卡（与后端种子同口径的 order/zone/
+ * mode），覆盖声调（含听辨型 L89/L90 与多字综合 L91）、单韵母、声母（含送气专项）、
+ * 复韵母与鼻韵母（含后响 ia 与综合）、拼读与拼写（含整体认读与单音节字词），
+ * 外加 L08/L13/L14 支撑易混对。骨架与易混对同六区归属。
  */
 import type {
   ArticleCategory,
@@ -22,6 +24,8 @@ interface LevelSeed {
   id: string
   order: number
   layer: LevelSummary['layer']
+  zone: LevelSummary['zone']
+  mode?: 'listening'
   type: LevelSummary['type']
   targetSound: string
   pinyin: string
@@ -103,6 +107,15 @@ const VTL_DEMO_BY_LEVEL: Record<string, { poseKey: string; syllable?: string }> 
   L37: { poseKey: 'final:eng:1', syllable: 'eng' },
   L38: { poseKey: 'final:in:1', syllable: 'yin' },
   L39: { poseKey: 'final:ing:1', syllable: 'ying' },
+  L89: { poseKey: 'initial:m', syllable: 'ma' },
+  L90: { poseKey: 'initial:m', syllable: 'ma' },
+  L91: { poseKey: 'initial:m', syllable: 'ma' },
+  L92: { poseKey: 'final:iii:1', syllable: 'zhi' },
+  L94: { poseKey: 'initial:p:closure', syllable: 'pa' },
+  L96: { poseKey: 'final:ia:2', syllable: 'ya' },
+  L108: { poseKey: 'final:ai:1', syllable: 'ai' },
+  L109: { poseKey: 'final:iii:1', syllable: 'zhi' },
+  L111: { poseKey: 'final:a:1' },
 }
 
 function vtlMediaEntries(levelId: string): ArticulationMedia[] {
@@ -114,65 +127,12 @@ function vtlMediaEntries(levelId: string): ArticulationMedia[] {
 const MA_VTL_MEDIA = vtlMedia('initial:m', 'ma')
 
 const SEEDS: LevelSeed[] = [
-  {
-    id: 'L01',
-    order: 1,
-    layer: 'vowel',
-    type: '单韵母',
-    targetSound: 'a',
-    pinyin: 'ā',
-    representativeChar: '啊',
-    title: '单韵母 a：把嘴张大',
-    promptText: '请朗读：「啊」',
-  },
-  {
-    id: 'L07',
-    order: 7,
-    layer: 'initial',
-    type: '声母',
-    targetSound: 'b',
-    pinyin: 'b',
-    representativeChar: '波',
-    title: '声母 b：双唇一抿就放开',
-    promptText: '请朗读：「波」',
-  },
-  {
-    id: 'L08',
-    order: 8,
-    layer: 'initial',
-    type: '声母',
-    targetSound: 'p',
-    pinyin: 'p',
-    representativeChar: '坡',
-    title: '声母 p：和 b 差在一口气',
-    promptText: '请朗读：「坡」',
-  },
-  {
-    id: 'L13',
-    order: 13,
-    layer: 'initial',
-    type: '声母',
-    targetSound: 'n',
-    pinyin: 'n',
-    representativeChar: '呢',
-    title: '声母 n：舌尖顶住上齿龈',
-    promptText: '请朗读：「呢」',
-  },
-  {
-    id: 'L14',
-    order: 14,
-    layer: 'initial',
-    type: '声母',
-    targetSound: 'l',
-    pinyin: 'l',
-    representativeChar: '勒',
-    title: '声母 l：舌尖轻抵、气从两边走',
-    promptText: '请朗读：「勒」',
-  },
+  // 第 1 区 声调（含听辨型样例与多字综合，与后端学习顺序同口径）
   {
     id: 'L30',
-    order: 30,
+    order: 1,
     layer: 'syllable',
+    zone: 'tone',
     type: '拼读',
     targetSound: 'mā',
     pinyin: 'mā',
@@ -182,8 +142,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L31',
-    order: 31,
+    order: 2,
     layer: 'syllable',
+    zone: 'tone',
     type: '拼读',
     targetSound: 'má',
     pinyin: 'má',
@@ -193,8 +154,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L32',
-    order: 32,
+    order: 3,
     layer: 'syllable',
+    zone: 'tone',
     type: '拼读',
     targetSound: 'mǎ',
     pinyin: 'mǎ',
@@ -204,8 +166,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L33',
-    order: 33,
+    order: 4,
     layer: 'syllable',
+    zone: 'tone',
     type: '拼读',
     targetSound: 'mà',
     pinyin: 'mà',
@@ -214,9 +177,123 @@ const SEEDS: LevelSeed[] = [
     promptText: '请朗读：「骂」',
   },
   {
+    id: 'L89',
+    order: 7,
+    layer: 'syllable',
+    zone: 'tone',
+    mode: 'listening',
+    type: '声调',
+    targetSound: '轻声',
+    pinyin: 'mā·ma',
+    representativeChar: '妈',
+    title: '轻声：又短又轻的第二字',
+    promptText: '',
+  },
+  {
+    id: 'L90',
+    order: 8,
+    layer: 'syllable',
+    zone: 'tone',
+    mode: 'listening',
+    type: '声调听辨',
+    targetSound: '听辨',
+    pinyin: 'mā má mǎ mà',
+    representativeChar: '妈',
+    title: '四声听辨：只听不说',
+    promptText: '',
+  },
+  {
+    id: 'L91',
+    order: 9,
+    layer: 'syllable',
+    zone: 'tone',
+    type: '声调综合',
+    targetSound: '四声',
+    pinyin: 'mā má mǎ mà',
+    representativeChar: '妈',
+    title: '单字声调综合：妈麻马骂',
+    promptText: '请逐字朗读：妈，麻，马，骂',
+  },
+  // 第 2 区 单韵母
+  {
+    id: 'L01',
+    order: 10,
+    layer: 'vowel',
+    zone: 'vowel',
+    type: '单韵母',
+    targetSound: 'a',
+    pinyin: 'ā',
+    representativeChar: '啊',
+    title: '单韵母 a：把嘴张大',
+    promptText: '请朗读：「啊」',
+  },
+  // 第 3 区 声母
+  {
+    id: 'L07',
+    order: 18,
+    layer: 'initial',
+    zone: 'initial',
+    type: '声母',
+    targetSound: 'b',
+    pinyin: 'b',
+    representativeChar: '波',
+    title: '声母 b：双唇一抿就放开',
+    promptText: '请朗读：「波」',
+  },
+  {
+    id: 'L08',
+    order: 19,
+    layer: 'initial',
+    zone: 'initial',
+    type: '声母',
+    targetSound: 'p',
+    pinyin: 'p',
+    representativeChar: '坡',
+    title: '声母 p：和 b 差在一口气',
+    promptText: '请朗读：「坡」',
+  },
+  {
+    id: 'L13',
+    order: 24,
+    layer: 'initial',
+    zone: 'initial',
+    type: '声母',
+    targetSound: 'n',
+    pinyin: 'n',
+    representativeChar: '呢',
+    title: '声母 n：舌尖顶住上齿龈',
+    promptText: '请朗读：「呢」',
+  },
+  {
+    id: 'L14',
+    order: 25,
+    layer: 'initial',
+    zone: 'initial',
+    type: '声母',
+    targetSound: 'l',
+    pinyin: 'l',
+    representativeChar: '勒',
+    title: '声母 l：舌尖轻抵、气从两边走',
+    promptText: '请朗读：「勒」',
+  },
+  {
+    id: 'L94',
+    order: 41,
+    layer: 'initial',
+    zone: 'initial',
+    type: '送气专项',
+    targetSound: '送气',
+    pinyin: 'bà pá',
+    representativeChar: '怕',
+    title: '送气专项：一口气定区别',
+    promptText: '请逐字朗读：爸，怕',
+  },
+  // 第 4 区 复韵母与鼻韵母
+  {
     id: 'L34',
-    order: 34,
+    order: 43,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'an',
     pinyin: 'an',
@@ -226,8 +303,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L35',
-    order: 35,
+    order: 44,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'ang',
     pinyin: 'ang',
@@ -237,8 +315,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L36',
-    order: 36,
+    order: 45,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'en',
     pinyin: 'en',
@@ -248,8 +327,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L37',
-    order: 37,
+    order: 46,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'eng',
     pinyin: 'eng',
@@ -259,8 +339,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L38',
-    order: 38,
+    order: 47,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'in',
     pinyin: 'in',
@@ -270,8 +351,9 @@ const SEEDS: LevelSeed[] = [
   },
   {
     id: 'L39',
-    order: 39,
+    order: 48,
     layer: 'final',
+    zone: 'final',
     type: '鼻韵母',
     targetSound: 'ing',
     pinyin: 'ing',
@@ -279,31 +361,146 @@ const SEEDS: LevelSeed[] = [
     title: '鼻韵母 ing',
     promptText: '请朗读：「英」',
   },
+  {
+    id: 'L96',
+    order: 61,
+    layer: 'final',
+    zone: 'final',
+    type: '复韵母',
+    targetSound: 'ia',
+    pinyin: 'ia',
+    representativeChar: '丫',
+    title: '复韵母 ia：从 i 滑到 a',
+    promptText: '请朗读：「丫」',
+  },
+  {
+    id: 'L108',
+    order: 73,
+    layer: 'final',
+    zone: 'final',
+    type: '复韵母综合',
+    targetSound: '复韵母',
+    pinyin: 'āi èi ǎo ōu',
+    representativeChar: '爱',
+    title: '复韵母综合：爱妹袄欧耶月',
+    promptText: '请逐字朗读：爱，妹，袄，欧，耶，月',
+  },
+  // 第 5 区 拼读与拼写
+  {
+    id: 'L109',
+    order: 109,
+    layer: 'syllable',
+    zone: 'syllable',
+    type: '整体认读',
+    targetSound: '整体认读',
+    pinyin: 'zhī chī shī rì zì cì sì',
+    representativeChar: '知',
+    title: '整体认读（一）：zhi chi shi ri zi ci si',
+    promptText: '请逐字朗读：知，吃，诗，日，字，次，四',
+  },
+  {
+    id: 'L111',
+    order: 111,
+    layer: 'syllable',
+    zone: 'syllable',
+    type: '单音节字词',
+    targetSound: '字词',
+    pinyin: '',
+    representativeChar: '妈',
+    title: '单音节字词：普通话水平测试第一题型口径',
+    promptText: '请逐字朗读：妈，麻，马，骂，八，怕，他，地，你，路，哥，课，花，家，七，星，书，日，字，四',
+  },
 ]
 
 export const PUBLISHED_IDS = SEEDS.map((seed) => seed.id)
 
-/** 地图骨架：其余关卡仅身份 + 未开放（模拟 skeletonPublic 标记） */
+/** 地图骨架：其余关卡仅身份 + 未开放（模拟 skeletonPublic 标记，order 与六区归属同后端口径） */
 export const SKELETONS: LevelSkeleton[] = [
-  { id: 'L02', order: 2, layer: 'vowel', targetSound: 'o', availability: 'closed' },
-  { id: 'L03', order: 3, layer: 'vowel', targetSound: 'e', availability: 'closed' },
-  { id: 'L04', order: 4, layer: 'vowel', targetSound: 'i', availability: 'closed' },
-  { id: 'L05', order: 5, layer: 'vowel', targetSound: 'u', availability: 'closed' },
-  { id: 'L06', order: 6, layer: 'vowel', targetSound: 'ü', availability: 'closed' },
-  { id: 'L15', order: 15, layer: 'initial', targetSound: 'g', availability: 'closed' },
-  { id: 'L21', order: 21, layer: 'initial', targetSound: 'zh', availability: 'closed' },
+  { id: 'L02', order: 11, layer: 'vowel', zone: 'vowel', targetSound: 'o', availability: 'closed' },
+  { id: 'L03', order: 12, layer: 'vowel', zone: 'vowel', targetSound: 'e', availability: 'closed' },
+  { id: 'L04', order: 13, layer: 'vowel', zone: 'vowel', targetSound: 'i', availability: 'closed' },
+  { id: 'L05', order: 14, layer: 'vowel', zone: 'vowel', targetSound: 'u', availability: 'closed' },
+  { id: 'L06', order: 15, layer: 'vowel', zone: 'vowel', targetSound: 'ü', availability: 'closed' },
+  { id: 'L15', order: 26, layer: 'initial', zone: 'initial', targetSound: 'g', availability: 'closed' },
+  { id: 'L21', order: 32, layer: 'initial', zone: 'initial', targetSound: 'zh', availability: 'closed' },
 ]
 
 /** 易混对（双方均已开放才展示） */
 export const CONFUSABLE_PAIRS = [
   { a: 'L07', b: 'L08' },
   { a: 'L13', b: 'L14' },
+  { a: 'L04', b: 'L06' },
 ]
+
+/** 听辨型关卡（L89 轻声 / L90 四声听辨）的听辨题组样例（真实题目口径与后端种子一致） */
+const LISTENING_QUIZZES: Record<string, LevelDetail['quizzes']> = {
+  L89: [
+    {
+      id: 'L89-Q1',
+      stimulusMediaId: 'aud-L89-quiz1',
+      prompt: '听录音：这个音节读得又长又稳，它是重读音节还是轻声？',
+      options: [{ text: '重读音节（调型完整）' }, { text: '轻声（短促轻弱）' }],
+      answerIndex: 0,
+      explanation: '「妈 mā」读得饱满、调型完整，是重读音节；轻声短而轻，没有稳定的调型。',
+    },
+    {
+      id: 'L89-Q2',
+      stimulusMediaId: 'aud-L89-quiz2',
+      prompt: '轻声一般出现在词语的哪个位置？',
+      options: [{ text: '词的后一个字（如「妈妈的 ma」）' }, { text: '词的第一个字' }],
+      answerIndex: 0,
+      explanation: '普通话的轻声多出现在双音节词的后一个字，如「妈妈」「石头」「桌子」的第二个字。',
+    },
+  ],
+  L90: [
+    {
+      id: 'L90-Q1',
+      stimulusMediaId: 'aud-L90-quiz1',
+      prompt: '听录音：妈 mā。听到的是第几声？',
+      options: [{ text: '一声' }, { text: '二声' }, { text: '三声' }, { text: '四声' }],
+      answerIndex: 0,
+      explanation: '高平调 55：音高从头到尾保持在高音区。',
+    },
+    {
+      id: 'L90-Q2',
+      stimulusMediaId: 'aud-L90-quiz2',
+      prompt: '听录音：马 mǎ。听到的是第几声？',
+      options: [{ text: '一声' }, { text: '二声' }, { text: '三声' }, { text: '四声' }],
+      answerIndex: 2,
+      explanation: '上声 214：先降到低音区再回升，有明显的低谷。',
+    },
+    {
+      id: 'L90-Q3',
+      stimulusMediaId: 'aud-L90-quiz3',
+      prompt: '听录音：时 shí。听到的是第几声？',
+      options: [{ text: '一声' }, { text: '二声' }, { text: '三声' }, { text: '四声' }],
+      answerIndex: 1,
+      explanation: '阳平 35：从中音区一路升到高音区。',
+    },
+    {
+      id: 'L90-Q4',
+      stimulusMediaId: 'aud-L90-quiz4',
+      prompt: '听录音：意 yì。听到的是第几声？',
+      options: [{ text: '一声' }, { text: '二声' }, { text: '三声' }, { text: '四声' }],
+      answerIndex: 3,
+      explanation: '去声 51：从高音区一直降到低音区。',
+    },
+    {
+      id: 'L90-Q5',
+      stimulusMediaId: 'aud-L90-quiz5',
+      prompt: '听录音：好 hǎo。听到的是第几声？',
+      options: [{ text: '一声' }, { text: '二声' }, { text: '三声' }, { text: '四声' }],
+      answerIndex: 2,
+      explanation: '上声 214：先降后升；对比「号 hào」是四声全降。',
+    },
+  ],
+}
 
 export const LEVEL_SUMMARIES: LevelSummary[] = SEEDS.map((seed) => ({
   id: seed.id,
   order: seed.order,
   layer: seed.layer,
+  zone: seed.zone,
   type: seed.type,
   targetSound: seed.targetSound,
   pinyin: seed.pinyin,
@@ -318,12 +515,15 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
     const prev = SEEDS[index - 1]
     const next = SEEDS[index + 1]
     const isVowel = seed.layer === 'vowel'
+    const listening = seed.mode === 'listening'
     return [
       seed.id,
       {
         id: seed.id,
         order: seed.order,
         layer: seed.layer,
+        zone: seed.zone,
+        mode: seed.mode ?? 'standard',
         type: seed.type,
         targetSound: seed.targetSound,
         pinyin: seed.pinyin,
@@ -333,7 +533,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
           prev: prev?.id ?? null,
           next: next?.id ?? null,
           confusables:
-            seed.id === 'L07' ? ['L08'] : seed.id === 'L08' ? ['L07'] : seed.id === 'L13' ? ['L14'] : seed.id === 'L14' ? ['L13'] : [],
+            seed.id === 'L07' ? ['L08'] : seed.id === 'L08' ? ['L07'] : seed.id === 'L13' ? ['L14'] : seed.id === 'L14' ? ['L13'] : seed.id === 'L01' ? ['L04'] : seed.id === 'L04' ? ['L01', 'L06'] : seed.id === 'L06' ? ['L04'] : [],
         },
         articulation: MA_LEVEL_IDS.has(seed.id)
           ? {
@@ -348,7 +548,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
           speed: 'normal' as const,
           voice: spk,
         })),
-        quizzes: [
+        quizzes: LISTENING_QUIZZES[seed.id] ?? [
           {
             id: `${seed.id}-q1`,
             stimulusMediaId: `aud-${seed.id}-quiz1`,
@@ -365,14 +565,16 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
         professional: {
           description: '占位专业与声学说明。',
         },
-        detection: {
-          promptText: seed.promptText,
-          sampleMediaId: `aud-${seed.id}-demo`,
-          allowedMetrics: isVowel
-            ? ['score', 'tone_curve', 'formants', 'phenomena', 'four_steps']
-            : ['score', 'tone_curve', 'phenomena', 'four_steps'],
-        },
-        referenceBand: mockReferenceBand(toneOfPinyin(seed.pinyin) ?? 1),
+        detection: listening
+          ? undefined
+          : {
+              promptText: seed.promptText,
+              sampleMediaId: `aud-${seed.id}-demo`,
+              allowedMetrics: isVowel
+                ? ['score', 'tone_curve', 'formants', 'phenomena', 'four_steps']
+                : ['score', 'tone_curve', 'phenomena', 'four_steps'],
+            },
+        referenceBand: listening ? undefined : mockReferenceBand(toneOfPinyin(seed.pinyin) ?? 1),
       } satisfies LevelDetail,
     ]
   }),

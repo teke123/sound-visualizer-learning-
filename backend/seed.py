@@ -152,6 +152,54 @@ def _import_corpus_media(db, corpus: Path, *, stem: str, text: str, speaker_code
     return media_id
 
 
+def _import_concatenated_media(db, corpus: Path, speaker_code: str, stems: list[str],
+                               text: str, purpose: str, license_note: str) -> str:
+    """按词干序列顺序拼接同一发音人的语料录音（多音节评测关的示范音频）。
+
+    每段均为真实语料录音，仅按评测顺序拼接并插入 250 ms 静音间隔，不合成语音；
+    标准曲线的分段口径（按评测拼音标注的音节数等分有声段）与该拼接节奏一致。
+    """
+    import wave
+
+    pieces: list[bytes] = []
+    for stem in stems:
+        wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
+        with wave.open(str(wav_path), "rb") as w:
+            if (w.getsampwidth() != 2 or w.getnchannels() != 1
+                    or w.getframerate() != transcode.SAMPLE_RATE):
+                raise ValueError(f"规范化 WAV 口径异常：{wav_path}")
+            pieces.append(w.readframes(w.getnframes()))
+    gap = b"\x00\x00" * int(0.25 * transcode.SAMPLE_RATE)
+    dest = config.MEDIA_DIR / f"corpus_{speaker_code}_{'_'.join(stems)}.wav"
+    with wave.open(str(dest), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(transcode.SAMPLE_RATE)
+        w.writeframes(gap.join(pieces))
+    digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+    media_id = new_id("md_")
+    db.add(MediaAssetRow(
+        id=media_id, kind="audio", filename=f"{'_'.join(stems)}_{speaker_code}.wav",
+        storage_path=str(dest.relative_to(config.DATA_DIR)),
+        mime="audio/wav", size_bytes=dest.stat().st_size, purpose=purpose,
+        license_note=license_note, author=speaker_code,
+        sha256=digest, duration_sec=transcode.probe_duration(dest), text=text,
+        uploaded_by=SEED_ACTOR, created_at=now(),
+    ))
+    return media_id
+
+
+def _import_demo_media(db, corpus: Path, speaker_code: str, stems: list[str], text: str,
+                       purpose: str, license_note: str) -> str:
+    """关卡示范媒体导入：单词干直接导入，多词干按评测顺序拼接。"""
+    if len(stems) == 1:
+        return _import_corpus_media(db, corpus, stem=stems[0], text=text,
+                                    speaker_code=speaker_code, purpose=purpose,
+                                    license_note=license_note)
+    return _import_concatenated_media(db, corpus, speaker_code, stems, text,
+                                      purpose, license_note)
+
+
 def seed_calibration_text(db) -> None:
     from app.content_seed_data import CALIBRATION_TEXT
 
@@ -440,15 +488,20 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         content = dict(item)
         license_note = item.get("license", "真人标准音节语料库授权")
 
-        demo_text = item.get("detection", {}).get("evaluationText") or \
+        # 示范词干：优先 item 级 demoStems（多音节评测关按评测顺序拼接）/ demoStem
+        # （听辨型关卡无 detection），回退评测语料词干
+        det_raw = item.get("detection") or {}
+        demo_stems: list[str] = list(item.get("demoStems") or [])
+        if not demo_stems:
+            demo_stems = [item.get("demoStem") or det_raw.get("evaluationStem") or ""]
+        demo_text = item.get("demoText") or det_raw.get("evaluationText") or \
             item.get("representativeChar", item["targetSound"])
-        demo_stem = item.get("detection", {}).get("evaluationStem") or ""
 
         # 示范音频：将 FV1~3、MV1~3 全部放入关卡 demos 供学习者切换试听
         demos = []
         for code, _, _, voice_tag in CORPUS_SPEAKERS:
-            media_id = _import_corpus_media(
-                db, corpus, stem=demo_stem, text=demo_text, speaker_code=code,
+            media_id = _import_demo_media(
+                db, corpus, code, demo_stems, demo_text,
                 purpose="demo", license_note=license_note,
             )
             demos.append({
@@ -471,18 +524,19 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
             quizzes.append({**q, "stimulusMediaId": media_id})
         content["quizzes"] = quizzes
 
-        # 检测任务：参考示范 + 对应真实参考发音人（male → MV1，female → FV1）
-        det = dict(content.get("detection", {}))
-        sample_voice = det.get("sampleVoice", "male")
-        sample_spk = sample_voice if sample_voice in speakers and sample_voice not in ("male", "female") \
-            else ("MV1" if sample_voice == "male" else "FV1")
-        eval_text = det.get("evaluationText", demo_text)
-        det["sampleMediaId"] = _import_corpus_media(
-            db, corpus, stem=demo_stem, text=eval_text, speaker_code=sample_spk,
-            purpose="demo", license_note=license_note,
-        )
-        det["referenceSpeakerId"] = speakers[sample_spk]
-        content["detection"] = det
+        # 检测任务（听辨型关卡不配检测）：参考示范 + 对应真实参考发音人
+        if det_raw:
+            det = dict(det_raw)
+            sample_voice = det.get("sampleVoice", "male")
+            sample_spk = sample_voice if sample_voice in speakers and sample_voice not in ("male", "female") \
+                else ("MV1" if sample_voice == "male" else "FV1")
+            eval_text = det.get("evaluationText", demo_text)
+            det["sampleMediaId"] = _import_demo_media(
+                db, corpus, sample_spk, demo_stems, eval_text,
+                purpose="demo", license_note=license_note,
+            )
+            det["referenceSpeakerId"] = speakers[sample_spk]
+            content["detection"] = det
 
         # 标准曲线（基于真实参考示范与真实发音人基线计算）
         content = content_uc.prepare_level_content(db, content)
@@ -490,7 +544,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         cols = content_uc.split_level_content(content)
 
         db.add(LevelRow(id=level_id, order=item["order"], layer=item["layer"],
-                        published=True,
+                        zone=item["zone"], published=True,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
                         review_status="published", creator="seed", version=1,

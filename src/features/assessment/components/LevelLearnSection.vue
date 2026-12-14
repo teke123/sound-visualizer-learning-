@@ -2,21 +2,21 @@
 /**
  * LevelLearnSection：关卡页内容区（level 已就绪，P05 = 学习与录音检测一体，FR-609）。
  * 在此一次性建立 quiz / practice / assessment 流程（level 引用稳定）。
+ * 听辨型关卡（mode=listening，只听不说）：不渲染录音检测流，听辨题组进入主检测位。
  */
-import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, toRef } from 'vue'
 import {
-  detectionApi, identityApi, mediaUrl, type LevelDetail, type QuizProgress,
-  type QuizQuestion, type VowelSpaceGlobalStats,
+  detectionApi, mediaUrl, type LevelDetail, type VowelSpaceGlobalStats,
 } from '@/api'
 import { useAssessmentFlow } from '@/features/assessment'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
 import LevelView from '@/renderers/LevelView.vue'
 import LevelNav from '@/components/LevelNav.vue'
-import QuizPanel from '@/components/QuizPanel.vue'
 import CompactReferenceBar from '@/components/CompactReferenceBar.vue'
 import RecorderPanel from './RecorderPanel.vue'
 import CalibrationPanel from './CalibrationPanel.vue'
+import QuizSection from './QuizSection.vue'
 import FeedbackWidget from '@/components/FeedbackWidget.vue'
 import InlineResultSection from './InlineResultSection.vue'
 import { toneNumberOf, isPureVowelFinal } from '@/phonology/mandarin'
@@ -30,46 +30,9 @@ const recorder = useRecorderStore()
 const contextStore = useContextStore()
 
 const levelRef = toRef(props, 'level')
-const quizProgress = ref<QuizProgress>()
-const quizSaving = ref(false)
-const quizError = ref(false)
-const localAnswers = ref<Record<string, boolean>>({})
-const localCorrect = computed(() => Object.values(localAnswers.value).filter(Boolean).length)
-const localAnswered = computed(() => Object.keys(localAnswers.value).length)
 
-watch(() => contextStore.context.accountId, async (accountId, _, onCleanup) => {
-  quizProgress.value = undefined
-  quizError.value = false
-  if (!accountId || !props.level.quizzes?.length) return
-  let active = true
-  onCleanup(() => { active = false })
-  try {
-    const response = await identityApi.progress()
-    if (active && !quizSaving.value && !quizProgress.value) {
-      quizProgress.value = response.data.levels.find((item) => item.levelId === props.level.id)?.quizProgress ?? undefined
-    }
-  } catch {
-    // 单次加载失败不阻止小测，本次作答返回最新进度。
-  }
-}, { immediate: true })
-
-async function onQuizAnswer({ question, choiceIndex, correct }: {
-  question: QuizQuestion; choiceIndex: number; correct: boolean
-}) {
-  localAnswers.value[question.id] = correct
-  const accountId = contextStore.context.accountId
-  if (quizSaving.value || !accountId) return
-  quizSaving.value = true
-  quizError.value = false
-  try {
-    const response = await identityApi.saveQuizAnswer(props.level.id, question.id, { choiceIndex })
-    if (contextStore.context.accountId === accountId) quizProgress.value = response.data.progress
-  } catch {
-    if (contextStore.context.accountId === accountId) quizError.value = true
-  } finally {
-    quizSaving.value = false
-  }
-}
+/** 听辨型关卡（只听不说）：无录音检测，听辨题组承担本关检测环节 */
+const listening = computed(() => props.level.mode === 'listening')
 
 /** 页内结果区当前展示的记录（null = 未提交/已重录，隐藏结果区） */
 const activeRecordingId = ref<string | null>(null)
@@ -171,7 +134,11 @@ onBeforeUnmount(() => recorder.release())
       :range-hz="realtimeRangeHz"
       :page-scroll="Boolean(level.quizzes?.length)"
     >
-      <template #assessment>
+      <!-- 听辨型关卡：听辨题组进入主检测位（无录音流）；普通关卡挂录音区 -->
+      <template v-if="listening" #assessment>
+        <QuizSection :level="level" />
+      </template>
+      <template v-else #assessment>
         <RecorderPanel
           :state="flow.state.value"
           :recorder-status="recorder.status"
@@ -198,7 +165,7 @@ onBeforeUnmount(() => recorder.release())
         />
       </template>
 
-      <template #result>
+      <template v-if="!listening" #result>
         <InlineResultSection
           v-if="activeRecordingId"
           :recording-id="activeRecordingId"
@@ -210,23 +177,8 @@ onBeforeUnmount(() => recorder.release())
       </template>
     </LevelView>
 
-    <section v-if="level.quizzes?.length" class="quiz-block vs-card" aria-label="听辨小测">
-      <h2>听辨小测</h2>
-      <QuizPanel
-        :questions="level.quizzes"
-        :media-resolver="mediaUrl"
-        :saving="quizSaving"
-        @answer="onQuizAnswer"
-      />
-      <p v-if="quizError" class="quiz-score" role="alert">作答未保存，请重新选一次。</p>
-      <p v-else-if="quizProgress" class="quiz-score" aria-live="polite">
-        已完成 {{ quizProgress.answered }} / {{ quizProgress.total }} 题，答对 {{ quizProgress.correct }} 题
-      </p>
-      <p v-else-if="localAnswered > 0" class="quiz-score" aria-live="polite">
-        本次答对 {{ localCorrect }} / {{ localAnswered }} 题
-      </p>
-      <p v-if="!contextStore.isAuthenticated" class="quiz-lead">登录后可保存小测完成度。</p>
-    </section>
+    <!-- 普通关卡：听辨小测在关卡页底部（听辨型关卡已在主检测位） -->
+    <QuizSection v-if="!listening && level.quizzes?.length" :level="level" class="quiz-under" />
 
     <LevelNav :level="level" />
 
@@ -245,28 +197,9 @@ onBeforeUnmount(() => recorder.release())
 .level-learn
   padding-bottom: 4px
 
-/* 听辨小测（AC07）：题目区在底部，独立成卡片 */
-.quiz-block
+/* 底部听辨小测（AC07）：与上方内容拉开间距 */
+.quiz-under
   margin-top: 16px
-  padding: 18px 20px
-
-  h2
-    margin: 0 0 8px
-    font-size: 18px
-    font-weight: 900
-    letter-spacing: -0.2px
-
-.quiz-lead
-  margin: 12px 0 0
-  font-size: 13px
-  color: var(--vs-sub)
-  line-height: 1.7
-
-.quiz-score
-  margin: 12px 0 0
-  font-size: 13px
-  font-weight: 700
-  color: var(--vs-brand-d)
 
 /* 桌面工作台：整页高度固定为一屏，LevelView 占满剩余高度，
    下一关与反馈入口留在底部；滚动只发生在 LevelView 右栏内部。 */

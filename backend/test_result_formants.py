@@ -269,7 +269,7 @@ def _run_pipeline(monkeypatch, tmp_path: Path, samples: np.ndarray, *,
     monkeypatch.setattr(usecases, 'get_session', sessions)
     with sessions() as db:
         db.add(UserRow(id='user', username='user', password_hash='unused', created_at=now()))
-        db.add(LevelRow(id='L01', order=1, layer=level_layer, published=True,
+        db.add(LevelRow(id='L01', order=1, layer=level_layer, zone=level_layer, published=True,
                         target_sound=target_sound, created_at=now(), updated_at=now(),
                         content=JSONText.dump(level_content)))
         db.add(ReferenceSpeakerRow(id='spk_ref', name='参考女声', gender='female',

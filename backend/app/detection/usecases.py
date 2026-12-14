@@ -103,6 +103,8 @@ def submit_recording(db: Session, *, user, audio_id: str, level_id: str,
     level = db.get(LevelRow, level_id)
     if level is None or not level.published:
         raise ApiError(404, "NOT_FOUND", "关卡不存在或未开放")
+    if JSONText.load(level.content, {}).get("mode") == "listening":
+        raise ApiError(422, "VALIDATION_ERROR", "听辨型关卡无需录音检测，请完成听辨题组")
 
     payload_hash = _payload_hash(audio_id, level_id)
     existing = db.query(RecordingRow).filter(
