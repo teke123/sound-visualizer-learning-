@@ -4,8 +4,10 @@
  * 录音区引导标定与 P11 主动重新标定共用；
  * 流程（个人标定流程改造方案）：创建/恢复会话 → 四个元音各 2 条第一声稳音
  * （必要时人工决断）→ 一段音域短文 → 最终计算 → 展示音域与元音空间结果。
- * 元音任务附实时对准小图（已采纳条目点 / 中位数叉丝 / 阈值参照框 / 实时读数）
- * 与 F1–F4 读数条；待决断卡展示本次录音与中位数的比对数值，三按钮决断；
+ * 元音空间图从第一个元音第 1 条录音起始终显示（CalibrationVowelMap）：
+ * 初始默认大范围，随已采纳点收拢/扩张，换元音后已标定锚点保留，逐步呈现
+ * 本人元音空间建模，成功界面展示四锚点最终图；辅以 F1–F4 读数条；
+ * 待决断卡展示本次录音与中位数的比对数值，三按钮决断；
  * 刷新后从服务端恢复会话进度。
  */
 import { computed, onMounted, ref, watch } from 'vue'
@@ -18,6 +20,7 @@ import {
   CONSISTENCY_THRESHOLD_TEXT,
   useCalibration,
 } from '@/features/calibration'
+import CalibrationVowelMap from './CalibrationVowelMap.vue'
 import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
 import { errorCopy } from '@/copy/usePageCopy'
 import { usePlayerStore } from '@/stores/player'
@@ -89,53 +92,20 @@ const isPitch = computed(() => task.value?.kind === 'pitch')
 /** 录音上限秒数展示：元音 4 秒自动截断、短文 40 秒 */
 const maxSecText = computed(() => (isPitch.value ? 40 : 4))
 
-/** 相对差（占较大值比例）：实时点是否落在阈值参照框内的判定 */
-function relativeDiff(a: number, b: number): number {
-  return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-9)
-}
+/* ------------------------------ 元音空间图 ------------------------------ */
 
-/* ------------------------------ 实时对准小图 ------------------------------ */
+/** 元音任务时给图的实时读数（短文任务期间无元音追踪，定格读数不上图） */
+const isVowelTask = computed(() => task.value?.kind === 'vowel')
+const currentVowelKey = computed(() => (isVowelTask.value ? task.value?.vowel ?? null : null))
+const mapLive = computed(() => (isVowelTask.value ? live.value : null))
 
-const MAP_W = 220
-const MAP_H = 170
-/** 视野半径（相对已采纳中位数的比例，另有 Hz 下限防小值过度放大） */
-const MAP_REL_HALF = 0.45
-const MAP_MIN_HALF_F1 = 150
-const MAP_MIN_HALF_F2 = 250
-
-/**
- * 当前元音的对准小图数据（移植原型 CalibratePage 的 mapData）：已采纳各条点、
- * 跨条中位数叉丝、阈值参照框与实时读数点。Hz 空间朝向（横轴 F2 反向：
- * 左前→右后；纵轴 F1 反向：上闭→下开）；视野固定以已采纳中位数为中心（不随
- * 实时读数抖动），实时点超出视野时夹在边缘。参照框按中位数 ±阈值画（阈值
- * 分母是「较大值」，框是近似参照，不作判定依据）。第 1 条尚无中位数时不渲染。
- */
-const mapData = computed(() => {
-  const entry = vowelTask.value
-  if (!entry || entry.f1Median == null || entry.f2Median == null) return null
-  const medF1 = entry.f1Median
-  const medF2 = entry.f2Median
-  const halfF1 = Math.max(medF1 * MAP_REL_HALF, MAP_MIN_HALF_F1)
-  const halfF2 = Math.max(medF2 * MAP_REL_HALF, MAP_MIN_HALF_F2)
-  const toX = (f2: number) => ((medF2 + halfF2 - f2) / (2 * halfF2)) * MAP_W
-  const toY = (f1: number) => ((medF1 + halfF1 - f1) / (2 * halfF1)) * MAP_H
-  const clampX = (x: number) => Math.min(MAP_W, Math.max(0, x))
-  const clampY = (y: number) => Math.min(MAP_H, Math.max(0, y))
-  const current = live.value
-  const liveOk = current !== null
-    && relativeDiff(current.f1, medF1) <= CONSISTENCY_F1_REL
-    && relativeDiff(current.f2, medF2) <= CONSISTENCY_F2_REL
-  return {
-    adopted: entry.takes.map((t) => ({ x: clampX(toX(t.f2)), y: clampY(toY(t.f1)) })),
-    median: { x: toX(medF2), y: toY(medF1) },
-    passBox: {
-      x: toX(medF2 * (1 + CONSISTENCY_F2_REL)),
-      y: toY(medF1 * (1 + CONSISTENCY_F1_REL)),
-      w: toX(medF2 * (1 - CONSISTENCY_F2_REL)) - toX(medF2 * (1 + CONSISTENCY_F2_REL)),
-      h: toY(medF1 * (1 + CONSISTENCY_F1_REL)) - toY(medF1 * (1 - CONSISTENCY_F1_REL)),
-    },
-    live: current ? { x: clampX(toX(current.f2)), y: clampY(toY(current.f1)), ok: liveOk } : null,
-  }
+/** 待决断条目的本次测量（图中琥珀色空心点；与决断卡数值同源） */
+const pendingPoint = computed(() => {
+  const m = pendingTake.value?.take.measurements
+  if (!m) return null
+  const f1 = Number(m.f1)
+  const f2 = Number(m.f2)
+  return Number.isFinite(f1) && Number.isFinite(f2) ? { f1, f2 } : null
 })
 
 /** 待决断条目的本次录音测量（决断卡的数值来源） */
@@ -251,41 +221,6 @@ async function retryCompletion() {
                 <template v-else>本条与已采纳条目的中位数比对（阈值 {{ CONSISTENCY_THRESHOLD_TEXT }}），未过阈值时可人工决断。</template>
               </p>
 
-              <!-- 实时对准小图（已有已采纳条目时显示） -->
-              <div v-if="mapData" class="cal-map">
-                <svg
-                  width="220"
-                  height="170"
-                  viewBox="0 0 220 170"
-                  class="cal-map-svg"
-                  role="img"
-                  aria-label="实时对准小图"
-                >
-                  <rect class="pass-box" :x="mapData.passBox.x" :y="mapData.passBox.y" :width="mapData.passBox.w" :height="mapData.passBox.h" />
-                  <circle v-for="(p, idx) in mapData.adopted" :key="idx" class="adopted-dot" :cx="p.x" :cy="p.y" r="3" />
-                  <g class="median-mark">
-                    <line :x1="mapData.median.x - 6" :x2="mapData.median.x + 6" :y1="mapData.median.y" :y2="mapData.median.y" />
-                    <line :x1="mapData.median.x" :x2="mapData.median.x" :y1="mapData.median.y - 6" :y2="mapData.median.y + 6" />
-                  </g>
-                  <circle
-                    v-if="mapData.live"
-                    class="live-dot"
-                    :class="{ 'is-off': !mapData.live.ok }"
-                    :cx="mapData.live.x"
-                    :cy="mapData.live.y"
-                    r="5"
-                  />
-                  <text class="axis-label" :x="4" :y="12">← 前</text>
-                  <text class="axis-label" :x="216" :y="12" text-anchor="end">后 →</text>
-                  <text class="axis-label" :x="4" :y="18">闭 ↑</text>
-                  <text class="axis-label" :x="4" :y="166">↓ 开</text>
-                </svg>
-                <p class="cal-map-caption">
-                  叉丝 = 已采纳中位数，小圆点 = 已采纳各条，大圆点 = 当前读数（进入虚线框 ≈ 与中位数差异在阈值内）。
-                  横轴 F2（左前→右后）· 纵轴 F1（上闭→下开）。
-                </p>
-              </div>
-
               <!-- F1–F4 读数条 + 清晰度 + 电平 -->
               <div v-if="live" class="cal-live">
                 <span>F1 {{ Math.round(live.f1) }} Hz</span>
@@ -299,6 +234,15 @@ async function retryCompletion() {
               </div>
             </template>
           </div>
+
+          <!-- 渐进式元音空间图：从第 1 条起始终显示，换元音后锚点保留；
+               短文任务与待决断期间保留累积锚点总览（无实时点） -->
+          <CalibrationVowelMap
+            :vowels="session?.vowels ?? []"
+            :current-vowel-key="currentVowelKey"
+            :live="mapLive"
+            :pending="pendingPoint"
+          />
 
           <p v-if="pendingTake && !isPitch" class="cal-pending-hint">
             有一条录音等待决断（见下方卡片）：决断后才能继续录音。
@@ -420,6 +364,13 @@ async function retryCompletion() {
           <p v-if="session" class="cal-success-detail">
             {{ session.vowels.filter((v) => v.done).length }}/4 个元音已完成标定；元音空间图使用 i/u/a/ü 的锚点统计，音域用于声调五度值换算。
           </p>
+          <!-- 最终图：四个锚点的本人元音空间（静态总览） -->
+          <CalibrationVowelMap
+            v-if="session"
+            :vowels="session.vowels"
+            :current-vowel-key="null"
+            aria-label="你的元音空间"
+          />
           <QBtn unelevated no-caps color="primary" class="cal-btn primary" label="继续" @click="emit('done')" />
         </div>
 
@@ -520,46 +471,6 @@ async function retryCompletion() {
   margin: 0
   font-size: 13px
   color: var(--vs-coffee-d)
-
-/* 实时对准小图 */
-.cal-map
-  margin-top: 10px
-  display: flex
-  flex-direction: column
-  align-items: center
-  gap: 4px
-
-.cal-map-svg
-  background: var(--vs-card)
-  border: 1px solid var(--vs-line2)
-  border-radius: 8px
-
-  .pass-box
-    fill: rgba(18, 166, 123, 0.06)
-    stroke: rgba(18, 166, 123, 0.55)
-    stroke-dasharray: 4 3
-
-  .adopted-dot
-    fill: rgba(20, 38, 57, 0.55)
-
-  .median-mark
-    stroke: #12a67b
-    stroke-width: 1.6
-
-  .live-dot
-    fill: #12a67b
-    &.is-off
-      fill: #e08a2e
-
-  .axis-label
-    font-size: 10px
-    fill: var(--vs-mute)
-
-.cal-map-caption
-  margin: 0
-  font-size: 12px
-  color: var(--vs-mute)
-  text-align: center
 
 /* F1–F4 读数条 */
 .cal-live
