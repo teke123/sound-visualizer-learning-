@@ -3,12 +3,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import httpx
 import pytest
 
 from app.acoustics.pronunciation_figures import render as render_module
 from app.detection import pronunciation_advice as advice
-from app.llm import gemini
 from app.llm.errors import LLMSchemaError
 from app.scoring.provider import ProviderResult, SyllableEval
 
@@ -73,44 +71,50 @@ def test_plan_carries_formant_deviation_value():
                                              "deviation": 2.1}]
 
 
-def test_native_request_and_abstention_are_validated(monkeypatch, tmp_path):
+def test_request_materials_and_abstention_are_validated(monkeypatch, tmp_path):
+    """generate 走统一接入层：录音与语谱图随调用下发，畸形建议不落库；
+    下载材料（input_payload）即实际请求输入的快照。"""
     wav = tmp_path / "recording.wav"
     wav.write_bytes(b"RIFF sample")
-    request = plan(provider((0, 2), (0, 2)), practice=("发音要领",))
+    request = plan(provider((0, 2), (0, 0)), practice=("发音要领",))
     four_steps = [{"phenomenon": "p", "possibleCause": "c", "cue": "u", "practice": "r"}] * 4
     output = {
         "s0_tone": {"status": "explained", "analysis": "音高末尾开始下降。", "nextAction": "试着保持平稳。"},
-        "s1_tone": {"status": "unable_to_assess", "reasonCode": "conflicting_evidence"},
         "script": {"steps": four_steps},
     }
 
-    def reply():
-        return httpx.Response(200, json={"candidates": [{"finishReason": "STOP",
-            "content": {"parts": [{"text": json.dumps(output)}]}}]})
+    send = Mock(return_value=output)
+    monkeypatch.setattr(advice, "chat_json", send)
+    draw = Mock(return_value=b"PNG")
+    monkeypatch.setattr(render_module, "render_advice", draw)
 
-    post = Mock(side_effect=lambda *args, **kwargs: reply())
-    monkeypatch.setattr(gemini.httpx, "post", post)
-
-    def call():
-        return gemini.generate_json(advice.SYSTEM_PROMPT, json.dumps(request.context), wav, b"PNG",
-            schema=advice.response_schema(request.targets), base_url="https://api.inferera.com",
-            model="gemini-4-hydrogen", api_key="test", timeout=4)
-
-    assert call() == output
-    post.assert_called_once()
-    assert post.call_args.args[0].endswith("/gemini/v1beta/models/gemini-4-hydrogen:generateContent")
-    payload = post.call_args.kwargs["json"]
-    assert [p["inlineData"]["mimeType"] for p in payload["contents"][0]["parts"][1:]] == [
-        "audio/wav", "image/png"]
-    assert payload["generationConfig"]["responseJsonSchema"]["required"] == [
-        "s0_tone", "s1_tone", "script"]
-    output["s1_tone"]["analysis"] = "不应有分析"
+    material = advice.build_material(request, fake_measured())
+    items, steps = advice.generate(request, material, wav)
+    send.assert_called_once()
+    assert send.call_args.args[0] == advice.SYSTEM_PROMPT
+    assert json.loads(send.call_args.args[1]) == material.context
+    kwargs = send.call_args.kwargs
+    assert kwargs["audios"] == [wav] and kwargs["images"] == [material.image]
+    assert kwargs["profile"] == "pronunciation"
+    assert kwargs["schema"]["required"] == ["s0_tone", "script"]
+    assert material.context["automaticMeasurements"]
+    assert material.image == b"PNG"          # render_advice 已桩：面板字节进材料
+    assert items[0]["text"] == "妈" and steps[0]["wordingSource"] == "llm"
+    payload = advice.input_payload(material)
+    assert payload["system"] == advice.SYSTEM_PROMPT
+    assert payload["context"] == material.context
+    assert payload["audio"] == {"format": "wav"}
+    assert payload["image"]["name"] == "advice_panels.png"
+    assert payload["image"]["data_url"].startswith("data:image/png;base64,")
+    # explained 但 analysis/nextAction 空白：generate 直接拒绝，不落库
+    output["s0_tone"]["analysis"] = "  "
     with pytest.raises(LLMSchemaError):
-        call()
-    output["s1_tone"]["analysis"] = "音高末尾开始下降。"
+        advice.generate(request, material, wav)
+    output["s0_tone"]["analysis"] = "音高末尾开始下降。"
+    # 话术畸形：items 照常返回，话术为 None（落库侧标 unavailable）
     output["script"]["steps"] = four_steps[:3]
-    with pytest.raises(LLMSchemaError):
-        call()
+    _, steps = advice.generate(request, material, wav)
+    assert steps is None
 
 
 # ---------------- generate(): 韵母共振峰数值与参考区进 context ----------------
@@ -152,19 +156,17 @@ def final_request(formants, parts=("final",)):
 
 
 def run_generate(monkeypatch, request, measured_obj):
-    monkeypatch.setenv("LLM_PRONUNCIATION_BASE_URL", "https://gateway.test")
-    monkeypatch.setenv("LLM_PRONUNCIATION_MODEL", "gemini-test")
-    monkeypatch.setenv("LLM_PRONUNCIATION_API_KEY", "test")
     output = {key: {"status": "explained", "analysis": "开口度偏大。", "nextAction": "收小开口。"}
               for key in request.targets}
     output["script"] = {"steps": [{"phenomenon": "p", "possibleCause": "c",
                                    "cue": "u", "practice": "r"}] * 4}
     send = Mock(return_value=output)
-    monkeypatch.setattr(advice, "generate_json", send)
+    monkeypatch.setattr(advice, "chat_json", send)
     draw = Mock(return_value=b"PNG")
     monkeypatch.setattr(render_module, "render_advice", draw)
-    items, steps = advice.generate(request, Path("recording.wav"), measured_obj)
-    return items, steps, json.loads(send.call_args.args[1]), draw
+    material = advice.build_material(request, measured_obj)
+    items, steps = advice.generate(request, material, Path("recording.wav"))
+    return items, steps, material.context, draw
 
 
 # ---------------- generate(): 声调五度特征与标准示范差值进 context ----------------

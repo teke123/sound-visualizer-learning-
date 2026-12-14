@@ -1,6 +1,7 @@
 """Build and run an optional multimodal request after the score is saved."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -11,8 +12,8 @@ from sqlalchemy import update
 
 from app.db import JSONText, get_session
 from app.detection.models import PronunciationAdviceRow, RecordingRow
+from app.llm import chat_json
 from app.llm.errors import LLMSchemaError
-from app.llm.gemini import generate_json
 from app.pinyin_utils import annotated_syllables
 from app.platform.executor import BoundedExecutor
 
@@ -47,6 +48,14 @@ class AdviceRequest:
     parts_by_index: dict[int, set[str]]
     formants: dict | None = None   # 结果侧共振峰对比报告（_formants_report），供韵母数值与参考区
     curve: dict | None = None      # 结果侧声调曲线（analyze_user_curve），供声调条目与标准示范差值
+
+
+@dataclass
+class AdviceMaterial:
+    """随请求发给模型的材料；下载的"大模型反馈材料"即此内容的忠实快照。"""
+
+    context: dict               # user 文本（JSON 序列化后随请求发送）
+    image: bytes | None         # render_advice 渲染的目标音节面板 PNG；音频为录音 wav 原文件
 
 
 def plan_request(provider, detection: dict, practice: list[str], *, phenomena: list[dict],
@@ -145,13 +154,10 @@ def response_schema(targets: dict[str, dict]) -> dict:
     return object_of(properties)
 
 
-def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
+def build_material(request: AdviceRequest, measured) -> AdviceMaterial:
+    """组装随请求发给模型的全部材料（管线线程执行一次，下载与调用共用同一份）。"""
     from app.acoustics.pronunciation_figures.render import render_advice
 
-    # The feature uses its own credentials; never fall back to another model's key.
-    base = os.environ["LLM_PRONUNCIATION_BASE_URL"].strip().rstrip("/")
-    model = os.environ["LLM_PRONUNCIATION_MODEL"].strip()
-    key = os.environ["LLM_PRONUNCIATION_API_KEY"].strip()
     context = dict(request.context)
     report = request.formants or {}
     if report:
@@ -211,11 +217,18 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
         if numbers:
             context["automaticMeasurements"] = numbers
     region = report["referenceRegion"] if report.get("status") == "ok" else None
-    png = render_advice(measured, request.parts_by_index, region) if measured is not None else None
-    response = generate_json(
-        SYSTEM_PROMPT, json.dumps(context, ensure_ascii=False, allow_nan=False), path, png,
-        schema=response_schema(request.targets), model=model, api_key=key, base_url=base,
-        timeout=float(os.environ.get("LLM_PRONUNCIATION_TIMEOUT", "45")),
+    image = render_advice(measured, request.parts_by_index, region) if measured is not None else None
+    return AdviceMaterial(context, image)
+
+
+def generate(request: AdviceRequest, material: AdviceMaterial,
+             path: Path) -> tuple[list[dict], list[dict] | None]:
+    # 凭据隔离：只认 pronunciation 配置档（LLM_PRONUNCIATION_*，configured 已把关），
+    # 永不回退到其他档的 Key；超时走 LLM_PRONUNCIATION_TIMEOUT，由 app.llm.config 解析。
+    response = chat_json(
+        SYSTEM_PROMPT, json.dumps(material.context, ensure_ascii=False, allow_nan=False),
+        audios=[path], images=[material.image] if material.image is not None else None,
+        schema=response_schema(request.targets), profile="pronunciation",
     )
     for item in response.values():
         if item.get("status") == "explained" and not all(
@@ -223,6 +236,17 @@ def generate(request: AdviceRequest, path: Path, measured) -> list[dict]:
             raise LLMSchemaError("模型返回空白发音建议")
     items = [{**target, **response[key]} for key, target in request.targets.items()]
     return items, _script_steps(response)
+
+
+def input_payload(material: AdviceMaterial) -> dict:
+    """下载用的大模型反馈材料 = 实际请求输入的忠实快照（音频为本次录音 wav 原文）。"""
+    image = None
+    if material.image is not None:
+        encoded = base64.b64encode(material.image).decode("ascii")
+        image = {"name": "advice_panels.png", "mime_type": "image/png",
+                 "data_url": f"data:image/png;base64,{encoded}"}
+    return {"system": SYSTEM_PROMPT, "context": material.context,
+            "audio": {"format": "wav"}, "image": image}
 
 
 def _tone_reference(tone: dict, ref: dict | None, *, height_ok: bool) -> dict | None:
@@ -268,6 +292,11 @@ def _script_steps(response: dict) -> list[dict] | None:
 
 
 def configured() -> bool:
+    """发音建议用独立凭据：三个 LLM_PRONUNCIATION_* 变量齐备才启用。
+
+    不回退 LLM_DEFAULT_*（app.llm.config 的档级回退在 configured 通过后
+    不会触发），绝不落到别的模型/网关的 Key 上。
+    """
     return all(os.environ.get(f"LLM_PRONUNCIATION_{name}", "").strip()
                for name in ("BASE_URL", "MODEL", "API_KEY"))
 
@@ -299,13 +328,13 @@ def _finish(recording_id: str, status: str, items: list[dict] | None = None,
         db.commit()
 
 
-def _run(recording_id: str, request: AdviceRequest, path: Path, measured) -> None:
+def _run(recording_id: str, request: AdviceRequest, material: AdviceMaterial, path: Path) -> None:
     with get_session() as db:
         rec = db.get(RecordingRow, recording_id)
         if rec is None or rec.deleted_at is not None:
             return
     try:
-        items, steps = generate(request, path, measured)
+        items, steps = generate(request, material, path)
     except Exception as exc:
         # Model/provider errors can carry request or response content.
         logger.warning("录音 %s 的大模型反馈生成失败 (%s)", recording_id, type(exc).__name__)
@@ -315,8 +344,8 @@ def _run(recording_id: str, request: AdviceRequest, path: Path, measured) -> Non
             script_status="ready" if steps is not None else "unavailable", script=steps)
 
 
-def enqueue(recording_id: str, request: AdviceRequest, path: Path, measured) -> None:
-    if _executor.try_submit(_run, recording_id, request, path, measured) is None:
+def enqueue(recording_id: str, request: AdviceRequest, material: AdviceMaterial, path: Path) -> None:
+    if _executor.try_submit(_run, recording_id, request, material, path) is None:
         _finish(recording_id, "unavailable", script_status="unavailable")
 
 

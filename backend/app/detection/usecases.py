@@ -307,14 +307,7 @@ def run_pipeline(recording_id: str) -> None:
         set_stage("finalizing")
         if measured is not None:
             from app.acoustics.pronunciation_figures import build_bundle
-            evidence = build_bundle(measured, goal=level.layer if level else "general", context={
-                "target_sound": level.target_sound if level else None,
-                "evaluation_text": det.get("evaluationText"),
-                "evaluation_pinyin": det.get("evaluationPinyin"),
-                "native_language_or_dialect": user_dialect(db, rec.user_id),
-                "score": score, "phenomena": phenomena, "reading": reading,
-                "provider_syllables": _provider_payload(prov)["syllables"],
-            })
+            evidence = build_bundle(measured, goal=level.layer if level else "general")
         else:
             evidence = {"status": "unavailable", "reason": evidence_error, "images": []}
         result = {
@@ -329,26 +322,31 @@ def run_pipeline(recording_id: str) -> None:
             "formants": formants_report,
             "pronunciationEvidence": evidence,
         }
-        advice = None
+        # 建议请求与材料无条件规划组装：只依赖讯飞结果与声学分析，与是否真发调用无关；
+        # 高分跳过 / 未配置时结果页下载的大模型反馈材料同样可得
+        advice = pronunciation_advice.plan_request(
+            prov, det, [p for p in content.get("practice") or [] if isinstance(p, str)],
+            phenomena=phenomena, score=score,
+            level_layer=level.layer if level else "general",
+            target_sound=level.target_sound if level else None,
+            dialect=dialect, formants=formants_report, curve=curve,
+        )
+        material = None
+        if advice is not None and measured is not None:
+            material = pronunciation_advice.build_material(advice, measured)
+            evidence["llm_input"] = pronunciation_advice.input_payload(material)
         if pronunciation_advice.high_score(score):
             # 高分：整体已达标，不再调用大模型（话术与建议一并跳过）
             result["llmStatus"] = "skipped"
-        elif pronunciation_advice.configured():
-            advice = pronunciation_advice.plan_request(
-                prov, det, [p for p in content.get("practice") or [] if isinstance(p, str)],
-                phenomena=phenomena, score=score,
-                level_layer=level.layer if level else "general",
-                target_sound=level.target_sound if level else None,
-                dialect=dialect, formants=formants_report, curve=curve,
-            )
-            result["llmStatus"] = "pending" if advice is not None else "unavailable"
+        elif pronunciation_advice.configured() and advice is not None:
+            result["llmStatus"] = "pending"
         else:
             result["llmStatus"] = "unavailable"
         completed = _finalize_completed(db, rec, result, cacheable={
             "provider": _provider_payload(prov), "reading": reading,
         })
-        if completed and advice is not None:
-            pronunciation_advice.enqueue(recording_id, advice, path, measured)
+        if completed and material is not None:
+            pronunciation_advice.enqueue(recording_id, advice, material, path)
     except Exception:
         # 自家分析/规则/写库代码的崩溃不伪装成评分服务故障：INTERNAL_ERROR(500)。
         # Provider 调用已在 scoring 阶段内联捕获，此处理论上只见内部异常

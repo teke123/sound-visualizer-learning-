@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""多模态内容组装：本地文件 → Base64 → OpenAI 协议的 content part。
+"""多模态内容组装：本地文件 / 原始字节 → Base64 → OpenAI 协议的 content part。
 
-调用方只传路径，不关心编码细节：
+调用方传路径或字节，不关心编码细节：
 
     build_content("看看这张语谱图", images="out/spec.png")
     build_content("这段发音哪里不对", audios="samples/a.wav")
@@ -35,12 +35,12 @@ MAX_AUDIO_BYTES = 25 * 1024 * 1024
 PathLike = str | Path
 
 
-def _as_list(value: PathLike | Sequence[PathLike] | None) -> list[Path]:
+def _as_list(value: PathLike | bytes | Sequence[PathLike | bytes] | None) -> list:
     if value is None:
         return []
-    if isinstance(value, (str, Path)):
-        return [Path(value)]
-    return [Path(v) for v in value]
+    if isinstance(value, (str, Path, bytes)):
+        return [value]
+    return list(value)
 
 
 def _read(path: Path, limit: int, kind: str) -> bytes:
@@ -90,17 +90,34 @@ def _shrink_if_needed(data: bytes, mime: str, max_side: int) -> tuple[bytes, str
         return data, mime
 
 
-def image_part(path: PathLike, *, max_side: int | None = None) -> dict:
-    """把本地图像编码为 OpenAI 的 image_url part（data URL 形式）。"""
-    p = Path(path)
-    data = _read(p, MAX_IMAGE_BYTES, "图像")
-    mime = _IMAGE_MIME.get(p.suffix.lower()) or _sniff_image_mime(data)
-    if mime is None:
-        mime = mimetypes.guess_type(p.name)[0] or ""
-    if not mime.startswith("image/"):
-        raise LLMMediaError(
-            f"无法识别的图像格式：{p.suffix or p.name}（支持 png/jpg/jpeg/webp/gif）"
-        )
+def image_part(image: PathLike | bytes, *, max_side: int | None = None) -> dict:
+    """把图像编码为 OpenAI 的 image_url part（data URL 形式）。
+
+    ``image`` 传路径或原始字节（如内存里渲染出的 PNG）；路径按扩展名/内容
+    识别格式，字节只按内容识别。
+    """
+    if isinstance(image, bytes):
+        if not image:
+            raise LLMMediaError("图像为空")
+        if len(image) > MAX_IMAGE_BYTES:
+            raise LLMMediaError(
+                f"图像过大（{len(image) / 1024 / 1024:.1f} MB > "
+                f"{MAX_IMAGE_BYTES / 1024 / 1024:.0f} MB）"
+            )
+        data = image
+        mime = _sniff_image_mime(data)
+        if mime is None:
+            raise LLMMediaError("无法识别的图像格式：原始字节仅支持 png/jpg/jpeg/webp/gif")
+    else:
+        p = Path(image)
+        data = _read(p, MAX_IMAGE_BYTES, "图像")
+        mime = _IMAGE_MIME.get(p.suffix.lower()) or _sniff_image_mime(data)
+        if mime is None:
+            mime = mimetypes.guess_type(p.name)[0] or ""
+        if not mime.startswith("image/"):
+            raise LLMMediaError(
+                f"无法识别的图像格式：{p.suffix or p.name}（支持 png/jpg/jpeg/webp/gif）"
+            )
     if max_side:
         data, mime = _shrink_if_needed(data, mime, int(max_side))
     b64 = base64.b64encode(data).decode("ascii")

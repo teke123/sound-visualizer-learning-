@@ -59,11 +59,9 @@ const reasons = {
 function download(kind: 'measurements' | 'llm_input') {
   const evidence = props.evidence
   if (!evidence) return
-  const value = kind === 'measurements' ? evidence.measurements : {
-    ...evidence.llm_input,
-    measurements: evidence.measurements,
-    images: evidence.images,
-  }
+  // llm_input 即后端在线链路发给大模型的实际输入（system + context + 音频说明 + 面板图像）
+  const value = kind === 'measurements' ? evidence.measurements : evidence.llm_input
+  if (!value) return
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url

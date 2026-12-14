@@ -1,6 +1,6 @@
 # 用于 LLM 发音建议的声学材料
 
-该功能从学习者录音和声母、韵母时间对齐中提取声学测量，生成结构化数值与六类复合图像。产品在关卡评分任务的 `finalizing` 阶段生成 `pronunciationEvidence`；结果页展示图像并提供数据下载。发音建议输入由测量数值、所选图像、关卡目标、评分检错和用户语言背景组成。
+该功能从学习者录音和声母、韵母时间对齐中提取声学测量，生成结构化数值与六类复合图像。产品在关卡评分任务的 `finalizing` 阶段生成 `pronunciationEvidence`；结果页展示图像并提供数据下载。大模型反馈材料（`llm_input`）即在线发音建议链路发给模型的实际输入，由 `app/detection/pronunciation_advice.py` 统一组装，随检测结果一并下发。
 
 ## 输入
 
@@ -27,7 +27,7 @@
 
 一条录音共用一组基频、强度、共振峰、声门脉冲、语谱和事件时间点。各图按相同时间锚点显示数据。`measurements` 记录目标音、音素与音节时长、声调 21 点 Hz/五度值、元音 11 点 F1/F2/F3、稳态共振峰、Bark 稳态位置与波动范围、稳态位移、轨迹长度、塞音 VOT、塞擦音分段、摩擦频谱矩、鼻音过渡和边音/r 特征。测量状态位于 `reliability`，参考对比项的有效性位于 `can_use`。
 
-`llm_input` 包含提示词、目标、上下文、图像文件名和 `measurements`。提示词要求 LLM 按“观察事实、定位练习环节、给出一个可执行练习、说明复练目标”组织建议，引用有效测量和评分检错。
+`llm_input` 是发音建议链路发给大模型的实际输入：`system` 为教练提示词，`context` 含音节判定、发音要领、现象、评分与自动测量数值，`audio` 说明随请求发送的录音 WAV，`image` 为按判错部位渲染的目标音节面板（Base64 PNG）。
 
 ## 独立运行
 
@@ -37,6 +37,6 @@
 python -m app.acoustics.pronunciation_figures --audio learner.wav --alignment alignment.json --output output --goal initial
 ```
 
-输出目录包含 `measurements.json`、所选 PNG 和 `llm_input.json`。`--all-figures` 生成全部适用图像；`--vowel-space` 可传入个人元音空间 JSON；`--pitch-range LOW HIGH` 提供个人音域；`--reference`、`--reference-alignment` 和 `--reference-pitch-range` 用于显式参考录音。
+输出目录包含 `measurements.json` 和所选 PNG。`--all-figures` 生成全部适用图像；`--vowel-space` 可传入个人元音空间 JSON；`--pitch-range LOW HIGH` 提供个人音域；`--reference`、`--reference-alignment` 和 `--reference-pitch-range` 用于显式参考录音。
 
 测量参数与调用流程详见 [音频分析图像功能说明](音频分析图像功能说明.md)。

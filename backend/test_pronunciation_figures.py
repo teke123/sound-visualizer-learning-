@@ -339,6 +339,7 @@ def test_phone_timestamps_survive_provider_and_cache():
 
 
 def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, monkeypatch):
+    import base64
     import datetime
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -403,21 +404,22 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
             evidence = result['pronunciationEvidence']
             assert evidence['status'] == 'ready'
             assert evidence['measurements']['reference'] is None
+            # llm_input 即在线链路的实际输入：系统提示词、context 与面板图像随证据下发
+            assert evidence['llm_input']['system'] == advice.SYSTEM_PROMPT
+            assert evidence['llm_input']['context']['syllables']
+            assert evidence['llm_input']['audio'] == {'format': 'wav'}
+            assert base64.b64decode(evidence['llm_input']['image']['data_url'].split(',', 1)[1]).startswith(b'\x89PNG')
             assert result['curve']['segments'][0]['user']['chao'] == evidence['measurements']['learner']['syllables'][0]['tone']['chao']
     assert evaluate.call_count == 1
     assert extract.call_count == 2  # 每次录音提取一次 F0，缓存保留音素边界
     assert waiting.call_count == 2
-    for name, value in {
-        'BASE_URL': 'https://api.inferera.com', 'MODEL': 'gemini-4-hydrogen', 'API_KEY': 'test',
-    }.items():
-        monkeypatch.setenv(f'LLM_PRONUNCIATION_{name}', value)
     steps = [{'phenomenon': 'p', 'possibleCause': 'c', 'cue': 'u', 'practice': 'r'}] * 4
     mock_model = Mock(return_value={
         's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
         'script': {'steps': steps}})
-    monkeypatch.setattr(advice, 'generate_json', mock_model)
+    monkeypatch.setattr(advice, 'chat_json', mock_model)
     advice._run(*waiting.call_args.args)
-    assert mock_model.call_args.args[3].startswith(b'\x89PNG')
+    assert mock_model.call_args.kwargs['images'][0].startswith(b'\x89PNG')
     with sessions() as db:
         row = db.get(PronunciationAdviceRow, 'rec1')
         assert row.status == 'ready'
@@ -429,7 +431,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     mock_model = Mock(return_value={
         's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
         'script': {'steps': [{'phenomenon': 'x'}]}})
-    monkeypatch.setattr(advice, 'generate_json', mock_model)
+    monkeypatch.setattr(advice, 'chat_json', mock_model)
     advice._run(*waiting.call_args_list[0].args)
     with sessions() as db:
         row = db.get(PronunciationAdviceRow, 'rec0')
