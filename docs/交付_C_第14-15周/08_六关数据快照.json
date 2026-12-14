@@ -1,0 +1,4917 @@
+{
+  "generatedFrom": "backend/data/app.db",
+  "commit": "11f651c",
+  "levelCount": 39,
+  "levels": [
+    {
+      "id": "L34",
+      "order": 34,
+      "layer": "final",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L34",
+        "order": 34,
+        "layer": "final",
+        "type": "韵母",
+        "targetSound": "an、ang",
+        "pinyin": "an / ang",
+        "representativeChar": "安",
+        "title": "分清 an 和 ang（前后鼻韵母）",
+        "tags": [
+          "韵母",
+          "鼻韵母",
+          "前后鼻音"
+        ],
+        "skeletonPublic": true,
+        "confusables": [],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L34_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_a08ae673057142329cb7a79a549284c0"
+          },
+          {
+            "ref": "L34_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_2c5e329ebf0e44c58db509dbd48013c2"
+          },
+          {
+            "ref": "L34_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_8d0cde7ace084dac8de2950ac7ffe74e"
+          },
+          {
+            "ref": "L34_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_02d2fac980914d57a5c16f17e10fedf4"
+          },
+          {
+            "ref": "L34_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_9c8f4ed616494d1593c6b9037e3da781"
+          },
+          {
+            "ref": "L34_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_857a7fadcfab45b2bd0532055661ccbe"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L34-Q1",
+            "prompt": "读「帮」时，韵尾收在哪里？",
+            "options": [
+              {
+                "text": "舌尖轻贴上齿龈"
+              },
+              {
+                "text": "舌后部抬向软腭"
+              }
+            ],
+            "answerIndex": 1,
+            "stimulusRef": "L34_quiz_Q1",
+            "stimulusText": "帮",
+            "stimulusStem": "bang1",
+            "explanation": "ang 的韵尾是 ng，收在舌根（舌后部抬向软腭）；an 的韵尾是 n，收在舌尖上齿龈。",
+            "stimulusMediaId": "md_358c1c5ef10e4d9eb7576ffa501b668a"
+          }
+        ],
+        "practice": [
+          "先听 an 和 ang 的同声调示范：「班—帮」「单—当」，注意两个收尾的位置差别。",
+          "慢读「班—帮」三次，再读「单—当」三次，每读完一个字就停住，不要连着拖。",
+          "录一遍「班、帮、单、当」，回听这四个字的收尾，确认 an 收舌尖、ang 收舌根。"
+        ],
+        "professional": {
+          "description": "an 与 ang 的区别在鼻音韵尾：an 以舌尖鼻音 n 收尾，成阻部位在舌尖与上齿龈，共振峰过渡较短；ang 以舌根鼻音 ng 收尾，成阻部位在舌根与软腭，F2 下降更明显、鼻音段更长。两关主元音相同，辨析主要靠韵尾的时长与共振峰走向。"
+        },
+        "detection": {
+          "promptText": "请朗读：安；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「班、帮、单、当」）。",
+          "evaluationText": "安",
+          "evaluationPinyin": "an1",
+          "evaluationStem": "an1",
+          "sampleVoice": "male",
+          "allowedMetrics": [
+            "score",
+            "final",
+            "formants",
+            "pitch_curve"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体读音偏差较大，前后鼻音区分不稳定。",
+              "possibleCause": "韵尾位置未固定：an 收舌尖、ang 收舌根，两套收尾混用。",
+              "cue": "先只练收尾：读完字后保持鼻音，不要补一个元音。",
+              "practice": "慢读「班—帮」两遍，每字后停顿一秒。"
+            },
+            {
+              "tag": "final_error",
+              "phenomenon": "韵尾听起来像另一个字：帮读得接近班，或班读得接近帮。",
+              "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。",
+              "cue": "听「班—帮」这一对，注意第二个字的收尾在口腔后部。",
+              "practice": "跟读「帮—班」两遍，再录一次对照。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调与示范不一致，前后鼻音的对比被声调盖住。",
+              "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。",
+              "cue": "同声调才听得出韵尾差别。",
+              "practice": "用一声读「班—帮」三遍，保持音高一致。"
+            },
+            {
+              "tag": "missing_syllable",
+              "phenomenon": "四个字里少读了字。",
+              "possibleCause": "连续朗读速度过快，吞掉了中间的字。",
+              "cue": "每字之间停顿，不要连读。",
+              "practice": "逐字朗读「班、帮、单、当」，每字后停一秒。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个元音，收尾不干净。",
+              "possibleCause": "收尾时口腔打开，鼻音后补了元音。",
+              "cue": "收尾时保持鼻音，不要再张嘴。",
+              "practice": "单读「帮」三次，每次收尾停住不补音。"
+            },
+            {
+              "tag": "formant_deviation",
+              "phenomenon": "元音共振峰位置偏离目标区域。",
+              "possibleCause": "开口度与舌位不稳定，主元音变形。",
+              "cue": "先稳定 a 的开口度（约两指宽），再谈韵尾。",
+              "practice": "先读「啊」三遍，再读「班—帮」。"
+            }
+          ],
+          "sampleMediaId": "md_63634dad54404251bd1a9e8ab06eccc7",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（an/ang）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13",
+          "referenceRange": {
+            "fLo": 107.7,
+            "fHi": 221.8
+          },
+          "sampleMediaId": "md_63634dad54404251bd1a9e8ab06eccc7",
+          "segments": [
+            {
+              "t0": 0.034,
+              "t1": 0.374,
+              "analysisStart": 0.034,
+              "analysisEnd": 0.374,
+              "duration": 0.34,
+              "analysisDuration": 0.34,
+              "frames": [
+                {
+                  "t": 0.034,
+                  "hz": 171.8,
+                  "degree": 3.59,
+                  "confidence": 0.69,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.044,
+                  "hz": 165.7,
+                  "degree": 3.39,
+                  "confidence": 0.65,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.054,
+                  "hz": 162.0,
+                  "degree": 3.26,
+                  "confidence": 0.76,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.064,
+                  "hz": 160.3,
+                  "degree": 3.2,
+                  "confidence": 0.92,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.074,
+                  "hz": 161.7,
+                  "degree": 3.25,
+                  "confidence": 0.86,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.084,
+                  "hz": 164.4,
+                  "degree": 3.34,
+                  "confidence": 0.86,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.094,
+                  "hz": 166.6,
+                  "degree": 3.41,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.104,
+                  "hz": 167.6,
+                  "degree": 3.45,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.114,
+                  "hz": 167.9,
+                  "degree": 3.46,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.124,
+                  "hz": 167.8,
+                  "degree": 3.45,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.134,
+                  "hz": 167.3,
+                  "degree": 3.44,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.144,
+                  "hz": 166.5,
+                  "degree": 3.41,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.154,
+                  "hz": 165.6,
+                  "degree": 3.38,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 83.1
+                },
+                {
+                  "t": 0.164,
+                  "hz": 165.2,
+                  "degree": 3.37,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 82.3
+                },
+                {
+                  "t": 0.174,
+                  "hz": 165.7,
+                  "degree": 3.39,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 81.4
+                },
+                {
+                  "t": 0.184,
+                  "hz": 166.7,
+                  "degree": 3.42,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 80.5
+                },
+                {
+                  "t": 0.194,
+                  "hz": 167.4,
+                  "degree": 3.44,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 79.8
+                },
+                {
+                  "t": 0.204,
+                  "hz": 167.8,
+                  "degree": 3.46,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.2
+                },
+                {
+                  "t": 0.214,
+                  "hz": 168.0,
+                  "degree": 3.46,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 78.8
+                },
+                {
+                  "t": 0.224,
+                  "hz": 168.1,
+                  "degree": 3.47,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 78.5
+                },
+                {
+                  "t": 0.234,
+                  "hz": 168.3,
+                  "degree": 3.47,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 78.2
+                },
+                {
+                  "t": 0.244,
+                  "hz": 168.8,
+                  "degree": 3.49,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 78.0
+                },
+                {
+                  "t": 0.254,
+                  "hz": 169.5,
+                  "degree": 3.51,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 77.7
+                },
+                {
+                  "t": 0.264,
+                  "hz": 169.8,
+                  "degree": 3.52,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 77.3
+                },
+                {
+                  "t": 0.274,
+                  "hz": 169.6,
+                  "degree": 3.51,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 76.8
+                },
+                {
+                  "t": 0.284,
+                  "hz": 169.0,
+                  "degree": 3.49,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 76.1
+                },
+                {
+                  "t": 0.294,
+                  "hz": 168.1,
+                  "degree": 3.46,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 75.2
+                },
+                {
+                  "t": 0.304,
+                  "hz": 166.9,
+                  "degree": 3.42,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 74.1
+                },
+                {
+                  "t": 0.314,
+                  "hz": 165.6,
+                  "degree": 3.38,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 73.1
+                },
+                {
+                  "t": 0.324,
+                  "hz": 164.6,
+                  "degree": 3.35,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 72.1
+                },
+                {
+                  "t": 0.334,
+                  "hz": 164.1,
+                  "degree": 3.33,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 71.4
+                },
+                {
+                  "t": 0.344,
+                  "hz": 164.1,
+                  "degree": 3.33,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 71.0
+                },
+                {
+                  "t": 0.354,
+                  "hz": 164.4,
+                  "degree": 3.34,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 70.6
+                },
+                {
+                  "t": 0.364,
+                  "hz": 165.4,
+                  "degree": 3.37,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 70.3
+                },
+                {
+                  "t": 0.374,
+                  "hz": 166.8,
+                  "degree": 3.42,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 69.9
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 171.8,
+                  "degree": 3.59,
+                  "confidence": 0.69,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 163.1,
+                  "degree": 3.3,
+                  "confidence": 0.65,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 160.9,
+                  "degree": 3.22,
+                  "confidence": 0.86,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 164.6,
+                  "degree": 3.35,
+                  "confidence": 0.86,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 167.4,
+                  "degree": 3.44,
+                  "confidence": 0.95,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 167.8,
+                  "degree": 3.46,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 167.1,
+                  "degree": 3.43,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 165.7,
+                  "degree": 3.39,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 165.5,
+                  "degree": 3.38,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 166.9,
+                  "degree": 3.43,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 167.8,
+                  "degree": 3.46,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 168.1,
+                  "degree": 3.46,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 168.5,
+                  "degree": 3.48,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 169.5,
+                  "degree": 3.51,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 169.6,
+                  "degree": 3.52,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 168.5,
+                  "degree": 3.48,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 166.6,
+                  "degree": 3.42,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 164.7,
+                  "degree": 3.35,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 164.1,
+                  "degree": 3.33,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 164.7,
+                  "degree": 3.35,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 166.8,
+                  "degree": 3.42,
+                  "confidence": 0.99,
+                  "source": "measured"
+                }
+              ],
+              "chao": "33",
+              "shape": "mid level",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 3.3
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 3.35
+                },
+                "turning": null
+              },
+              "quality": {
+                "validFrames": 35,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "a",
+            "center": [
+              2.05,
+              -0.002
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "L35",
+      "order": 35,
+      "layer": "final",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L35",
+        "order": 35,
+        "layer": "final",
+        "type": "韵母",
+        "targetSound": "en、eng",
+        "pinyin": "en / eng",
+        "representativeChar": "恩",
+        "title": "分清 en 和 eng（前后鼻韵母）",
+        "tags": [
+          "韵母",
+          "鼻韵母",
+          "前后鼻音"
+        ],
+        "skeletonPublic": true,
+        "confusables": [],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L35_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_7d4012eec7fe46beb314a355faa86bd0"
+          },
+          {
+            "ref": "L35_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_d3aab48296ec4e12b8abcce64e101221"
+          },
+          {
+            "ref": "L35_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_5bf38c69c9de4de6aabb5371962bd5c5"
+          },
+          {
+            "ref": "L35_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_87e25f72fdc64c098730d7e56b5d563b"
+          },
+          {
+            "ref": "L35_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_74ff694b9d964453b0855b08f404d01d"
+          },
+          {
+            "ref": "L35_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_975173a9a6ee46de9ea41bd520738050"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L35-Q1",
+            "prompt": "读「风」时，韵尾收在哪里？",
+            "options": [
+              {
+                "text": "舌尖轻贴上齿龈"
+              },
+              {
+                "text": "舌后部抬向软腭"
+              }
+            ],
+            "answerIndex": 1,
+            "stimulusRef": "L35_quiz_Q1",
+            "stimulusText": "风",
+            "stimulusStem": "feng1",
+            "explanation": "eng 的韵尾是 ng，收在舌根；en 的韵尾是 n，收在舌尖上齿龈。",
+            "stimulusMediaId": "md_02e5bac9a34c41b4b5524311cec28270"
+          }
+        ],
+        "practice": [
+          "先听 en 和 eng 的同声调示范：「分—风」「真—争」，注意两个收尾。",
+          "慢读「分—风」三次，再读「真—争」三次，保持每对字的声调一致。",
+          "录一遍「分、风、真、争」，回听四个字是否分得清。"
+        ],
+        "professional": {
+          "description": "en 与 eng 的区别同样在鼻音韵尾：en 以舌尖鼻音 n 收尾，舌位靠前，共振峰过渡较短；eng 以舌根鼻音 ng 收尾，舌位靠后，主元音略后移，F2 下降幅度更大。两者声母相同时（如分/风、真/争），辨析信息几乎全部落在韵尾上。"
+        },
+        "detection": {
+          "promptText": "请朗读：恩；收尾用前鼻音 n，舌尖轻贴上齿龈（练习时可连读「分、风、真、争」）。",
+          "evaluationText": "恩",
+          "evaluationPinyin": "en1",
+          "evaluationStem": "en1",
+          "sampleVoice": "female",
+          "allowedMetrics": [
+            "score",
+            "final",
+            "formants",
+            "pitch_curve"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体读音偏差较大，en 与 eng 的收尾不稳。",
+              "possibleCause": "韵尾位置未固定：en 收舌尖、eng 收舌根，两套收尾混用。",
+              "cue": "先只练收尾：读完字后保持鼻音，不要补元音。",
+              "practice": "慢读「分—风」两遍，每字后停顿一秒。"
+            },
+            {
+              "tag": "final_error",
+              "phenomenon": "韵尾听起来像另一个字：风读得接近分，或分读得接近风。",
+              "possibleCause": "韵尾成阻部位不对：该收舌根时收了舌尖，或相反。",
+              "cue": "听「分—风」这一对，注意第二个字的收尾更靠后。",
+              "practice": "跟读「风—分」两遍，再录一次对照。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调与示范不一致，前后鼻音对比被声调盖住。",
+              "possibleCause": "注意力放在韵尾，忽略了同声调对比这一前提。",
+              "cue": "同声调才听得出韵尾差别。",
+              "practice": "用一声读「分—风」三遍，保持音高一致。"
+            },
+            {
+              "tag": "missing_syllable",
+              "phenomenon": "四个字里少读了字。",
+              "possibleCause": "连续朗读速度过快，吞掉了中间的字。",
+              "cue": "每字之间停顿，不要连读。",
+              "practice": "逐字朗读「分、风、真、争」，每字后停一秒。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个元音，收尾不干净。",
+              "possibleCause": "收尾时口腔打开，鼻音后补了元音。",
+              "cue": "收尾时保持鼻音，不要再张嘴。",
+              "practice": "单读「风」三次，每次收尾停住不补音。"
+            },
+            {
+              "tag": "formant_deviation",
+              "phenomenon": "元音共振峰位置偏离目标区域。",
+              "possibleCause": "主元音 e 的舌位不稳定，开口度偏大或偏小。",
+              "cue": "先稳定 e 的舌位（舌面中部抬起），再谈韵尾。",
+              "practice": "先读「鹅」三遍，再读「分—风」。"
+            }
+          ],
+          "sampleMediaId": "md_5ce7aa1d5f60442e92b94b2aead3dd4c",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前后鼻韵母关（en/eng）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772",
+          "referenceRange": {
+            "fLo": 147.0,
+            "fHi": 349.4
+          },
+          "sampleMediaId": "md_5ce7aa1d5f60442e92b94b2aead3dd4c",
+          "segments": [
+            {
+              "t0": 0.082,
+              "t1": 0.832,
+              "analysisStart": 0.082,
+              "analysisEnd": 0.832,
+              "duration": 0.75,
+              "analysisDuration": 0.75,
+              "frames": [
+                {
+                  "t": 0.082,
+                  "hz": 272.0,
+                  "degree": 3.84,
+                  "confidence": 0.82,
+                  "source": "measured",
+                  "intensityDb": 85.8
+                },
+                {
+                  "t": 0.092,
+                  "hz": 275.7,
+                  "degree": 3.91,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 85.7
+                },
+                {
+                  "t": 0.102,
+                  "hz": 278.9,
+                  "degree": 3.96,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 85.2
+                },
+                {
+                  "t": 0.112,
+                  "hz": 281.3,
+                  "degree": 4.0,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.4
+                },
+                {
+                  "t": 0.122,
+                  "hz": 283.9,
+                  "degree": 4.04,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.132,
+                  "hz": 286.6,
+                  "degree": 4.09,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 83.1
+                },
+                {
+                  "t": 0.142,
+                  "hz": 289.4,
+                  "degree": 4.13,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 82.8
+                },
+                {
+                  "t": 0.152,
+                  "hz": 291.6,
+                  "degree": 4.16,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 82.7
+                },
+                {
+                  "t": 0.162,
+                  "hz": 293.3,
+                  "degree": 4.19,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 82.8
+                },
+                {
+                  "t": 0.172,
+                  "hz": 294.6,
+                  "degree": 4.21,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 82.8
+                },
+                {
+                  "t": 0.182,
+                  "hz": 295.7,
+                  "degree": 4.23,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 82.6
+                },
+                {
+                  "t": 0.192,
+                  "hz": 296.6,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.2
+                },
+                {
+                  "t": 0.202,
+                  "hz": 297.3,
+                  "degree": 4.25,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.9
+                },
+                {
+                  "t": 0.212,
+                  "hz": 298.0,
+                  "degree": 4.26,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.8
+                },
+                {
+                  "t": 0.222,
+                  "hz": 298.5,
+                  "degree": 4.27,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.7
+                },
+                {
+                  "t": 0.232,
+                  "hz": 298.7,
+                  "degree": 4.28,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.242,
+                  "hz": 298.6,
+                  "degree": 4.27,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.4
+                },
+                {
+                  "t": 0.252,
+                  "hz": 298.4,
+                  "degree": 4.27,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.2
+                },
+                {
+                  "t": 0.262,
+                  "hz": 298.0,
+                  "degree": 4.27,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.0
+                },
+                {
+                  "t": 0.272,
+                  "hz": 297.5,
+                  "degree": 4.26,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.8
+                },
+                {
+                  "t": 0.282,
+                  "hz": 296.8,
+                  "degree": 4.25,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.5
+                },
+                {
+                  "t": 0.292,
+                  "hz": 296.3,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.2
+                },
+                {
+                  "t": 0.302,
+                  "hz": 296.0,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.9
+                },
+                {
+                  "t": 0.312,
+                  "hz": 295.8,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.7
+                },
+                {
+                  "t": 0.322,
+                  "hz": 295.2,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.7
+                },
+                {
+                  "t": 0.332,
+                  "hz": 294.5,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.9
+                },
+                {
+                  "t": 0.342,
+                  "hz": 294.2,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.3
+                },
+                {
+                  "t": 0.352,
+                  "hz": 294.4,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.8
+                },
+                {
+                  "t": 0.362,
+                  "hz": 294.7,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.2
+                },
+                {
+                  "t": 0.372,
+                  "hz": 295.1,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.4
+                },
+                {
+                  "t": 0.382,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.5
+                },
+                {
+                  "t": 0.392,
+                  "hz": 295.7,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.402,
+                  "hz": 295.9,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.412,
+                  "hz": 296.2,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.422,
+                  "hz": 296.4,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.432,
+                  "hz": 296.4,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.442,
+                  "hz": 296.1,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.452,
+                  "hz": 295.6,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.462,
+                  "hz": 295.2,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.472,
+                  "hz": 294.8,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.7
+                },
+                {
+                  "t": 0.482,
+                  "hz": 294.6,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.8
+                },
+                {
+                  "t": 0.492,
+                  "hz": 294.7,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.8
+                },
+                {
+                  "t": 0.502,
+                  "hz": 295.1,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.9
+                },
+                {
+                  "t": 0.512,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.522,
+                  "hz": 295.6,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.532,
+                  "hz": 295.5,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.542,
+                  "hz": 295.3,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.552,
+                  "hz": 295.2,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.562,
+                  "hz": 295.3,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.9
+                },
+                {
+                  "t": 0.572,
+                  "hz": 295.5,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.8
+                },
+                {
+                  "t": 0.582,
+                  "hz": 295.3,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.7
+                },
+                {
+                  "t": 0.592,
+                  "hz": 295.0,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.7
+                },
+                {
+                  "t": 0.602,
+                  "hz": 294.7,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.612,
+                  "hz": 294.8,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.622,
+                  "hz": 295.1,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.5
+                },
+                {
+                  "t": 0.632,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.4
+                },
+                {
+                  "t": 0.642,
+                  "hz": 295.6,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.3
+                },
+                {
+                  "t": 0.652,
+                  "hz": 295.6,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.1
+                },
+                {
+                  "t": 0.662,
+                  "hz": 295.5,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.9
+                },
+                {
+                  "t": 0.672,
+                  "hz": 295.1,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.8
+                },
+                {
+                  "t": 0.682,
+                  "hz": 294.8,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.6
+                },
+                {
+                  "t": 0.692,
+                  "hz": 294.5,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.5
+                },
+                {
+                  "t": 0.702,
+                  "hz": 294.3,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.3
+                },
+                {
+                  "t": 0.712,
+                  "hz": 294.2,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.1
+                },
+                {
+                  "t": 0.722,
+                  "hz": 294.8,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.8
+                },
+                {
+                  "t": 0.732,
+                  "hz": 296.7,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.4
+                },
+                {
+                  "t": 0.742,
+                  "hz": 299.4,
+                  "degree": 4.29,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.9
+                },
+                {
+                  "t": 0.752,
+                  "hz": 301.9,
+                  "degree": 4.32,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.5
+                },
+                {
+                  "t": 0.762,
+                  "hz": 303.5,
+                  "degree": 4.35,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.2
+                },
+                {
+                  "t": 0.772,
+                  "hz": 304.4,
+                  "degree": 4.36,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.1
+                },
+                {
+                  "t": 0.782,
+                  "hz": 305.0,
+                  "degree": 4.37,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.1
+                },
+                {
+                  "t": 0.792,
+                  "hz": 305.4,
+                  "degree": 4.38,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 77.9
+                },
+                {
+                  "t": 0.802,
+                  "hz": 305.6,
+                  "degree": 4.38,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 77.8
+                },
+                {
+                  "t": 0.812,
+                  "hz": 305.3,
+                  "degree": 4.38,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 77.8
+                },
+                {
+                  "t": 0.822,
+                  "hz": 304.5,
+                  "degree": 4.36,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 77.8
+                },
+                {
+                  "t": 0.832,
+                  "hz": 303.3,
+                  "degree": 4.35,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 77.8
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 272.0,
+                  "degree": 3.84,
+                  "confidence": 0.82,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 283.2,
+                  "degree": 4.03,
+                  "confidence": 0.96,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 292.5,
+                  "degree": 4.18,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 296.8,
+                  "degree": 4.25,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 298.7,
+                  "degree": 4.28,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 297.6,
+                  "degree": 4.26,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 295.9,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 294.3,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 296.4,
+                  "degree": 4.24,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 294.8,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 295.5,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 295.4,
+                  "degree": 4.22,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 294.7,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 295.6,
+                  "degree": 4.23,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 294.8,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 294.7,
+                  "degree": 4.21,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 302.7,
+                  "degree": 4.34,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 305.4,
+                  "degree": 4.38,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 303.3,
+                  "degree": 4.35,
+                  "confidence": 0.99,
+                  "source": "measured"
+                }
+              ],
+              "chao": "44",
+              "shape": "mid-high level",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 4.03
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 4.35
+                },
+                "turning": null
+              },
+              "quality": {
+                "validFrames": 76,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "e",
+            "center": [
+              0.236,
+              -0.453
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "L36",
+      "order": 36,
+      "layer": "final",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L36",
+        "order": 36,
+        "layer": "final",
+        "type": "韵母",
+        "targetSound": "in",
+        "pinyin": "in",
+        "representativeChar": "因",
+        "title": "韵母 in（前鼻音）",
+        "tags": [
+          "韵母",
+          "鼻韵母",
+          "前鼻音"
+        ],
+        "skeletonPublic": true,
+        "confusables": [
+          "L37"
+        ],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L36_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_b5224ea51ca346f4b9871b848363b7db"
+          },
+          {
+            "ref": "L36_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_add2b12d12aa45bdae6e050d91afb8ab"
+          },
+          {
+            "ref": "L36_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_8f0bdc929fac43339e212184b3c95cf5"
+          },
+          {
+            "ref": "L36_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_879086697df94cc190bc0e6cebe128b1"
+          },
+          {
+            "ref": "L36_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_72125a3676fd42e98bea8a71eb9daac9"
+          },
+          {
+            "ref": "L36_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_f15e16e762ec40759f7210998bc21cad"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L36-Q1",
+            "prompt": "读「因」时，韵尾收在哪里？",
+            "options": [
+              {
+                "text": "舌尖轻贴上齿龈"
+              },
+              {
+                "text": "舌后部抬向软腭"
+              }
+            ],
+            "answerIndex": 0,
+            "stimulusRef": "L36_quiz_Q1",
+            "stimulusText": "因",
+            "stimulusStem": "yin1",
+            "explanation": "in 的韵尾是前鼻音 n，舌尖轻贴上齿龈；ing 的韵尾是 ng，收在舌根。",
+            "stimulusMediaId": "md_3c07bc6be4524d6a9fef2807c632026a"
+          }
+        ],
+        "practice": [
+          "先听 in 的示范「因」，注意收尾时舌尖轻贴上齿龈，鼻音短而靠前。",
+          "慢读「因」三次，读完后停住，不要把收尾拖长或补出一个元音。",
+          "录一遍「因」，回听收尾是否停在舌尖位置；再和「英」对照一次。"
+        ],
+        "professional": {
+          "description": "in 是前鼻音韵母：主元音后接舌尖鼻音 n，成阻部位在舌尖与上齿龈，鼻音段短、共振峰过渡快。与 ing 的差别只在韵尾：ing 以舌根鼻音 ng 收尾，舌位更靠后，F2 下降幅度更大。两者在听感上最易混，尤其在语速较快时。"
+        },
+        "detection": {
+          "promptText": "请朗读：因；收尾用前鼻音 n，舌尖轻贴上齿龈。",
+          "evaluationText": "因",
+          "evaluationPinyin": "yin1",
+          "evaluationStem": "yin1",
+          "sampleVoice": "female",
+          "allowedMetrics": [
+            "score",
+            "final",
+            "formants",
+            "pitch_curve"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体读音偏差较大，前鼻音收尾不稳定。",
+              "possibleCause": "韵尾位置未固定：in 应收舌尖，实际收到了舌根。",
+              "cue": "先只练收尾：读完「因」后保持鼻音，不要补元音。",
+              "practice": "慢读「因」两遍，每遍后停顿一秒。"
+            },
+            {
+              "tag": "final_error",
+              "phenomenon": "韵尾听起来偏后，接近「英」。",
+              "possibleCause": "把前鼻音 n 读成了后鼻音 ng。",
+              "cue": "收尾时舌尖要碰到上齿龈。",
+              "practice": "跟读「因—英」两遍，再单独录「因」。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。",
+              "possibleCause": "注意力放在韵尾，忽略了同声调前提。",
+              "cue": "同声调才听得出韵尾差别。",
+              "practice": "用一声读「因」三遍，保持音高稳定。"
+            },
+            {
+              "tag": "missing_syllable",
+              "phenomenon": "朗读时漏读了字。",
+              "possibleCause": "起音太快或麦克风未就绪。",
+              "cue": "开始朗读前先停顿半秒。",
+              "practice": "先数一二再读「因」。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个元音。",
+              "possibleCause": "收尾时口腔打开，鼻音后补了元音。",
+              "cue": "收尾保持鼻音，不要张嘴。",
+              "practice": "单读「因」三次，每次收尾停住。"
+            },
+            {
+              "tag": "formant_deviation",
+              "phenomenon": "元音共振峰位置偏离目标区域。",
+              "possibleCause": "主元音 i 的舌位偏低或偏后。",
+              "cue": "i 的舌位要高、靠前。",
+              "practice": "先读「衣」两遍，再读「因」。"
+            }
+          ],
+          "sampleMediaId": "md_fac0aaca8f364330a2a3f9581438537b",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增前鼻韵母关（in）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772",
+          "referenceRange": {
+            "fLo": 147.0,
+            "fHi": 349.4
+          },
+          "sampleMediaId": "md_fac0aaca8f364330a2a3f9581438537b",
+          "segments": [
+            {
+              "t0": 0.034,
+              "t1": 0.724,
+              "analysisStart": 0.034,
+              "analysisEnd": 0.724,
+              "duration": 0.69,
+              "analysisDuration": 0.69,
+              "frames": [
+                {
+                  "t": 0.034,
+                  "hz": 237.1,
+                  "degree": 3.21,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.044,
+                  "hz": 235.7,
+                  "degree": 3.18,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.054,
+                  "hz": 235.1,
+                  "degree": 3.17,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.064,
+                  "hz": 235.3,
+                  "degree": 3.17,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.074,
+                  "hz": 235.8,
+                  "degree": 3.18,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 85.1
+                },
+                {
+                  "t": 0.084,
+                  "hz": 237.5,
+                  "degree": 3.22,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.9
+                },
+                {
+                  "t": 0.094,
+                  "hz": 241.5,
+                  "degree": 3.29,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.4
+                },
+                {
+                  "t": 0.104,
+                  "hz": 246.4,
+                  "degree": 3.39,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.5
+                },
+                {
+                  "t": 0.114,
+                  "hz": 250.4,
+                  "degree": 3.46,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.3
+                },
+                {
+                  "t": 0.124,
+                  "hz": 252.8,
+                  "degree": 3.51,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.8
+                },
+                {
+                  "t": 0.134,
+                  "hz": 254.9,
+                  "degree": 3.54,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.3
+                },
+                {
+                  "t": 0.144,
+                  "hz": 256.3,
+                  "degree": 3.57,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.0
+                },
+                {
+                  "t": 0.154,
+                  "hz": 257.4,
+                  "degree": 3.59,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 84.7
+                },
+                {
+                  "t": 0.164,
+                  "hz": 258.6,
+                  "degree": 3.61,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 84.5
+                },
+                {
+                  "t": 0.174,
+                  "hz": 259.7,
+                  "degree": 3.63,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.184,
+                  "hz": 260.2,
+                  "degree": 3.64,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.1
+                },
+                {
+                  "t": 0.194,
+                  "hz": 260.3,
+                  "degree": 3.64,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.1
+                },
+                {
+                  "t": 0.204,
+                  "hz": 260.4,
+                  "degree": 3.64,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.214,
+                  "hz": 260.7,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.224,
+                  "hz": 261.0,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.234,
+                  "hz": 261.1,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.6
+                },
+                {
+                  "t": 0.244,
+                  "hz": 260.6,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.6
+                },
+                {
+                  "t": 0.254,
+                  "hz": 260.0,
+                  "degree": 3.63,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.5
+                },
+                {
+                  "t": 0.264,
+                  "hz": 259.7,
+                  "degree": 3.63,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.4
+                },
+                {
+                  "t": 0.274,
+                  "hz": 260.0,
+                  "degree": 3.64,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.3
+                },
+                {
+                  "t": 0.284,
+                  "hz": 260.9,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.1
+                },
+                {
+                  "t": 0.294,
+                  "hz": 261.6,
+                  "degree": 3.66,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.0
+                },
+                {
+                  "t": 0.304,
+                  "hz": 261.6,
+                  "degree": 3.66,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.8
+                },
+                {
+                  "t": 0.314,
+                  "hz": 260.7,
+                  "degree": 3.65,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.6
+                },
+                {
+                  "t": 0.324,
+                  "hz": 259.4,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.5
+                },
+                {
+                  "t": 0.334,
+                  "hz": 258.0,
+                  "degree": 3.6,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.5
+                },
+                {
+                  "t": 0.344,
+                  "hz": 256.8,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.6
+                },
+                {
+                  "t": 0.354,
+                  "hz": 256.0,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.7
+                },
+                {
+                  "t": 0.364,
+                  "hz": 255.6,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.0
+                },
+                {
+                  "t": 0.374,
+                  "hz": 255.6,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.2
+                },
+                {
+                  "t": 0.384,
+                  "hz": 255.6,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.3
+                },
+                {
+                  "t": 0.394,
+                  "hz": 255.7,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.4
+                },
+                {
+                  "t": 0.404,
+                  "hz": 256.2,
+                  "degree": 3.57,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.4
+                },
+                {
+                  "t": 0.414,
+                  "hz": 256.8,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.5
+                },
+                {
+                  "t": 0.424,
+                  "hz": 257.4,
+                  "degree": 3.59,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.6
+                },
+                {
+                  "t": 0.434,
+                  "hz": 257.9,
+                  "degree": 3.6,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.444,
+                  "hz": 258.4,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.454,
+                  "hz": 258.7,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.464,
+                  "hz": 258.9,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.474,
+                  "hz": 259.0,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.484,
+                  "hz": 259.3,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.1
+                },
+                {
+                  "t": 0.494,
+                  "hz": 259.5,
+                  "degree": 3.63,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.504,
+                  "hz": 259.6,
+                  "degree": 3.63,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.514,
+                  "hz": 259.3,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.524,
+                  "hz": 258.9,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.534,
+                  "hz": 258.5,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.544,
+                  "hz": 258.1,
+                  "degree": 3.6,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.554,
+                  "hz": 257.7,
+                  "degree": 3.59,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.564,
+                  "hz": 257.4,
+                  "degree": 3.59,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.574,
+                  "hz": 257.1,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.1
+                },
+                {
+                  "t": 0.584,
+                  "hz": 256.7,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.594,
+                  "hz": 256.1,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.604,
+                  "hz": 255.6,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.3
+                },
+                {
+                  "t": 0.614,
+                  "hz": 255.7,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.9
+                },
+                {
+                  "t": 0.624,
+                  "hz": 256.4,
+                  "degree": 3.57,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.5
+                },
+                {
+                  "t": 0.634,
+                  "hz": 257.2,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.1
+                },
+                {
+                  "t": 0.644,
+                  "hz": 257.6,
+                  "degree": 3.59,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.6
+                },
+                {
+                  "t": 0.654,
+                  "hz": 258.1,
+                  "degree": 3.6,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.2
+                },
+                {
+                  "t": 0.664,
+                  "hz": 258.8,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.8
+                },
+                {
+                  "t": 0.674,
+                  "hz": 259.3,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 80.3
+                },
+                {
+                  "t": 0.684,
+                  "hz": 259.4,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.7
+                },
+                {
+                  "t": 0.694,
+                  "hz": 259.5,
+                  "degree": 3.63,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.0
+                },
+                {
+                  "t": 0.704,
+                  "hz": 259.2,
+                  "degree": 3.62,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 79.0
+                },
+                {
+                  "t": 0.714,
+                  "hz": 258.1,
+                  "degree": 3.6,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 79.0
+                },
+                {
+                  "t": 0.724,
+                  "hz": 256.3,
+                  "degree": 3.57,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 79.0
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 237.1,
+                  "degree": 3.21,
+                  "confidence": 0.99,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 235.5,
+                  "degree": 3.18,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 245.9,
+                  "degree": 3.38,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 255.4,
+                  "degree": 3.55,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 259.5,
+                  "degree": 3.63,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 260.5,
+                  "degree": 3.64,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 260.8,
+                  "degree": 3.65,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 260.2,
+                  "degree": 3.64,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 261.1,
+                  "degree": 3.65,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 256.8,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 255.6,
+                  "degree": 3.56,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 256.8,
+                  "degree": 3.58,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 258.5,
+                  "degree": 3.61,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 259.2,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 259.2,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 257.8,
+                  "degree": 3.59,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 256.6,
+                  "degree": 3.57,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 256.2,
+                  "degree": 3.57,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 258.1,
+                  "degree": 3.6,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 259.5,
+                  "degree": 3.62,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 256.3,
+                  "degree": 3.57,
+                  "confidence": 0.99,
+                  "source": "measured"
+                }
+              ],
+              "chao": "34",
+              "shape": "rising",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 3.21
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 3.6
+                },
+                "turning": null
+              },
+              "quality": {
+                "validFrames": 70,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "i",
+            "center": [
+              -0.965,
+              1.174
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "L37",
+      "order": 37,
+      "layer": "final",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L37",
+        "order": 37,
+        "layer": "final",
+        "type": "韵母",
+        "targetSound": "ing",
+        "pinyin": "ing",
+        "representativeChar": "英",
+        "title": "韵母 ing（后鼻音）",
+        "tags": [
+          "韵母",
+          "鼻韵母",
+          "后鼻音"
+        ],
+        "skeletonPublic": true,
+        "confusables": [
+          "L36"
+        ],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L37_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_13192750cf764d8187f4d26d1e48e651"
+          },
+          {
+            "ref": "L37_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_e5029caede494890ac7415102ce271c3"
+          },
+          {
+            "ref": "L37_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_d1f6b27a6de14021a991094e340a08eb"
+          },
+          {
+            "ref": "L37_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_1054435d84b041668cc7ca6165411ab7"
+          },
+          {
+            "ref": "L37_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_d1f07feff4a344c98ceed20a9b96ce0e"
+          },
+          {
+            "ref": "L37_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_f3a4b3ad3e1e4994b8cf4ebb381511e3"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L37-Q1",
+            "prompt": "下列哪个字属于后鼻音 ing？",
+            "options": [
+              {
+                "text": "英"
+              },
+              {
+                "text": "因"
+              }
+            ],
+            "answerIndex": 0,
+            "stimulusRef": "L37_quiz_Q1",
+            "stimulusText": "英",
+            "stimulusStem": "ying1",
+            "explanation": "英（yīng）的韵尾是 ng；因（yīn）的韵尾是 n，属前鼻音。",
+            "stimulusMediaId": "md_1c11f938e09b4feca5f07f87642745f9"
+          }
+        ],
+        "practice": [
+          "先听 ing 的示范「英」，注意收尾时舌后部抬向软腭，鼻音比 in 更长。",
+          "慢读「英」三次，每次读完后停住，感受收尾在口腔后部。",
+          "录一遍「英」，回听收尾是否靠后；再和「因」交替读两遍做对照。"
+        ],
+        "professional": {
+          "description": "ing 是后鼻音韵母：主元音后接舌根鼻音 ng，成阻部位在舌根与软腭，鼻音段更长，F2 下降更明显。与 in 的差别集中在韵尾：in 收舌尖、ing 收舌根。发 ing 时舌尖不要抬起，否则会读成 in。"
+        },
+        "detection": {
+          "promptText": "请朗读：英；收尾用后鼻音 ng，舌后部抬向软腭。",
+          "evaluationText": "英",
+          "evaluationPinyin": "ying1",
+          "evaluationStem": "ying1",
+          "sampleVoice": "male",
+          "allowedMetrics": [
+            "score",
+            "final",
+            "formants",
+            "pitch_curve"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体读音偏差较大，后鼻音收尾不稳定。",
+              "possibleCause": "韵尾位置未固定：ing 应收舌根，实际收到了舌尖。",
+              "cue": "先只练收尾：读完「英」后保持鼻音，不要补元音。",
+              "practice": "慢读「英」两遍，每遍后停顿一秒。"
+            },
+            {
+              "tag": "final_error",
+              "phenomenon": "韵尾听起来偏前，接近「因」。",
+              "possibleCause": "把后鼻音 ng 读成了前鼻音 n。",
+              "cue": "收尾时舌后部抬起，舌尖不要碰齿龈。",
+              "practice": "跟读「英—因」两遍，再单独录「英」。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调与示范不一致，韵尾对比被声调盖住。",
+              "possibleCause": "注意力放在韵尾，忽略了同声调前提。",
+              "cue": "同声调才听得出韵尾差别。",
+              "practice": "用一声读「英」三遍，保持音高稳定。"
+            },
+            {
+              "tag": "missing_syllable",
+              "phenomenon": "朗读时漏读了字。",
+              "possibleCause": "起音太快或麦克风未就绪。",
+              "cue": "开始朗读前先停顿半秒。",
+              "practice": "先数一二再读「英」。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个元音。",
+              "possibleCause": "收尾时口腔打开，鼻音后补了元音。",
+              "cue": "收尾保持鼻音，不要张嘴。",
+              "practice": "单读「英」三次，每次收尾停住。"
+            },
+            {
+              "tag": "formant_deviation",
+              "phenomenon": "元音共振峰位置偏离目标区域。",
+              "possibleCause": "主元音 i 的舌位偏低，或舌根提前抬起。",
+              "cue": "先稳住 i 的高前舌位，再谈韵尾。",
+              "practice": "先读「衣」两遍，再读「英」。"
+            }
+          ],
+          "sampleMediaId": "md_c3590f41fbf142ad80bd39a9c398ff30",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增后鼻韵母关（ing）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13",
+          "referenceRange": {
+            "fLo": 107.7,
+            "fHi": 221.8
+          },
+          "sampleMediaId": "md_c3590f41fbf142ad80bd39a9c398ff30",
+          "segments": [
+            {
+              "t0": 0.065,
+              "t1": 0.465,
+              "analysisStart": 0.065,
+              "analysisEnd": 0.465,
+              "duration": 0.4,
+              "analysisDuration": 0.4,
+              "frames": [
+                {
+                  "t": 0.065,
+                  "hz": 158.8,
+                  "degree": 3.15,
+                  "confidence": 0.79,
+                  "source": "measured",
+                  "intensityDb": 85.0
+                },
+                {
+                  "t": 0.075,
+                  "hz": 154.7,
+                  "degree": 3.01,
+                  "confidence": 0.92,
+                  "source": "measured",
+                  "intensityDb": 86.3
+                },
+                {
+                  "t": 0.085,
+                  "hz": 152.7,
+                  "degree": 2.93,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.8
+                },
+                {
+                  "t": 0.095,
+                  "hz": 153.1,
+                  "degree": 2.95,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.9
+                },
+                {
+                  "t": 0.105,
+                  "hz": 153.8,
+                  "degree": 2.97,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.9
+                },
+                {
+                  "t": 0.115,
+                  "hz": 155.6,
+                  "degree": 3.04,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.9
+                },
+                {
+                  "t": 0.125,
+                  "hz": 157.9,
+                  "degree": 3.12,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.0
+                },
+                {
+                  "t": 0.135,
+                  "hz": 159.4,
+                  "degree": 3.17,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.0
+                },
+                {
+                  "t": 0.145,
+                  "hz": 159.9,
+                  "degree": 3.19,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 86.9
+                },
+                {
+                  "t": 0.155,
+                  "hz": 160.4,
+                  "degree": 3.2,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.6
+                },
+                {
+                  "t": 0.165,
+                  "hz": 160.1,
+                  "degree": 3.19,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 86.1
+                },
+                {
+                  "t": 0.175,
+                  "hz": 158.8,
+                  "degree": 3.15,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 85.7
+                },
+                {
+                  "t": 0.185,
+                  "hz": 157.3,
+                  "degree": 3.1,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 85.2
+                },
+                {
+                  "t": 0.195,
+                  "hz": 156.8,
+                  "degree": 3.08,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.7
+                },
+                {
+                  "t": 0.205,
+                  "hz": 157.0,
+                  "degree": 3.09,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.215,
+                  "hz": 157.8,
+                  "degree": 3.12,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.1
+                },
+                {
+                  "t": 0.225,
+                  "hz": 158.7,
+                  "degree": 3.15,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.235,
+                  "hz": 159.4,
+                  "degree": 3.17,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.245,
+                  "hz": 160.1,
+                  "degree": 3.19,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.255,
+                  "hz": 160.7,
+                  "degree": 3.22,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.265,
+                  "hz": 161.5,
+                  "degree": 3.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.275,
+                  "hz": 162.2,
+                  "degree": 3.27,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.5
+                },
+                {
+                  "t": 0.285,
+                  "hz": 163.0,
+                  "degree": 3.29,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 83.2
+                },
+                {
+                  "t": 0.295,
+                  "hz": 163.6,
+                  "degree": 3.32,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 82.7
+                },
+                {
+                  "t": 0.305,
+                  "hz": 164.1,
+                  "degree": 3.33,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 82.0
+                },
+                {
+                  "t": 0.315,
+                  "hz": 164.0,
+                  "degree": 3.33,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 81.0
+                },
+                {
+                  "t": 0.325,
+                  "hz": 163.6,
+                  "degree": 3.31,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 79.9
+                },
+                {
+                  "t": 0.335,
+                  "hz": 162.8,
+                  "degree": 3.29,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 78.8
+                },
+                {
+                  "t": 0.345,
+                  "hz": 161.7,
+                  "degree": 3.25,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 77.7
+                },
+                {
+                  "t": 0.355,
+                  "hz": 160.5,
+                  "degree": 3.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.9
+                },
+                {
+                  "t": 0.365,
+                  "hz": 159.5,
+                  "degree": 3.17,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.5
+                },
+                {
+                  "t": 0.375,
+                  "hz": 158.8,
+                  "degree": 3.15,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.3
+                },
+                {
+                  "t": 0.385,
+                  "hz": 158.5,
+                  "degree": 3.14,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.4
+                },
+                {
+                  "t": 0.395,
+                  "hz": 158.6,
+                  "degree": 3.14,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.4
+                },
+                {
+                  "t": 0.405,
+                  "hz": 159.0,
+                  "degree": 3.16,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.3
+                },
+                {
+                  "t": 0.415,
+                  "hz": 159.6,
+                  "degree": 3.18,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 76.1
+                },
+                {
+                  "t": 0.425,
+                  "hz": 160.4,
+                  "degree": 3.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 75.8
+                },
+                {
+                  "t": 0.435,
+                  "hz": 161.4,
+                  "degree": 3.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 75.2
+                },
+                {
+                  "t": 0.445,
+                  "hz": 162.9,
+                  "degree": 3.29,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 74.3
+                },
+                {
+                  "t": 0.455,
+                  "hz": 165.1,
+                  "degree": 3.37,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 72.8
+                },
+                {
+                  "t": 0.465,
+                  "hz": 168.2,
+                  "degree": 3.47,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 70.6
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 158.8,
+                  "degree": 3.15,
+                  "confidence": 0.79,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 152.7,
+                  "degree": 2.93,
+                  "confidence": 0.97,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 153.8,
+                  "degree": 2.97,
+                  "confidence": 0.98,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 157.9,
+                  "degree": 3.12,
+                  "confidence": 0.98,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 159.9,
+                  "degree": 3.19,
+                  "confidence": 0.99,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 160.1,
+                  "degree": 3.19,
+                  "confidence": 0.96,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 157.3,
+                  "degree": 3.1,
+                  "confidence": 0.97,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 157.0,
+                  "degree": 3.09,
+                  "confidence": 0.99,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 158.7,
+                  "degree": 3.15,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 160.1,
+                  "degree": 3.19,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 161.5,
+                  "degree": 3.24,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 163.0,
+                  "degree": 3.29,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 164.1,
+                  "degree": 3.33,
+                  "confidence": 0.99,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 163.6,
+                  "degree": 3.31,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 161.7,
+                  "degree": 3.25,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 159.5,
+                  "degree": 3.17,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 158.5,
+                  "degree": 3.14,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 159.0,
+                  "degree": 3.16,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 160.4,
+                  "degree": 3.21,
+                  "confidence": 1.0,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 162.9,
+                  "degree": 3.29,
+                  "confidence": 0.99,
+                  "source": "measured"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 168.2,
+                  "degree": 3.47,
+                  "confidence": 0.93,
+                  "source": "measured"
+                }
+              ],
+              "chao": "33",
+              "shape": "mid level",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 2.97
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 3.29
+                },
+                "turning": null
+              },
+              "quality": {
+                "validFrames": 41,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "i",
+            "center": [
+              -0.853,
+              1.556
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "L38",
+      "order": 38,
+      "layer": "syllable",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L38",
+        "order": 38,
+        "layer": "syllable",
+        "type": "声调",
+        "targetSound": "二声",
+        "pinyin": "yí",
+        "representativeChar": "姨",
+        "title": "第二声（阳平）：从中间往上",
+        "tags": [
+          "声调",
+          "阳平",
+          "二声"
+        ],
+        "skeletonPublic": true,
+        "confusables": [
+          "L39"
+        ],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L38_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_72e560ce3eff476aa1ef54f3571658ae"
+          },
+          {
+            "ref": "L38_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_1ed3583c506548e1bd6f6794313d5da5"
+          },
+          {
+            "ref": "L38_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_da97c520f7544a878619bf314f1ecfb3"
+          },
+          {
+            "ref": "L38_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_e720a351d3ae40a09dc2170530ba4413"
+          },
+          {
+            "ref": "L38_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_0526571ba836490c8c78b98078b12f11"
+          },
+          {
+            "ref": "L38_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_81abf591913c4e57ae7193a973fb4e50"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L38-Q1",
+            "prompt": "第二声的音高走向是？",
+            "options": [
+              {
+                "text": "从中间升到高"
+              },
+              {
+                "text": "先降后升"
+              }
+            ],
+            "answerIndex": 0,
+            "stimulusRef": "L38_quiz_Q1",
+            "stimulusText": "姨",
+            "stimulusStem": "yi2",
+            "explanation": "阳平从中音区起，一路升到高音区；先降后升是第三声。",
+            "stimulusMediaId": "md_2b8201fb29db45f48805a5cad80210c0"
+          }
+        ],
+        "practice": [
+          "先听示范「姨」，注意音高从中间起、一路往上，中途不下沉。",
+          "慢读「姨」三次，每次读完停住，确认尾音停在高处。",
+          "录一遍「姨」，回听音高曲线是否单调上升；再和「椅」对照一次。"
+        ],
+        "professional": {
+          "description": "阳平（第二声）的调值是 35：从 3 度起，升到 5 度，是一条单调上升的曲线，中途没有折点。与上声（214）的关键差别在起点和折点：上声先降到 1 度再升，起点更高、且有一个明显的低谷。语图上表现为基频曲线斜率的符号不同，这是声调关判读的主要依据。"
+        },
+        "detection": {
+          "promptText": "请朗读：姨；第二声从中间起，一直往上，不要先降。",
+          "evaluationText": "姨",
+          "evaluationPinyin": "yi2",
+          "evaluationStem": "yi2",
+          "sampleVoice": "female",
+          "allowedMetrics": [
+            "score",
+            "pitch_curve",
+            "tone"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体音高走向与二声不符。",
+              "possibleCause": "起音位置偏低或中途下沉，听起来接近三声。",
+              "cue": "二声是单调上升，中途不能掉下来。",
+              "practice": "跟着示范升三次「姨——」，每次停在高处。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调判为其他调类，主要像第三声。",
+              "possibleCause": "把二声读成了先降后升的上声。",
+              "cue": "二声没有低谷，二声只有上坡。",
+              "practice": "先只读上坡的「姨」，再读「椅」做对照。"
+            },
+            {
+              "tag": "tone_rise_insufficient",
+              "phenomenon": "升起幅度不够，曲线偏平。",
+              "possibleCause": "起音已经偏高，或收尾没有继续往上。",
+              "cue": "起点压低一点，尾音顶上去。",
+              "practice": "把「姨」分成两段，前半平、后半升。"
+            },
+            {
+              "tag": "tone_start_high",
+              "phenomenon": "起音过高，听感像第四声的前半。",
+              "possibleCause": "起音位置超过了中音区。",
+              "cue": "二声从中音区起，不是从高处起。",
+              "practice": "先用平调读「衣」，再在此基础上往上滑。"
+            },
+            {
+              "tag": "tone_shape_flat",
+              "phenomenon": "音高曲线几乎水平。",
+              "possibleCause": "用近似一声的平调代替了上升。",
+              "cue": "尾音要明显高于起音。",
+              "practice": "手随音高上抬，读「姨」三遍。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个音。",
+              "possibleCause": "收尾时补了元音。",
+              "cue": "读完就停，不要拖尾。",
+              "practice": "单读「姨」三次，每次收尾立停。"
+            }
+          ],
+          "sampleMediaId": "md_17d0627b41f3442fa941cbecdcf3ad8f",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增易混声调关（第二声）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_e424dcaebc4e4630a35cf390fd249772",
+          "referenceRange": {
+            "fLo": 147.0,
+            "fHi": 349.4
+          },
+          "sampleMediaId": "md_17d0627b41f3442fa941cbecdcf3ad8f",
+          "segments": [
+            {
+              "t0": 0.032,
+              "t1": 0.702,
+              "analysisStart": 0.032,
+              "analysisEnd": 0.702,
+              "duration": 0.67,
+              "analysisDuration": 0.67,
+              "frames": [
+                {
+                  "t": 0.032,
+                  "hz": 214.1,
+                  "degree": 2.74,
+                  "confidence": 0.87,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.042,
+                  "hz": 215.6,
+                  "degree": 2.77,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.052,
+                  "hz": 216.8,
+                  "degree": 2.8,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.062,
+                  "hz": 218.1,
+                  "degree": 2.82,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.072,
+                  "hz": 218.5,
+                  "degree": 2.83,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.082,
+                  "hz": 218.6,
+                  "degree": 2.83,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.092,
+                  "hz": 218.7,
+                  "degree": 2.84,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 84.5
+                },
+                {
+                  "t": 0.102,
+                  "hz": 219.0,
+                  "degree": 2.84,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 84.8
+                },
+                {
+                  "t": 0.112,
+                  "hz": 219.5,
+                  "degree": 2.85,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 85.1
+                },
+                {
+                  "t": 0.122,
+                  "hz": 220.2,
+                  "degree": 2.87,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 85.5
+                },
+                {
+                  "t": 0.132,
+                  "hz": 221.1,
+                  "degree": 2.89,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 85.9
+                },
+                {
+                  "t": 0.142,
+                  "hz": 222.4,
+                  "degree": 2.91,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 86.5
+                },
+                {
+                  "t": 0.152,
+                  "hz": 223.8,
+                  "degree": 2.94,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 87.1
+                },
+                {
+                  "t": 0.162,
+                  "hz": 224.5,
+                  "degree": 2.96,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 87.7
+                },
+                {
+                  "t": 0.172,
+                  "hz": 224.4,
+                  "degree": 2.95,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.2
+                },
+                {
+                  "t": 0.182,
+                  "hz": 224.1,
+                  "degree": 2.95,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.4
+                },
+                {
+                  "t": 0.192,
+                  "hz": 224.1,
+                  "degree": 2.95,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.6
+                },
+                {
+                  "t": 0.202,
+                  "hz": 224.6,
+                  "degree": 2.96,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.7
+                },
+                {
+                  "t": 0.212,
+                  "hz": 225.4,
+                  "degree": 2.98,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.9
+                },
+                {
+                  "t": 0.222,
+                  "hz": 226.3,
+                  "degree": 2.99,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.0
+                },
+                {
+                  "t": 0.232,
+                  "hz": 227.0,
+                  "degree": 3.01,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.1
+                },
+                {
+                  "t": 0.242,
+                  "hz": 227.8,
+                  "degree": 3.02,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.2
+                },
+                {
+                  "t": 0.252,
+                  "hz": 229.0,
+                  "degree": 3.05,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.2
+                },
+                {
+                  "t": 0.262,
+                  "hz": 230.5,
+                  "degree": 3.08,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.3
+                },
+                {
+                  "t": 0.272,
+                  "hz": 232.3,
+                  "degree": 3.11,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.2
+                },
+                {
+                  "t": 0.282,
+                  "hz": 233.8,
+                  "degree": 3.14,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.1
+                },
+                {
+                  "t": 0.292,
+                  "hz": 234.9,
+                  "degree": 3.17,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.0
+                },
+                {
+                  "t": 0.302,
+                  "hz": 235.9,
+                  "degree": 3.18,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 88.9
+                },
+                {
+                  "t": 0.312,
+                  "hz": 237.0,
+                  "degree": 3.21,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.0
+                },
+                {
+                  "t": 0.322,
+                  "hz": 238.5,
+                  "degree": 3.24,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 89.0
+                },
+                {
+                  "t": 0.332,
+                  "hz": 240.3,
+                  "degree": 3.27,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 89.0
+                },
+                {
+                  "t": 0.342,
+                  "hz": 242.2,
+                  "degree": 3.31,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 88.8
+                },
+                {
+                  "t": 0.352,
+                  "hz": 244.2,
+                  "degree": 3.34,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 88.5
+                },
+                {
+                  "t": 0.362,
+                  "hz": 246.3,
+                  "degree": 3.38,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 88.1
+                },
+                {
+                  "t": 0.372,
+                  "hz": 248.4,
+                  "degree": 3.42,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.6
+                },
+                {
+                  "t": 0.382,
+                  "hz": 250.9,
+                  "degree": 3.47,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.0
+                },
+                {
+                  "t": 0.392,
+                  "hz": 254.6,
+                  "degree": 3.54,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 86.3
+                },
+                {
+                  "t": 0.402,
+                  "hz": 259.3,
+                  "degree": 3.62,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 85.7
+                },
+                {
+                  "t": 0.412,
+                  "hz": 263.4,
+                  "degree": 3.7,
+                  "confidence": 0.94,
+                  "source": "measured",
+                  "intensityDb": 85.8
+                },
+                {
+                  "t": 0.422,
+                  "hz": 266.2,
+                  "degree": 3.74,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 86.5
+                },
+                {
+                  "t": 0.432,
+                  "hz": 268.6,
+                  "degree": 3.79,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 87.2
+                },
+                {
+                  "t": 0.442,
+                  "hz": 271.6,
+                  "degree": 3.84,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 87.5
+                },
+                {
+                  "t": 0.452,
+                  "hz": 274.6,
+                  "degree": 3.89,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.7
+                },
+                {
+                  "t": 0.462,
+                  "hz": 277.0,
+                  "degree": 3.93,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.8
+                },
+                {
+                  "t": 0.472,
+                  "hz": 279.6,
+                  "degree": 3.97,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.8
+                },
+                {
+                  "t": 0.482,
+                  "hz": 282.5,
+                  "degree": 4.02,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.6
+                },
+                {
+                  "t": 0.492,
+                  "hz": 285.6,
+                  "degree": 4.07,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.2
+                },
+                {
+                  "t": 0.502,
+                  "hz": 289.7,
+                  "degree": 4.13,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.5
+                },
+                {
+                  "t": 0.512,
+                  "hz": 294.2,
+                  "degree": 4.21,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.0
+                },
+                {
+                  "t": 0.522,
+                  "hz": 298.0,
+                  "degree": 4.27,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 85.8
+                },
+                {
+                  "t": 0.532,
+                  "hz": 301.1,
+                  "degree": 4.31,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 85.8
+                },
+                {
+                  "t": 0.542,
+                  "hz": 304.0,
+                  "degree": 4.36,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.1
+                },
+                {
+                  "t": 0.552,
+                  "hz": 306.8,
+                  "degree": 4.4,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.6
+                },
+                {
+                  "t": 0.562,
+                  "hz": 309.3,
+                  "degree": 4.44,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.1
+                },
+                {
+                  "t": 0.572,
+                  "hz": 311.7,
+                  "degree": 4.47,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.6
+                },
+                {
+                  "t": 0.582,
+                  "hz": 313.9,
+                  "degree": 4.51,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.8
+                },
+                {
+                  "t": 0.592,
+                  "hz": 316.1,
+                  "degree": 4.54,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.7
+                },
+                {
+                  "t": 0.602,
+                  "hz": 318.5,
+                  "degree": 4.57,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 87.6
+                },
+                {
+                  "t": 0.612,
+                  "hz": 320.7,
+                  "degree": 4.6,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 87.3
+                },
+                {
+                  "t": 0.622,
+                  "hz": 322.8,
+                  "degree": 4.63,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 86.9
+                },
+                {
+                  "t": 0.632,
+                  "hz": 325.1,
+                  "degree": 4.67,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 86.2
+                },
+                {
+                  "t": 0.642,
+                  "hz": 328.7,
+                  "degree": 4.72,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 85.0
+                },
+                {
+                  "t": 0.652,
+                  "hz": 334.2,
+                  "degree": 4.79,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.662,
+                  "hz": 338.5,
+                  "degree": 4.85,
+                  "confidence": 1.0,
+                  "source": "measured",
+                  "intensityDb": 82.6
+                },
+                {
+                  "t": 0.672,
+                  "hz": 339.2,
+                  "degree": 4.86,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 81.9
+                },
+                {
+                  "t": 0.682,
+                  "hz": 337.0,
+                  "degree": 4.83,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 81.0
+                },
+                {
+                  "t": 0.692,
+                  "hz": 336.9,
+                  "degree": 4.83,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 79.2
+                },
+                {
+                  "t": 0.702,
+                  "hz": 337.6,
+                  "degree": 4.84,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 76.3
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 214.1,
+                  "degree": 2.74,
+                  "confidence": 0.87,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 218.2,
+                  "degree": 2.83,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 218.9,
+                  "degree": 2.84,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 221.1,
+                  "degree": 2.89,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 224.5,
+                  "degree": 2.96,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 224.5,
+                  "degree": 2.96,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 227.1,
+                  "degree": 3.01,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 231.3,
+                  "degree": 3.09,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 235.7,
+                  "degree": 3.18,
+                  "confidence": 1.0,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 240.6,
+                  "degree": 3.28,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 247.3,
+                  "degree": 3.4,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 258.6,
+                  "degree": 3.61,
+                  "confidence": 0.93,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 269.2,
+                  "degree": 3.8,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 278.4,
+                  "degree": 3.95,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 289.3,
+                  "degree": 4.13,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 301.8,
+                  "degree": 4.32,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 310.8,
+                  "degree": 4.46,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 318.3,
+                  "degree": 4.57,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 326.2,
+                  "degree": 4.68,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 339.0,
+                  "degree": 4.86,
+                  "confidence": 0.99,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 337.6,
+                  "degree": 4.84,
+                  "confidence": 0.97,
+                  "source": "measured"
+                }
+              ],
+              "chao": "35",
+              "shape": "rising",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 2.83
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 4.84
+                },
+                "turning": null
+              },
+              "quality": {
+                "validFrames": 68,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "i",
+            "center": [
+              -0.965,
+              1.174
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "L39",
+      "order": 39,
+      "layer": "syllable",
+      "published": true,
+      "skeletonPublic": true,
+      "reviewStatus": "published",
+      "reviewer": null,
+      "reviewedAt": null,
+      "creator": "seed",
+      "version": 1,
+      "content": {
+        "id": "L39",
+        "order": 39,
+        "layer": "syllable",
+        "type": "声调",
+        "targetSound": "三声",
+        "pinyin": "yǐ",
+        "representativeChar": "椅",
+        "title": "第三声（上声）：先降后升",
+        "tags": [
+          "声调",
+          "上声",
+          "三声"
+        ],
+        "skeletonPublic": true,
+        "confusables": [
+          "L38"
+        ],
+        "articulation": {
+          "media": []
+        },
+        "demos": [
+          {
+            "ref": "L39_demo_normal_FV1",
+            "speed": "normal",
+            "voice": "FV1",
+            "mediaId": "md_f8c381061c58458095e531f8151ba536"
+          },
+          {
+            "ref": "L39_demo_normal_FV2",
+            "speed": "normal",
+            "voice": "FV2",
+            "mediaId": "md_b43c065d90174c1ba98e4b47f64ddf74"
+          },
+          {
+            "ref": "L39_demo_normal_FV3",
+            "speed": "normal",
+            "voice": "FV3",
+            "mediaId": "md_8e48ebfbd994404fa5bcd0a9d5b5cb7f"
+          },
+          {
+            "ref": "L39_demo_normal_MV1",
+            "speed": "normal",
+            "voice": "MV1",
+            "mediaId": "md_6545839274824b7981ffe2bace331b14"
+          },
+          {
+            "ref": "L39_demo_normal_MV2",
+            "speed": "normal",
+            "voice": "MV2",
+            "mediaId": "md_40cbb9ad0bfa461e928b32b57b04fdf6"
+          },
+          {
+            "ref": "L39_demo_normal_MV3",
+            "speed": "normal",
+            "voice": "MV3",
+            "mediaId": "md_957f7a11b5984beb9048c03dda7f4200"
+          }
+        ],
+        "quizzes": [
+          {
+            "id": "L39-Q1",
+            "prompt": "第三声的音高走向是？",
+            "options": [
+              {
+                "text": "先降后升"
+              },
+              {
+                "text": "从中间升到高"
+              }
+            ],
+            "answerIndex": 0,
+            "stimulusRef": "L39_quiz_Q1",
+            "stimulusText": "椅",
+            "stimulusStem": "yi3",
+            "explanation": "上声先降到低音区再升回去，有一个明显低谷；从中间一路升到高的是第二声。",
+            "stimulusMediaId": "md_d6952f6a5b374187b9feb35f9b94a077"
+          }
+        ],
+        "practice": [
+          "先听示范「椅」，注意音高先往下压到低处，再回升，中间有一个低谷。",
+          "慢读「椅」三次，每次读前先停顿，把下压和回升分清楚。",
+          "录一遍「椅」，回听曲线是否先降后升；再和「姨」交替读两遍做对照。"
+        ],
+        "professional": {
+          "description": "上声（第三声）的调值是 214：先从 2 度降到 1 度，再升到 4 度，曲线有一个明确低谷。单字朗读时要求读完整；语流中常读成半上（21），但本关按单字全上声评测。与阳平（35）的差别在于是否存在下降段：阳平单调上升，上声先降后升。"
+        },
+        "detection": {
+          "promptText": "请朗读：椅；第三声先降后升，单字要读完整。",
+          "evaluationText": "椅",
+          "evaluationPinyin": "yi3",
+          "evaluationStem": "yi3",
+          "sampleVoice": "male",
+          "allowedMetrics": [
+            "score",
+            "pitch_curve",
+            "tone"
+          ],
+          "fourStepTemplates": [
+            {
+              "tag": "low_overall_score",
+              "phenomenon": "整体音高走向与三声不符。",
+              "possibleCause": "缺少下降段，读成了上升或平调。",
+              "cue": "三声要先下去，再上来。",
+              "practice": "跟着示范读「椅——」，下压后回升。"
+            },
+            {
+              "tag": "tone_error",
+              "phenomenon": "声调判为其他调类，主要像第二声。",
+              "possibleCause": "没有下降到低音区就直接上扬。",
+              "cue": "先压到低处再回升，压低这一步不能省。",
+              "practice": "先单独读下降段，再补回升段。"
+            },
+            {
+              "tag": "tone_fall_insufficient",
+              "phenomenon": "下降幅度不够，低谷不明显。",
+              "possibleCause": "起音偏低或下压太浅。",
+              "cue": "起点要够高，低谷才出得来。",
+              "practice": "先用偏高的平调读「衣」，再下压。"
+            },
+            {
+              "tag": "tone_end_unstable",
+              "phenomenon": "尾音抖动或断开。",
+              "possibleCause": "回升段气流不稳，收尾仓促。",
+              "cue": "回升要连贯，收尾稳住。",
+              "practice": "慢读「椅」三次，尾音保持两拍。"
+            },
+            {
+              "tag": "tone_shape_flat",
+              "phenomenon": "音高曲线几乎水平。",
+              "possibleCause": "用平调代替了先降后升。",
+              "cue": "三声的谷底必须听得出。",
+              "practice": "手随音高下压再上抬，读「椅」三遍。"
+            },
+            {
+              "tag": "extra_syllable",
+              "phenomenon": "字尾多带出一个音。",
+              "possibleCause": "收尾时补了元音。",
+              "cue": "读完就停，不要拖尾。",
+              "practice": "单读「椅」三次，每次收尾立停。"
+            }
+          ],
+          "sampleMediaId": "md_5d53a25a12714cd6b2217203f940f13b",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13"
+        },
+        "author": "C 胡鹏伟（内容：I 吴逸然；素材：K 孙悠杨）",
+        "license": "真人标准音节语料库授权",
+        "changeNote": "2.0 / V2-AC06 新增易混声调关（第三声）",
+        "standardCurve": {
+          "scale": "degree",
+          "algorithmVersion": "acx-2.0.3+tp0.1.0+pm0.5.0d16",
+          "referenceSpeakerId": "spk_6434ce4d75d04d7bb71407878951dc13",
+          "referenceRange": {
+            "fLo": 107.7,
+            "fHi": 221.8
+          },
+          "sampleMediaId": "md_5d53a25a12714cd6b2217203f940f13b",
+          "segments": [
+            {
+              "t0": 0.034,
+              "t1": 0.564,
+              "analysisStart": 0.034,
+              "analysisEnd": 0.564,
+              "duration": 0.53,
+              "analysisDuration": 0.53,
+              "frames": [
+                {
+                  "t": 0.034,
+                  "hz": 154.2,
+                  "degree": 2.99,
+                  "confidence": 0.75,
+                  "source": "measured",
+                  "intensityDb": 84.9
+                },
+                {
+                  "t": 0.044,
+                  "hz": 150.3,
+                  "degree": 2.85,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 84.9
+                },
+                {
+                  "t": 0.054,
+                  "hz": 146.7,
+                  "degree": 2.71,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 84.9
+                },
+                {
+                  "t": 0.064,
+                  "hz": 143.7,
+                  "degree": 2.6,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.9
+                },
+                {
+                  "t": 0.074,
+                  "hz": 140.0,
+                  "degree": 2.45,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.0
+                },
+                {
+                  "t": 0.084,
+                  "hz": 136.5,
+                  "degree": 2.31,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 83.5
+                },
+                {
+                  "t": 0.094,
+                  "hz": 134.2,
+                  "degree": 2.22,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 83.8
+                },
+                {
+                  "t": 0.104,
+                  "hz": 132.6,
+                  "degree": 2.15,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.3
+                },
+                {
+                  "t": 0.114,
+                  "hz": 131.3,
+                  "degree": 2.1,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.6
+                },
+                {
+                  "t": 0.124,
+                  "hz": 130.2,
+                  "degree": 2.05,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 84.6
+                },
+                {
+                  "t": 0.134,
+                  "hz": 129.1,
+                  "degree": 2.0,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 84.5
+                },
+                {
+                  "t": 0.144,
+                  "hz": 127.9,
+                  "degree": 1.95,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 84.2
+                },
+                {
+                  "t": 0.154,
+                  "hz": 126.9,
+                  "degree": 1.91,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 83.7
+                },
+                {
+                  "t": 0.164,
+                  "hz": 126.5,
+                  "degree": 1.89,
+                  "confidence": 0.92,
+                  "source": "measured",
+                  "intensityDb": 83.2
+                },
+                {
+                  "t": 0.174,
+                  "hz": 126.5,
+                  "degree": 1.89,
+                  "confidence": 0.87,
+                  "source": "measured",
+                  "intensityDb": 82.6
+                },
+                {
+                  "t": 0.184,
+                  "hz": 127.0,
+                  "degree": 1.91,
+                  "confidence": 0.81,
+                  "source": "measured",
+                  "intensityDb": 81.8
+                },
+                {
+                  "t": 0.194,
+                  "hz": 127.6,
+                  "degree": 1.94,
+                  "confidence": 0.76,
+                  "source": "measured",
+                  "intensityDb": 80.9
+                },
+                {
+                  "t": 0.204,
+                  "hz": 127.8,
+                  "degree": 1.95,
+                  "confidence": 0.74,
+                  "source": "measured",
+                  "intensityDb": 80.0
+                },
+                {
+                  "t": 0.214,
+                  "hz": 129.8,
+                  "degree": 2.03,
+                  "confidence": 0.73,
+                  "source": "measured",
+                  "intensityDb": 79.1
+                },
+                {
+                  "t": 0.224,
+                  "hz": 132.0,
+                  "degree": 2.13,
+                  "confidence": 0.8,
+                  "source": "measured",
+                  "intensityDb": 78.4
+                },
+                {
+                  "t": 0.234,
+                  "hz": 133.4,
+                  "degree": 2.19,
+                  "confidence": 0.91,
+                  "source": "measured",
+                  "intensityDb": 78.1
+                },
+                {
+                  "t": 0.244,
+                  "hz": 133.6,
+                  "degree": 2.19,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 77.8
+                },
+                {
+                  "t": 0.254,
+                  "hz": 135.0,
+                  "degree": 2.25,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 77.4
+                },
+                {
+                  "t": 0.264,
+                  "hz": 137.0,
+                  "degree": 2.33,
+                  "confidence": 0.91,
+                  "source": "measured",
+                  "intensityDb": 76.6
+                },
+                {
+                  "t": 0.274,
+                  "hz": 139.3,
+                  "degree": 2.42,
+                  "confidence": 0.85,
+                  "source": "measured",
+                  "intensityDb": 75.2
+                },
+                {
+                  "t": 0.284,
+                  "hz": 144.8,
+                  "degree": 2.64,
+                  "confidence": 0.84,
+                  "source": "measured",
+                  "intensityDb": 74.0
+                },
+                {
+                  "t": 0.294,
+                  "hz": 154.1,
+                  "degree": 2.98,
+                  "confidence": 0.82,
+                  "source": "measured",
+                  "intensityDb": 74.7
+                },
+                {
+                  "t": 0.304,
+                  "hz": 163.2,
+                  "degree": 3.3,
+                  "confidence": 0.88,
+                  "source": "measured",
+                  "intensityDb": 76.8
+                },
+                {
+                  "t": 0.314,
+                  "hz": 166.6,
+                  "degree": 3.42,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 78.5
+                },
+                {
+                  "t": 0.324,
+                  "hz": 166.0,
+                  "degree": 3.4,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 79.9
+                },
+                {
+                  "t": 0.334,
+                  "hz": 162.8,
+                  "degree": 3.29,
+                  "confidence": 0.87,
+                  "source": "measured",
+                  "intensityDb": 81.1
+                },
+                {
+                  "t": 0.344,
+                  "hz": 151.0,
+                  "degree": 2.87,
+                  "confidence": 0.71,
+                  "source": "measured",
+                  "intensityDb": 82.5
+                },
+                {
+                  "t": 0.354,
+                  "hz": 136.9,
+                  "degree": 2.33,
+                  "confidence": 0.6,
+                  "source": "measured",
+                  "intensityDb": 83.9
+                },
+                {
+                  "t": 0.364,
+                  "hz": 128.8,
+                  "degree": 1.99,
+                  "confidence": 0.77,
+                  "source": "measured",
+                  "intensityDb": 84.9
+                },
+                {
+                  "t": 0.374,
+                  "hz": 128.6,
+                  "degree": 1.98,
+                  "confidence": 0.92,
+                  "source": "measured",
+                  "intensityDb": 85.4
+                },
+                {
+                  "t": 0.384,
+                  "hz": 129.7,
+                  "degree": 2.03,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 85.5
+                },
+                {
+                  "t": 0.394,
+                  "hz": 130.6,
+                  "degree": 2.07,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.4
+                },
+                {
+                  "t": 0.404,
+                  "hz": 131.3,
+                  "degree": 2.1,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 85.6
+                },
+                {
+                  "t": 0.414,
+                  "hz": 133.2,
+                  "degree": 2.17,
+                  "confidence": 0.95,
+                  "source": "measured",
+                  "intensityDb": 85.9
+                },
+                {
+                  "t": 0.424,
+                  "hz": 135.4,
+                  "degree": 2.27,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 86.2
+                },
+                {
+                  "t": 0.434,
+                  "hz": 137.2,
+                  "degree": 2.34,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 86.4
+                },
+                {
+                  "t": 0.444,
+                  "hz": 138.2,
+                  "degree": 2.38,
+                  "confidence": 0.99,
+                  "source": "measured",
+                  "intensityDb": 86.7
+                },
+                {
+                  "t": 0.454,
+                  "hz": 140.2,
+                  "degree": 2.46,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 87.0
+                },
+                {
+                  "t": 0.464,
+                  "hz": 143.0,
+                  "degree": 2.57,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 87.2
+                },
+                {
+                  "t": 0.474,
+                  "hz": 145.8,
+                  "degree": 2.68,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 87.3
+                },
+                {
+                  "t": 0.484,
+                  "hz": 147.7,
+                  "degree": 2.75,
+                  "confidence": 0.98,
+                  "source": "measured",
+                  "intensityDb": 87.2
+                },
+                {
+                  "t": 0.494,
+                  "hz": 148.7,
+                  "degree": 2.78,
+                  "confidence": 0.97,
+                  "source": "measured",
+                  "intensityDb": 86.6
+                },
+                {
+                  "t": 0.504,
+                  "hz": 149.1,
+                  "degree": 2.8,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 85.4
+                },
+                {
+                  "t": 0.514,
+                  "hz": 149.5,
+                  "degree": 2.82,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 83.4
+                },
+                {
+                  "t": 0.524,
+                  "hz": 149.5,
+                  "degree": 2.82,
+                  "confidence": 0.96,
+                  "source": "measured",
+                  "intensityDb": 81.0
+                },
+                {
+                  "t": 0.534,
+                  "hz": 148.6,
+                  "degree": 2.78,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 78.3
+                },
+                {
+                  "t": 0.544,
+                  "hz": 148.2,
+                  "degree": 2.77,
+                  "confidence": 0.91,
+                  "source": "measured",
+                  "intensityDb": 75.6
+                },
+                {
+                  "t": 0.554,
+                  "hz": 148.6,
+                  "degree": 2.78,
+                  "confidence": 0.9,
+                  "source": "measured",
+                  "intensityDb": 72.9
+                },
+                {
+                  "t": 0.564,
+                  "hz": 149.7,
+                  "degree": 2.82,
+                  "confidence": 0.93,
+                  "source": "measured",
+                  "intensityDb": 70.3
+                }
+              ],
+              "comparisonPoints": [
+                {
+                  "u": 0.0,
+                  "hz": 154.2,
+                  "degree": 2.99,
+                  "confidence": 0.75,
+                  "source": "measured"
+                },
+                {
+                  "u": 0.05,
+                  "hz": 144.8,
+                  "degree": 2.64,
+                  "confidence": 0.96,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.1,
+                  "hz": 135.8,
+                  "degree": 2.29,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.15,
+                  "hz": 131.3,
+                  "degree": 2.1,
+                  "confidence": 0.96,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.2,
+                  "hz": 128.4,
+                  "degree": 1.97,
+                  "confidence": 0.95,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.25,
+                  "hz": 126.5,
+                  "degree": 1.89,
+                  "confidence": 0.87,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.3,
+                  "hz": 127.6,
+                  "degree": 1.94,
+                  "confidence": 0.76,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.35,
+                  "hz": 131.0,
+                  "degree": 2.09,
+                  "confidence": 0.73,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.4,
+                  "hz": 133.9,
+                  "degree": 2.2,
+                  "confidence": 0.96,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.45,
+                  "hz": 138.9,
+                  "degree": 2.41,
+                  "confidence": 0.85,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.5,
+                  "hz": 158.6,
+                  "degree": 3.14,
+                  "confidence": 0.82,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.55,
+                  "hz": 165.6,
+                  "degree": 3.38,
+                  "confidence": 0.87,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.6,
+                  "hz": 139.6,
+                  "degree": 2.44,
+                  "confidence": 0.6,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.65,
+                  "hz": 129.1,
+                  "degree": 2.0,
+                  "confidence": 0.92,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.7,
+                  "hz": 131.4,
+                  "degree": 2.1,
+                  "confidence": 0.95,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.75,
+                  "hz": 136.8,
+                  "degree": 2.32,
+                  "confidence": 0.98,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.8,
+                  "hz": 141.3,
+                  "degree": 2.5,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.85,
+                  "hz": 147.8,
+                  "degree": 2.75,
+                  "confidence": 0.97,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.9,
+                  "hz": 149.4,
+                  "degree": 2.81,
+                  "confidence": 0.96,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 0.95,
+                  "hz": 148.5,
+                  "degree": 2.78,
+                  "confidence": 0.91,
+                  "source": "interpolated"
+                },
+                {
+                  "u": 1.0,
+                  "hz": 149.7,
+                  "degree": 2.82,
+                  "confidence": 0.93,
+                  "source": "measured"
+                }
+              ],
+              "chao": "323",
+              "shape": "dipping",
+              "featurePoints": {
+                "start": {
+                  "u": 0.05,
+                  "degree": 2.64
+                },
+                "end": {
+                  "u": 0.95,
+                  "degree": 2.81
+                },
+                "turning": {
+                  "kind": "min",
+                  "u": 0.25,
+                  "degree": 1.89
+                }
+              },
+              "quality": {
+                "validFrames": 54,
+                "coverage": 1.0,
+                "jumpDensity": 0.0,
+                "canDiagnose": true
+              }
+            }
+          ],
+          "referenceRegion": {
+            "vowel": "i",
+            "center": [
+              -0.853,
+              1.556
+            ],
+            "radius": 1.5
+          }
+        }
+      }
+    }
+  ]
+}

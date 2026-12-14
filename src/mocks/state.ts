@@ -4,6 +4,8 @@
 import type {
   AssessmentResult,
   AudioPurpose,
+  MeProgress,
+  QuizProgress,
   RecordingDTO,
   VotSpan,
 } from '@/api'
@@ -66,6 +68,7 @@ export const state = {
   uploads: new Map<string, { purpose: AudioPurpose; durationSec: number }>(),
   recordings: new Map<string, MockRecording>(),
   submissions: new Map<string, string>(),
+  quizAnswers: new Map<string, Map<string, Map<string, number>>>(),
   submissionCounter: 0,
   calibSession: null as MockCalibrationSession | null,
 }
@@ -312,15 +315,30 @@ export function buildResult(levelId: string, audioId: string, qualityTips: boole
 
 /* ------------------------------ 进度派生 ------------------------------ */
 
-/** 完成度口径（与服务端一致）：该账号在这一关至少有一条检测录音即完成；听辨与练习不计入 */
-export function deriveProgress(): {
-  levels: Array<{ levelId: string; completed: boolean }>
-  nextLevelId?: string
-} {
+export function quizProgress(username: string, levelId: string): QuizProgress {
+  const questions = LEVEL_DETAILS[levelId]?.quizzes ?? []
+  const choices = state.quizAnswers.get(username)?.get(levelId)
+  let answered = 0
+  let correct = 0
+  for (const question of questions) {
+    const choice = choices?.get(question.id)
+    if (choice === undefined) continue
+    answered += 1
+    if (choice === question.answerIndex) correct += 1
+  }
+  return { answered, correct, total: questions.length,
+    completionPercent: questions.length ? Math.floor(answered * 100 / questions.length) : 0 }
+}
+
+/** 保留录音完成态，同时返回当前账号的小测进度。 */
+export function deriveProgress(): MeProgress {
   const recordedLevels = new Set([...state.recordings.values()].map((item) => item.recording.levelId))
+  const username = state.session.authenticated?.username
   const levels = LEVEL_SUMMARIES.map((summary) => ({
     levelId: summary.id,
     completed: recordedLevels.has(summary.id),
+    ...(username && LEVEL_DETAILS[summary.id]?.quizzes?.length
+      ? { quizProgress: quizProgress(username, summary.id) } : {}),
   }))
   const ordered = [...LEVEL_SUMMARIES].sort((a, b) => a.order - b.order)
   const next = ordered.find((item) => !recordedLevels.has(item.id))

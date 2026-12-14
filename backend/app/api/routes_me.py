@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.api.deps import Actor, get_actor, require_user
 from app.api.schemas import (
     ArchiveListResponse, ClearArchiveResponse, DeletedResponse,
-    Envelope, MeProgress, ProfileResponse,
+    Envelope, MeProgress, ProfileResponse, QuizAnswerBody, QuizAnswerResult,
 )
 from app.archive import usecases as archive_uc
 from app.identity import usecases as identity_uc
@@ -39,6 +39,14 @@ async def clear_my_recordings(request: Request, actor: Actor = Depends(get_actor
 async def my_progress(request: Request, actor: Actor = Depends(get_actor)):
     user = require_user(actor)
     return envelope(request, archive_uc.derive_progress(actor.db, user=user))
+
+
+@router.put("/me/progress/{level_id}/quiz/{question_id}", response_model=Envelope[QuizAnswerResult])
+async def save_quiz_answer(request: Request, level_id: str, question_id: str,
+                           body: QuizAnswerBody, actor: Actor = Depends(get_actor)):
+    user = require_user(actor)
+    return envelope(request, archive_uc.save_quiz_answer(
+        actor.db, user=user, level_id=level_id, question_id=question_id, choice_index=body.choiceIndex))
 
 
 # ---------------- 个人资料 ----------------
