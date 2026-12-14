@@ -140,7 +140,6 @@ const startLabel = computed(() => {
         <AppIcon name="mic" size="lg" />
         <span>{{ startLabel }}</span>
       </button>
-      <p v-if="!authenticated" class="auth-hint">录音与检测结果会存到你的账号里，先登录再开始。</p>
       <RecordingTips />
     </div>
 
@@ -221,7 +220,6 @@ const startLabel = computed(() => {
         <template v-if="error">
           <p class="state-note err">{{ error.copy.title }}</p>
           <p class="state-sub">{{ error.copy.hint }}</p>
-          <p v-if="error.requestId" class="request-id">requestId：{{ error.requestId }}</p>
         </template>
         <div class="panel-row">
           <button
@@ -254,7 +252,6 @@ const startLabel = computed(() => {
     <div v-else-if="state === 'failed' || error" class="failed-box">
       <p class="state-note err">{{ error?.copy.title ?? recorderError ?? '出错了' }}</p>
       <p class="state-sub">{{ error?.copy.hint ?? '请重试。' }}</p>
-      <p v-if="error?.requestId" class="request-id">requestId：{{ error.requestId }}</p>
       <div class="panel-row">
         <button v-if="hasTake" type="button" class="vs-btn" @click="emit('submit')">重试提交</button>
         <button v-else type="button" class="vs-btn vs-btn--ghost" @click="emit('begin')">重新开始</button>
@@ -384,10 +381,6 @@ const startLabel = computed(() => {
   color: var(--vs-sub)
   text-align: center
 
-.request-id
-  font-size: 12px
-  color: var(--vs-mute)
-
 .failed-box
   display: flex
   flex-direction: column
@@ -402,12 +395,6 @@ const startLabel = computed(() => {
   color: var(--vs-brand-d)
   font-size: 13px
   margin: 0
-
-.auth-hint
-  margin: 0
-  font-size: 13px
-  color: var(--vs-sub)
-  text-align: center
 
 .auth-box
   border-color: var(--vs-brand-line)

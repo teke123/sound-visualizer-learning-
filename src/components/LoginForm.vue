@@ -32,7 +32,6 @@ async function submit() {
 <template>
   <form class="auth-form" @submit.prevent="submit" novalidate>
     <h2>登录</h2>
-    <p class="auth-note">登录即代表同意服务条款；本站不提供密码找回，忘记密码只能重新注册。</p>
 
     <QInput
       v-model="username"

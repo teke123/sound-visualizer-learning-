@@ -8,7 +8,7 @@
  * 设计要点：
  * - 只挂当前选中音素的视频，切换即销毁，避免一次请求几十个文件；
  * - preload="metadata"，只取首帧，不预下载整段；
- * - 某条素材还没上传时显示「待上传」占位，不报错、不影响其它音；
+ * - 某条素材还没上传时显示「暂无示范」占位，不报错、不影响其它音；
  * - 尊重 prefers-reduced-motion：减弱动效时默认停在首帧。
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -157,20 +157,13 @@ if (reducedMotion.value === 'reduce') playing.value = false
             preload="metadata"
             @error="markFailed(view)"
           />
-          <div v-else class="clip-missing">
-            <span>待上传</span>
-            <code>{{ view === 'front' ? 'front' : 'side' }}</code>
-          </div>
+          <div v-else class="clip-missing">暂无示范</div>
           <figcaption class="clip-label">{{ view === 'front' ? '正视' : '侧视' }}</figcaption>
         </figure>
       </div>
 
       <div class="tip-area">
         <p v-if="tip" class="tip-text">{{ tip }}</p>
-        <p class="tip-note">
-          素材按 <code>public/media/teacher/{{ selected }}/{{ selected }}_front.mp4</code> 存放；
-          缺失的音素显示「待上传」。
-        </p>
       </div>
     </div>
   </section>
@@ -273,9 +266,6 @@ if (reducedMotion.value === 'reduce') playing.value = false
   color: #90a4ae
   font-size: 13px
   background: repeating-linear-gradient(45deg, #fafafa, #fafafa 8px, #f3f5f6 8px, #f3f5f6 16px)
-  code
-    font-size: 11px
-    color: #b0bec5
 
 .clip-label
   position: absolute
@@ -296,12 +286,4 @@ if (reducedMotion.value === 'reduce') playing.value = false
   font-size: 13px
   color: #37474f
   line-height: 1.6
-
-.tip-note
-  margin: 0
-  font-size: 12px
-  color: #b0bec5
-  line-height: 1.5
-  code
-    font-size: 11px
 </style>

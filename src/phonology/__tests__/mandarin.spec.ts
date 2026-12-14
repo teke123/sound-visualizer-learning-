@@ -118,13 +118,17 @@ describe('纯元音韵母判定（isPureVowelFinal）', () => {
   })
 
   it('复韵母（layer final 构造的 compound final）为纯元音：实时元音空间适用', () => {
-    for (const key of ['ai', 'ei', 'ao', 'ou', 'ia', 'ie', 'iao', 'iou', 'ua', 'uo', 'uai', 'uei', 'üe']) {
+    for (const key of ['ai', 'ei', 'ao', 'ou', 'ia', 'ie', 'iao', 'iou', 'ua', 'uo', 'uai', 'uei', 'üe',
+      // 教学省写 targetSound 同样命中（ui/iu 归一到 uei/iou）
+      'ui', 'iu']) {
       expect(isPureVowelFinal(key), key).toBe(true)
     }
   })
 
   it('鼻韵尾关（layer final 的 seed 键）不算纯元音，不给 vowel focus', () => {
-    for (const key of ['an', 'ang', 'en', 'eng', 'in', 'ing', 'ong', 'ian', 'iang', 'uen', 'ün', 'iong']) {
+    for (const key of ['an', 'ang', 'en', 'eng', 'in', 'ing', 'ong', 'ian', 'iang', 'uen', 'ün', 'iong',
+      // 教学省写 un 归一到 uen
+      'un']) {
       expect(isPureVowelFinal(key), key).toBe(false)
     }
   })
@@ -157,6 +161,42 @@ describe('关卡匹配', () => {
     expect(matchLevel({ layer: 'syllable', targetSound: 'm+a', pinyin: 'mā' })).toMatchObject({
       kind: 'syllable',
       ipa: 'mä',
+    })
+  })
+
+  it('韵母补全关（seed L46–L53 口径）：省写与 ü 系 targetSound 均能命中', () => {
+    expect(matchLevel({ layer: 'final', targetSound: 'ie', pinyin: 'yē' })).toMatchObject({
+      kind: 'final',
+      ipa: 'jɛ',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'üe', pinyin: 'yuè' })).toMatchObject({
+      kind: 'final',
+      ipa: 'ɥɛ',
+    })
+    // 教学省写 targetSound 归一到规范键（uei/iou/uen）
+    expect(matchLevel({ layer: 'final', targetSound: 'ui', pinyin: 'wēi' })).toMatchObject({
+      kind: 'final',
+      ipa: 'wei̯',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'iu', pinyin: 'yōu' })).toMatchObject({
+      kind: 'final',
+      ipa: 'jou̯',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'un', pinyin: 'wēn' })).toMatchObject({
+      kind: 'final',
+      ipa: 'wən',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'ün', pinyin: 'yūn' })).toMatchObject({
+      kind: 'final',
+      ipa: 'yn',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'ong', pinyin: 'dōng' })).toMatchObject({
+      kind: 'final',
+      ipa: 'ʊŋ',
+    })
+    expect(matchLevel({ layer: 'final', targetSound: 'er', pinyin: 'ěr' })).toMatchObject({
+      kind: 'final',
+      ipa: 'ɚ',
     })
   })
 

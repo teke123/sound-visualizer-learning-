@@ -91,7 +91,6 @@ function openClearArchive() {
     <!-- 未登录 -->
     <section v-if="!authenticated" class="panel guest-panel">
       <h2>注册或登录</h2>
-      <p class="panel-note">注册并登录后使用：学习进度与录音结果自动保存到你的账号。注册 / 登录即代表同意服务条款。</p>
       <div class="guest-actions">
         <RouterLink to="/account/login" class="vs-btn">登录</RouterLink>
         <RouterLink to="/account/register" class="vs-btn vs-btn--ghost">注册</RouterLink>
@@ -197,12 +196,6 @@ function openClearArchive() {
   font-size: 20px
   font-weight: 900
   letter-spacing: -0.3px
-
-.panel-note
-  color: var(--vs-sub)
-  font-size: 13.5px
-  margin: 6px 0 0
-  line-height: 1.8
 
 .guest-actions
   display: flex

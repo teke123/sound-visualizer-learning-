@@ -52,7 +52,7 @@ const resolvedSyllable = computed(() => props.syllable ?? syllableFromMediaId(pr
 onMounted(async () => {
   if (!resolvedSyllable.value) {
     status.value = 'error'
-    errorMessage.value = '未指定音节键（媒体条目 mediaId 需为 vtl-syllable:<拼音> 载荷）'
+    errorMessage.value = '构音动画数据不可用'
     return
   }
   try {

@@ -36,6 +36,9 @@ class RecordingRow(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
+    # 对照重录：指向上一条录音（同用户同关、且建议已就绪），建议请求携带上一轮材料
+    follow_up_of: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("recording.id", ondelete="SET NULL"))
     # 评估结果（服务商返回与四步反馈的快照 JSON），完成时一次写入
     result_payload: Mapped[str | None] = mapped_column(Text)
     result_created_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)

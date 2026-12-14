@@ -56,6 +56,42 @@ def select_kinds(a: Analysis, goal: str = "general", limit: int = 4) -> list[str
     return [k for k in priorities.get(goal, priorities["general"]) if k in available][:limit]
 
 
+def target_kinds(a: Analysis, target_sound: str | None, layer: str = "general") -> list[str]:
+    """按关卡目标声音类型选择图像类别（产品管线用，无 4 张上限）。
+
+    总览常驻；目标声母按发音方式映射类别图（塞擦音同时出 P03 与 P04），
+    鼻音声母或鼻韵尾目标出鼻音图，韵母/声调/元音目标出声调元音归一图；
+    整音（syllable）练习覆盖全部声音类型，发全部适用图。
+    命令行 --goal 仍走 select_kinds。
+    """
+    from app.acoustics.imagery.common import initial_class, nasal_coda
+
+    available = available_kinds(a)
+    picked = ["overview"]
+    cls = initial_class(target_sound) if target_sound else "zero"
+
+    def take(kind: str) -> None:
+        if kind in available and kind not in picked:
+            picked.append(kind)
+
+    if layer in ("tone", "vowel", "final") or cls in ("zero", "unknown"):
+        take("tone_vowel")
+    if layer == "nasal" or cls == "nasal" or nasal_coda(target_sound or ""):
+        take("nasal")
+    if cls == "stop":
+        take("plosive")
+    if cls == "affricate":
+        take("plosive")
+        take("sibilant")
+    if cls == "fricative":
+        take("sibilant")
+    if cls in ("lateral", "approximant"):
+        take("approximant")
+    if layer == "syllable":
+        return available
+    return picked
+
+
 def _spec(ax, a, origin, end, top=5000, *, kind="broad", start=None, scale=1):
     start = origin if start is None else start
     t, f, db = a.spectrogram if kind == "broad" else a.narrow_spectrogram

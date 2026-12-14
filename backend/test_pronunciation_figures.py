@@ -404,11 +404,17 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
             evidence = result['pronunciationEvidence']
             assert evidence['status'] == 'ready'
             assert evidence['measurements']['reference'] is None
-            # llm_input 即在线链路的实际输入：系统提示词、context 与面板图像随证据下发
+            # llm_input 即在线链路的实际输入：系统提示词、context 与面板快照随证据下发
             assert evidence['llm_input']['system'] == advice.SYSTEM_PROMPT
             assert evidence['llm_input']['context']['syllables']
             assert evidence['llm_input']['audio'] == {'format': 'wav'}
             assert base64.b64decode(evidence['llm_input']['image']['data_url'].split(',', 1)[1]).startswith(b'\x89PNG')
+            # 页面图库 = 实际发送清单（面板在前、类别图随后）；initial/p 关 → P01+P03
+            assert evidence['llm_input']['imageNames'] == evidence['llm_input']['context']['figureImages']
+            assert evidence['llm_input']['imageNames'] == [
+                'advice_panels.png', 'P01_overview_prosody.png', 'P03_plosive_affricate.png']
+            assert [image['name'] for image in evidence['images']] == evidence['llm_input']['imageNames']
+            assert base64.b64decode(evidence['images'][1]['data_url'].split(',', 1)[1]).startswith(b'\x89PNG')
             assert result['curve']['segments'][0]['user']['chao'] == evidence['measurements']['learner']['syllables'][0]['tone']['chao']
     assert evaluate.call_count == 1
     assert extract.call_count == 2  # 每次录音提取一次 F0，缓存保留音素边界
@@ -459,6 +465,24 @@ def test_script_steps_validation():
     assert advice._script_steps({}) is None
     empty_practice = [{**good[0], 'practice': ''}] + good[1:]
     assert advice._script_steps({'script': {'steps': empty_practice}}) is None
+
+
+def test_target_kinds_maps_sound_type(monkeypatch):
+    """图像类别按关卡目标声音类型映射；不可用的类别自动略过。"""
+    from app.acoustics.pronunciation_figures import render as figures_render
+    all_kinds = ["overview", "tone_vowel", "plosive", "sibilant", "nasal", "approximant"]
+    monkeypatch.setattr(figures_render, "available_kinds", lambda a: list(all_kinds))
+    select = figures_render.target_kinds
+    assert select(None, "p", "initial") == ["overview", "plosive"]
+    assert select(None, "z", "initial") == ["overview", "plosive", "sibilant"]
+    assert select(None, "s", "initial") == ["overview", "sibilant"]
+    assert select(None, "m", "initial") == ["overview", "nasal"]
+    assert select(None, "l", "initial") == ["overview", "approximant"]
+    assert select(None, "an", "final") == ["overview", "tone_vowel", "nasal"]
+    assert select(None, None, "tone") == ["overview", "tone_vowel"]
+    assert select(None, "ma", "syllable") == all_kinds          # 整音练习发全部适用图
+    monkeypatch.setattr(figures_render, "available_kinds", lambda a: ["overview", "tone_vowel"])
+    assert select(None, "p", "initial") == ["overview"]          # 类别图不可用时不硬凑
 
 
 def _tone_frame(t, degree=None, intensity_db=None):

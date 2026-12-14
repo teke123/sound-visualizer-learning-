@@ -44,10 +44,6 @@ const COMPLETE_POLL_MAX = 60
 export const CONSISTENCY_F1_REL = 0.15
 export const CONSISTENCY_F2_REL = 0.1
 
-/** 阈值展示文案（发音指导与决断卡共用） */
-export const CONSISTENCY_THRESHOLD_TEXT =
-  `F1 相对差 ≤${CONSISTENCY_F1_REL * 100}%、F2 相对差 ≤${CONSISTENCY_F2_REL * 100}%`
-
 /** 实时对准读数（一帧元音追踪结果；rmsDb = 20·log10(rms) dBFS） */
 export interface LiveVowelReading {
   f1: number

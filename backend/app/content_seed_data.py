@@ -9,7 +9,11 @@
   鼻韵母层 L34–L39：an/ang/en/eng/in/ing，构形配 VTL 剖面与音节动画；
   易混声调 L40–L41：二声和三声；
   复韵母层 L42–L45：ai/ei/ao/ou，内容占位、构形配 VTL 剖面与音节动画；
-  拼读层以 ma 四声为例：L30 妈 mā / L31 麻 má / L32 马 mǎ / L33 骂 mà）
+  拼读层以 ma 四声为例：L30 妈 mā / L31 麻 má / L32 马 mǎ / L33 骂 mà；
+  韵母补全 L46–L53：ie/üe/ui/iu/er/un/ün/ong；
+  常用音节拼读 L54–L88：口语高频字 12 关 + 每声母一个代表字 23 关。
+  L42–L45 与 L46–L88 内容占位（题目/练习/专业说明/四步模板沿用占位文案，
+  标题与检测语料为真实数据），随内容制作逐批替换）
 - PHONEME_ARTICULATION_MEDIA：全音素发音媒体库（25 声母键 + 39 韵母键，
   由 routes_platform 经 /api/phoneme-articulation 下发，供发音库详情侧栏取用）
 - GLOBAL_FOUR_STEP_FALLBACKS：四步反馈全局兜底模板
@@ -49,6 +53,260 @@ MA_ARTICULATION = {
     ],
     "model3dRef": "ma_articulation_model",
 }
+
+
+# ---------------- 追加层关卡派生（L46–L88，占位内容） ----------------
+
+# 内容口径与 L42–L45 相同：标题/检测语料/刺激音频为真实数据，
+# 题目/练习/专业说明/四步模板沿用占位文案，随内容制作逐批替换。
+
+_PLACEHOLDER_PRACTICE = (
+    "占位练习步骤一：……",
+    "占位练习步骤二：……",
+    "占位练习步骤三：……",
+)
+
+# 韵母关四步模板 tag 集（同 L42–L45）；走参考区对比的关（er/un/ün/ong）
+# 追加 formant_deviation（同 L34–L39 参考区口径）。
+_FINAL_TEMPLATE_TAGS = (
+    "low_overall_score", "final_error", "tone_error",
+    "missing_syllable", "extra_syllable",
+)
+# 拼读关四步模板 tag 集（同 L30–L33，声韵调全量）。
+_SYLLABLE_TEMPLATE_TAGS = (
+    "low_overall_score", "initial_error", "final_error", "tone_error",
+    "missing_syllable", "extra_syllable",
+    "tone_shape_flat", "tone_start_high", "tone_start_low",
+    "tone_rise_insufficient", "tone_fall_insufficient", "tone_end_unstable",
+)
+
+
+def _placeholder_templates(tags) -> list[dict]:
+    return [{"tag": tag, "phenomenon": "占位现象。", "possibleCause": "占位原因。",
+             "cue": "占位提示。", "practice": "占位短练习。"} for tag in tags]
+
+
+def _placeholder_final_level(level_id: str, order: int, type_label: str, target: str,
+                             char: str, stem: str, confusables, with_region: bool) -> dict:
+    """韵母关骨架：韵母本体不标调（同 L42–L45 口径），评测语料用代表字 + 声调词干。"""
+    tags = (*_FINAL_TEMPLATE_TAGS, "formant_deviation") if with_region else _FINAL_TEMPLATE_TAGS
+    return {
+        "id": level_id,
+        "order": order,
+        "layer": "final",
+        "type": type_label,
+        "targetSound": target,
+        "pinyin": target,
+        "representativeChar": char,
+        "title": f"{type_label} {target}",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": list(confusables),
+        "articulation": {"media": []},
+        "demos": [
+            {"ref": f"{level_id}_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": f"{level_id}_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": f"{level_id}-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": f"{level_id}_quiz_Q1",
+                "stimulusText": f"{char} {_toned_pinyin(stem)}",
+                "stimulusStem": stem,
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": list(_PLACEHOLDER_PRACTICE),
+        "professional": {"description": "占位专业与声学说明。"},
+        "detection": {
+            "promptText": f"请自然朗读：{char}",
+            "evaluationText": char,
+            "evaluationPinyin": stem,
+            "evaluationStem": stem,
+            "sampleVoice": "female",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "final", "formants"],
+            "fourStepTemplates": _placeholder_templates(tags),
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    }
+
+
+def _placeholder_syllable_level(level_id: str, order: int, target: str,
+                                char: str, stem: str) -> dict:
+    """拼读关骨架：targetSound 为带调拼音（同 L30–L33 口径），构形由注入循环补。"""
+    return {
+        "id": level_id,
+        "order": order,
+        "layer": "syllable",
+        "type": "拼读",
+        "targetSound": target,
+        "pinyin": target,
+        "representativeChar": char,
+        "title": f"拼读「{char}」",
+        "tags": ["占位"],
+        "skeletonPublic": True,
+        "confusables": [],
+        "articulation": {"media": []},
+        "demos": [
+            {"ref": f"{level_id}_demo_normal_male", "speed": "normal", "voice": "male"},
+            {"ref": f"{level_id}_demo_normal_female", "speed": "normal", "voice": "female"},
+        ],
+        "quizzes": [
+            {
+                "id": f"{level_id}-Q1",
+                "prompt": "占位题干。",
+                "options": [{"text": "占位选项 A"}, {"text": "占位选项 B"}],
+                "answerIndex": 0,
+                "stimulusRef": f"{level_id}_quiz_Q1",
+                "stimulusText": f"{target} {char}",
+                "stimulusStem": stem,
+                "explanation": "占位解析。",
+            },
+        ],
+        "practice": list(_PLACEHOLDER_PRACTICE),
+        "professional": {"description": "占位专业与声学说明。"},
+        "detection": {
+            "promptText": f"请自然朗读：{char}",
+            "evaluationText": char,
+            "evaluationPinyin": stem,
+            "evaluationStem": stem,
+            "sampleVoice": "male",
+            "allowedMetrics": ["score", "pitch_curve", "tone", "initial", "final"],
+            "fourStepTemplates": _placeholder_templates(_SYLLABLE_TEMPLATE_TAGS),
+        },
+        "author": "内容组（示例种子）",
+        "license": "内部演示授权",
+        "changeNote": "初版",
+    }
+
+
+_TONE_MARKS = {"a": "āáǎà", "o": "ōóǒò", "e": "ēéěè",
+               "i": "īíǐì", "u": "ūúǔù", "ü": "ǖǘǚǜ"}
+
+
+def _toned_pinyin(stem: str) -> str:
+    """语料词干（如 shi4）→ 带调拼音（如 shì），仅覆盖本节用到的音节。
+
+    标调规则：iu/ui 简写标在末尾（jiù/huì），其余按 a/o/e/i/u/ü 优先序。
+    """
+    plain, tone = stem[:-1], int(stem[-1])
+    if tone not in (1, 2, 3, 4):
+        return plain
+    if plain.endswith(("iu", "ui")):
+        target = plain[-1]
+    else:
+        target = next((v for v in "aoeiuv" if v in plain), None)
+    if target is None:
+        return plain
+    idx = plain.index(target)
+    return plain[:idx] + _TONE_MARKS[target][tone - 1] + plain[idx + 1:]
+
+
+# 韵母补全关（L46–L53）：补齐全韵母表缺口的 8 个韵母。
+# (target, 代表字, 评测词干, type, 易混关, 是否参考区口径)
+# 语料库无裸音节的韵母用零声母代表字词干（耶/月/威/忧/温/晕），ong 用最小音节"东"，
+# er 用裸音节"耳"。ui↔ei、iu↔ou、er↔e、un↔en、ün↔in、ong↔eng 为常听混淆。
+_NEW_FINALS = [
+    ("ie", "耶", "ye1", "复韵母", ["L47"], False),
+    ("üe", "月", "yue4", "复韵母", ["L46"], False),
+    ("ui", "威", "wei1", "复韵母", ["L43"], False),
+    ("iu", "忧", "you1", "复韵母", ["L45"], False),
+    ("er", "耳", "er3", "特殊韵母", ["L03"], True),
+    ("un", "温", "wen1", "鼻韵母", ["L36"], True),
+    ("ün", "晕", "yun1", "鼻韵母", ["L38"], True),
+    ("ong", "东", "dong1", "鼻韵母", ["L37"], True),
+]
+
+# 口语高频字拼读关（L54–L65）：四声均衡、覆盖单韵母/鼻韵母/复韵母多种结构。
+# (代表字, 带调拼音, 评测词干, VTL 构型键)
+_NEW_COMMON_SYLLABLES = [
+    ("是", "shì", "shi4", "initial:sh"),
+    ("我", "wǒ", "wo3", "initial:w"),
+    ("不", "bù", "bu4", "initial:b:closure"),
+    ("他", "tā", "ta1", "initial:t:closure"),
+    ("人", "rén", "ren2", "initial:r"),
+    ("在", "zài", "zai4", "initial:z:closure"),
+    ("有", "yǒu", "you3", "initial:y"),
+    ("中", "zhōng", "zhong1", "initial:zh:closure"),
+    ("到", "dào", "dao4", "initial:d:closure"),
+    ("上", "shàng", "shang4", "initial:sh"),
+    ("就", "jiù", "jiu4", "initial:j:closure"),
+    ("会", "huì", "hui4", "initial:h"),
+]
+
+# 声母代表字拼读关（L66–L88）：每声母一个常用字，与声母关（L07–L29）一一对应，
+# 构形剖面沿用全音素库的声母构型键（塞音/塞擦音取成阻闭塞帧）。
+# (代表字, 带调拼音, 评测词干, VTL 构型键)
+_NEW_INITIAL_SYLLABLES = [
+    ("爸", "bà", "ba4", "initial:b:closure"),
+    ("怕", "pà", "pa4", "initial:p:closure"),
+    ("妹", "mèi", "mei4", "initial:m"),
+    ("发", "fā", "fa1", "initial:f"),
+    ("地", "dì", "di4", "initial:d:closure"),
+    ("题", "tí", "ti2", "initial:t:closure"),
+    ("你", "nǐ", "ni3", "initial:n"),
+    ("路", "lù", "lu4", "initial:l"),
+    ("哥", "gē", "ge1", "initial:g:closure"),
+    ("课", "kè", "ke4", "initial:k:closure"),
+    ("花", "huā", "hua1", "initial:h"),
+    ("家", "jiā", "jia1", "initial:j:closure"),
+    ("七", "qī", "qi1", "initial:q:closure"),
+    ("星", "xīng", "xing1", "initial:x"),
+    ("纸", "zhǐ", "zhi3", "initial:zh:closure"),
+    ("茶", "chá", "cha2", "initial:ch:closure"),
+    ("书", "shū", "shu1", "initial:sh"),
+    ("日", "rì", "ri4", "initial:r"),
+    ("字", "zì", "zi4", "initial:z:closure"),
+    ("菜", "cài", "cai4", "initial:c:closure"),
+    ("四", "sì", "si4", "initial:s"),
+    ("一", "yī", "yi1", "initial:y"),
+    ("蛙", "wā", "wa1", "initial:w"),
+]
+
+# 韵母关的 VTL 构型键与构音动画（同全音素库 _PHONEME_FINAL_DEMO 口径：
+# 介音韵母取主元音阶段第 2 帧；er 无段间过渡不配动画；ong 用最小音节 hong）。
+_NEW_FINAL_VTL = {
+    "ie": ("final:ie:2", "ye"),
+    "üe": ("final:ve:2", "yue"),
+    "ui": ("final:uei:2", "wei"),
+    "iu": ("final:iou:2", "you"),
+    "er": ("final:er:1", None),
+    "un": ("final:uen:2", "wen"),
+    "ün": ("final:vn:1", "yun"),
+    "ong": ("final:ong:1", "hong"),
+}
+
+
+def _append_level_batch() -> tuple[list[dict], dict[str, tuple[str, str | None]]]:
+    """派生 L46–L88 关卡条目与各自的 VTL 构型条目（关卡 id 从 46 起连续编号）。"""
+    levels: list[dict] = []
+    vtl: dict[str, tuple[str, str | None]] = {}
+    order = 46
+    for target, char, stem, type_label, confusables, with_region in _NEW_FINALS:
+        level_id = f"L{order:02d}"
+        levels.append(_placeholder_final_level(
+            level_id, order, type_label, target, char, stem, confusables, with_region))
+        vtl[level_id] = _NEW_FINAL_VTL[target]
+        order += 1
+    for char, toned, stem, pose in _NEW_COMMON_SYLLABLES:
+        level_id = f"L{order:02d}"
+        levels.append(_placeholder_syllable_level(level_id, order, toned, char, stem))
+        vtl[level_id] = (pose, stem[:-1])
+        order += 1
+    for char, toned, stem, pose in _NEW_INITIAL_SYLLABLES:
+        level_id = f"L{order:02d}"
+        levels.append(_placeholder_syllable_level(level_id, order, toned, char, stem))
+        vtl[level_id] = (pose, stem[:-1])
+        order += 1
+    return levels, vtl
+
+
+_APPENDED_LEVELS, _APPENDED_VTL = _append_level_batch()
 
 LEVELS = [
     {
@@ -180,7 +438,7 @@ LEVELS = [
         "title": "单韵母 e",
         "tags": ["占位"],
         "skeletonPublic": True,
-        "confusables": [],
+        "confusables": ["L50"],
         "articulation": {
             "media": [],
         },
@@ -1891,7 +2149,7 @@ LEVELS = [
         "title": "鼻韵母 en",
         "tags": ["韵母", "鼻韵母", "前后鼻音"],
         "skeletonPublic": True,
-        "confusables": ["L37"],
+        "confusables": ["L37", "L51"],
         "articulation": {
             "media": [],
         },
@@ -1950,7 +2208,7 @@ LEVELS = [
         "title": "鼻韵母 eng",
         "tags": ["韵母", "鼻韵母", "前后鼻音"],
         "skeletonPublic": True,
-        "confusables": ["L36"],
+        "confusables": ["L36", "L53"],
         "articulation": {
             "media": [],
         },
@@ -2009,7 +2267,7 @@ LEVELS = [
         "title": "鼻韵母 in",
         "tags": ["韵母", "鼻韵母", "前鼻音"],
         "skeletonPublic": True,
-        "confusables": ["L39"],
+        "confusables": ["L39", "L52"],
         "articulation": {
             "media": [],
         },
@@ -2555,7 +2813,7 @@ LEVELS = [
         "title": "复韵母 ei",
         "tags": ["占位"],
         "skeletonPublic": True,
-        "confusables": ["L42"],
+        "confusables": ["L42", "L48"],
         "articulation": {
             "media": [],
         },
@@ -2671,7 +2929,7 @@ LEVELS = [
         "title": "复韵母 ou",
         "tags": ["占位"],
         "skeletonPublic": True,
-        "confusables": ["L44"],
+        "confusables": ["L44", "L49"],
         "articulation": {
             "media": [],
         },
@@ -2718,6 +2976,7 @@ LEVELS = [
         "license": "内部演示授权",
         "changeNote": "初版",
     },
+    *_APPENDED_LEVELS,
 ]
 
 # ---------------- 关卡 VTL 发音媒体注入（任务 05） ----------------
@@ -2726,7 +2985,7 @@ LEVELS = [
 # （单韵母取韵腹稳态帧，声母取成阻/稳态主构型），syllable 为 None 不配构音动画；
 # 鼻韵母关（L34–L39）与复韵母关（L42–L45）配韵腹构型剖面与整音节构音动画（与全音素库
 # _PHONEME_FINAL_DEMO 同口径，in/ing 用零声母拼写 yin/ying）；L30–L33 拼读关的同类条目
-# 已并入上方 MA_ARTICULATION，不在此表。
+# 已并入上方 MA_ARTICULATION，不在此表；追加层（L46–L88）的条目由派生段提供。
 _VTL_LEVEL_DEMO = {
     "L01": ("final:a:1", None),
     "L02": ("final:o:1", None),
@@ -2770,6 +3029,7 @@ _VTL_LEVEL_DEMO = {
     "L44": ("final:ao:1", "ao"),
     "L45": ("final:ou:1", "ou"),
 }
+_VTL_LEVEL_DEMO.update(_APPENDED_VTL)
 
 for _item in LEVELS:
     # VTL 条目已并入模板的关卡（ma 四关经 MA_ARTICULATION）不重复注入；

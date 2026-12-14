@@ -256,7 +256,7 @@ function optionFor(side: SideView) {
           autoresize
         />
         <div v-else-if="side.failed" class="side-placeholder">
-          波形读取不到，可能是音频已过期或网络中断；刷新页面可重试。送气段标注仍以后端时段为准。
+          波形读取不到，可能是音频已过期或网络中断；刷新页面可重试。
         </div>
         <div v-else class="side-placeholder loading">正在读取波形…</div>
       </div>

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-/** ProcessingStage：检查录音 / 评分中 / 分析曲线（FR-906 / D-19），含超时与重试说明 */
+/** ProcessingStage：检查录音 / 评分中 / 分析曲线（FR-906 / D-19） */
 import { computed } from 'vue'
 import { QSpinner } from 'quasar'
 
 const props = defineProps<{
   stage?: string | null
-  retryAfterMs?: number
 }>()
 
 const STAGE_LABELS: Record<string, string> = {
@@ -13,13 +12,9 @@ const STAGE_LABELS: Record<string, string> = {
   signal_check: '检查录音',
   scoring: '评分中',
   analyzing: '分析曲线',
-  finalizing: '整理结果',
 }
 
 const label = computed(() => (props.stage ? STAGE_LABELS[props.stage] ?? '处理中' : '处理中'))
-const retryHint = computed(() =>
-  props.retryAfterMs ? `约 ${Math.max(1, Math.round(props.retryAfterMs / 1000))} 秒后自动查询` : '稍后自动查询结果',
-)
 </script>
 
 <template>
@@ -27,8 +22,7 @@ const retryHint = computed(() =>
     <QSpinner class="stage-spinner" size="32px" color="primary" aria-hidden="true" />
     <div class="stage-text">
       <p class="stage-label">{{ label }}</p>
-      <p class="stage-sub">{{ retryHint }}；超过 30 秒会按失败处理，可重试。</p>
-      <p class="stage-sub muted">你可以离开本页，之后从「声音档案 / 本会话记录」回来看结果。</p>
+      <p class="stage-sub muted">结果会保留在声音档案</p>
     </div>
   </div>
 </template>

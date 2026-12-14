@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import datetime
 import hashlib
 import logging
@@ -74,13 +75,25 @@ class SubmitOutcome:
 
 
 def submit_recording(db: Session, *, user, audio_id: str, level_id: str,
-                     submission_id: str, request_id: str | None) -> SubmitOutcome:
+                     submission_id: str, request_id: str | None,
+                     follow_up_of: str | None = None) -> SubmitOutcome:
     """受理（D-19）：校验 → 幂等 → 建记录/重试 → 投递执行器。
 
     音域标定可跳过（D-20）：未标定时用默认成人参考范围受理。
+    followUpOf 为对照重录：上一条录音必须同用户同关、且大模型建议已就绪。
     """
     if not submission_id or len(submission_id) > 128:
         raise ApiError(422, "VALIDATION_ERROR", "submissionId 缺失或过长")
+
+    if follow_up_of is not None:
+        prev = db.get(RecordingRow, follow_up_of)
+        if (prev is None or prev.deleted_at is not None
+                or prev.user_id != user.id or prev.level_id != level_id):
+            raise ApiError(422, "VALIDATION_ERROR",
+                           "对照录音不存在、不可见或与当前关卡不一致")
+        prev_advice = db.get(PronunciationAdviceRow, follow_up_of)
+        if prev_advice is None or prev_advice.status != "ready":
+            raise ApiError(422, "VALIDATION_ERROR", "对照录音的大模型建议尚未就绪")
 
     audio = db.get(AudioRow, audio_id)
     if (audio is None or audio.deleted_at is not None
@@ -147,6 +160,7 @@ def submit_recording(db: Session, *, user, audio_id: str, level_id: str,
             deadline_at=now() + datetime.timedelta(seconds=config.HARD_DEADLINE_SECONDS),
             range_snapshot_id=snapshot.id,
             accepted_request_id=request_id, created_at=now(),
+            follow_up_of=follow_up_of,
         )
         db.add(rec)
     db.commit()
@@ -306,8 +320,11 @@ def run_pipeline(recording_id: str) -> None:
 
         set_stage("finalizing")
         if measured is not None:
-            from app.acoustics.pronunciation_figures import build_bundle
-            evidence = build_bundle(measured, goal=level.layer if level else "general")
+            from app.acoustics.pronunciation_figures import build_bundle, target_kinds
+            # 图像按关卡目标声音类型挑选（P01 总览常驻 + 类别图），页面图库与模型输入同源
+            evidence = build_bundle(measured, kinds=target_kinds(
+                measured, level.target_sound if level else None,
+                level.layer if level else "general"))
         else:
             evidence = {"status": "unavailable", "reason": evidence_error, "images": []}
         result = {
@@ -331,9 +348,14 @@ def run_pipeline(recording_id: str) -> None:
             target_sound=level.target_sound if level else None,
             dialect=dialect, formants=formants_report, curve=curve,
         )
+        previous = _load_previous_round(db, rec) if rec.follow_up_of else None
         material = None
         if advice is not None and measured is not None:
-            material = pronunciation_advice.build_material(advice, measured)
+            figures = evidence["images"]
+            material = pronunciation_advice.build_material(advice, measured, figures,
+                                                           previous=previous)
+            # 页面图库改为实际发送清单（面板在前、类别图在后），下载材料与输入严格同源
+            evidence["images"] = pronunciation_advice.image_entries(material)
             evidence["llm_input"] = pronunciation_advice.input_payload(material)
         if pronunciation_advice.high_score(score):
             # 高分：整体已达标，不再调用大模型（话术与建议一并跳过）
@@ -346,7 +368,8 @@ def run_pipeline(recording_id: str) -> None:
             "provider": _provider_payload(prov), "reading": reading,
         })
         if completed and material is not None:
-            pronunciation_advice.enqueue(recording_id, advice, material, path)
+            pronunciation_advice.enqueue(recording_id, advice, material, path,
+                                         previous=previous)
     except Exception:
         # 自家分析/规则/写库代码的崩溃不伪装成评分服务故障：INTERNAL_ERROR(500)。
         # Provider 调用已在 scoring 阶段内联捕获，此处理论上只见内部异常
@@ -356,6 +379,41 @@ def run_pipeline(recording_id: str) -> None:
         db.close()
 
 
+def _load_previous_round(db: Session, rec: RecordingRow) -> "pronunciation_advice.PreviousRound | None":
+    """对照重录的上一轮材料：上一条录音的 llm_input 快照（context + 面板图像）
+    与建议行的回复摘要。
+
+    快照缺失/不可见/建议未就绪时返回 None，本次建议按首轮降级——对照重录
+    只改输入材料，不单独报错。
+    """
+    prev = db.get(RecordingRow, rec.follow_up_of)
+    if prev is None or prev.deleted_at is not None or prev.level_id != rec.level_id:
+        return None
+    result = JSONText.load(prev.result_payload) if prev.result_payload else None
+    llm_input = ((result or {}).get("pronunciationEvidence") or {}).get("llm_input") or {}
+    context = llm_input.get("context")
+    if not isinstance(context, dict):
+        return None
+    image = None
+    data_url = (llm_input.get("image") or {}).get("data_url")
+    if isinstance(data_url, str) and data_url.startswith("data:image/png;base64,"):
+        try:
+            image = base64.b64decode(data_url.removeprefix("data:image/png;base64,"),
+                                     validate=True)
+        except ValueError:
+            image = None
+    reply = None
+    advice_row = db.get(PronunciationAdviceRow, prev.id)
+    if advice_row is not None and advice_row.status == "ready":
+        keep = ("index", "text", "pinyin", "part", "status", "analysis",
+                "nextAction", "reasonCode")
+        items = [{k: item[k] for k in keep if k in item}
+                 for item in JSONText.load(advice_row.items, []) if isinstance(item, dict)]
+        script = JSONText.load(advice_row.script, [])
+        reply = {"items": items, "script": script or None}
+    return pronunciation_advice.PreviousRound(prev.id, context, image, reply)
+
+
 def _formants_report(db: Session, level: LevelRow | None, content: dict,
                      measured: "Analysis | None") -> tuple[dict, float | None]:
     """韵母关共振峰对比（FR-1005）。
@@ -363,9 +421,10 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
     单韵母关与鼻韵母关：学习者稳态中点 z 值 vs 参考发音人置信区（鼻韵母关的
     参考区为评测拼音主元音口径，见 content 侧 compute_standard_curve），
     比较发生在个人元音空间 z 空间（参考侧有协方差时为马氏距离，否则为欧氏距离）。
-    复合韵母关：元音正中点是滑动过渡区，稳态参考区与单点语义均不成立，
-    改按轨迹下发——用户侧为韵母区间 11 点等时采样（个人锚点 z 空间），
-    参考侧为示范发音人基线轨迹（参考 z 空间），不下发单点与偏差。
+    复合韵母关（二合/三合，如 ai/ao/ui/iu）：元音正中点是滑动过渡区，稳态参考区
+    与单点语义均不成立，改按轨迹下发——用户侧为韵母区间 11 点等时采样
+    （个人锚点 z 空间），参考侧为示范发音人基线轨迹（参考 z 空间），
+    不下发单点与偏差。
 
     条件齐备（allowedMetrics 含 formants、关卡预计算了参考侧、测量可靠且
     已完成个人元音空间标定）时返回 ok 报告；否则返回 not_available 并注明
@@ -374,7 +433,7 @@ def _formants_report(db: Session, level: LevelRow | None, content: dict,
     from app.acoustics.imagery.common import final_type
 
     det = content.get("detection") or {}
-    compound = final_type(str(content.get("targetSound") or "")) == "diphthong"
+    compound = final_type(str(content.get("targetSound") or "")) in ("diphthong", "triphthong")
     region = None
     reference_trajectory = None
     if level is not None and "formants" in set(det.get("allowedMetrics", ["score"])):

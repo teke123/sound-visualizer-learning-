@@ -59,8 +59,8 @@ const CODE_COPY: Record<string, ErrorCopy> = {
     hint: '本关内容刚刚更新，请刷新任务后按新内容重录。',
   },
   IDEMPOTENCY_CONFLICT: {
-    title: '提交记录冲突',
-    hint: '检测到重复提交，已为你生成新的提交标识，请重新提交一次。',
+    title: '提交未完成',
+    hint: '请再点一次提交。',
   },
   USERNAME_TAKEN: { title: '用户名已被使用', hint: '请换一个用户名。' },
   FILE_TOO_LARGE: { title: '录音过长', hint: '录音超出大小限制，请缩短时长重新录制。' },
@@ -71,7 +71,7 @@ const CODE_COPY: Record<string, ErrorCopy> = {
   TIMEOUT: { title: '处理超时', hint: '在当前页面可直接重试本次提交；离开后请重新录音。' },
   INTERNAL_ERROR: { title: '服务开小差了', hint: '请重试；若持续失败请通过页面下方反馈告诉我们。' },
   VALIDATION_ERROR: { title: '请求有误', hint: '请检查输入后重试。' },
-  CSRF_FAILED: { title: '请求来源校验失败', hint: '请刷新页面后重试。' },
+  CSRF_FAILED: { title: '页面已过期', hint: '请刷新页面后重试。' },
 }
 
 const STATUS_COPY: Record<number, ErrorCopy> = {
@@ -104,16 +104,10 @@ export function errorCopy(error: unknown): ErrorCopy {
   return STATUS_COPY[error.status] ?? CODE_COPY.INTERNAL_ERROR!
 }
 
-/** requestId 展示（NFR-19 可追溯） */
-export function requestIdOf(error: unknown): string | undefined {
-  return error instanceof ApiError ? error.requestId : undefined
-}
-
 /** 页面级状态文案 + 错误映射（composable 形态，保持与文档命名一致） */
 export function usePageCopy() {
   return {
     state: PAGE_STATE_COPY,
     errorCopy,
-    requestIdOf,
   }
 }

@@ -169,6 +169,7 @@ onBeforeUnmount(() => recorder.release())
       :media-resolver="mediaUrl"
       :has-result="Boolean(activeRecordingId)"
       :range-hz="realtimeRangeHz"
+      :page-scroll="Boolean(level.quizzes?.length)"
     >
       <template #assessment>
         <RecorderPanel

@@ -1,8 +1,8 @@
 ﻿<script setup lang="ts">
 /**
  * LayerMap：P03 闯关定位图（FR-401/402/404，FD-13）。
- * 分层按关卡数据生成（单韵母 → 声母 → 拼读 → 鼻韵母），有几层数据渲染几层；
- * 已开放可点进；骨架仅身份 + 「未开放」；
+ * 分层按关卡数据生成（单韵母 → 声母 → 拼读 → 韵母），有几层数据渲染几层；
+ * 已开放可点进（仅完成标记），骨架仅身份 + 「未开放」；
  * 不承载专业说明与 IPA；完成标记来自进度门面。
  */
 import { computed } from 'vue'
@@ -26,11 +26,11 @@ interface MapNode {
   completed: boolean
 }
 
-const LAYER_META: Record<string, { name: string; desc: string }> = {
-  vowel: { name: '单韵母', desc: '先把嘴巴和舌头的固定姿势练稳' },
-  initial: { name: '声母', desc: '再看气从哪里出、舌头挡在哪儿' },
-  syllable: { name: '拼读', desc: '最后把声母和韵母连起来读' },
-  final: { name: '鼻韵母', desc: '前鼻音 an / en 与后鼻音 ang / eng' },
+const LAYER_META: Record<string, { name: string }> = {
+  vowel: { name: '单韵母' },
+  initial: { name: '声母' },
+  syllable: { name: '拼读' },
+  final: { name: '韵母' },
 }
 
 const LAYER_ORDER = ['vowel', 'initial', 'syllable', 'final']
@@ -45,7 +45,7 @@ const layers = computed(() => {
   })
 
   return keys.map((key, index) => {
-    const meta = LAYER_META[key] ?? { name: key, desc: '' }
+    const meta = LAYER_META[key] ?? { name: key }
     const published: MapNode[] = [...props.levels]
       .filter((level) => String(level.layer) === key)
       .sort((a, b) => a.order - b.order)
@@ -67,7 +67,7 @@ const layers = computed(() => {
         completed: false,
       }))
     const nodes = [...published, ...skeleton].sort((a, b) => a.order - b.order)
-    return { key, index, ...meta, nodes, openCount: published.length }
+    return { key, index, ...meta, nodes }
   })
 })
 </script>
@@ -83,9 +83,7 @@ const layers = computed(() => {
       <header class="layer-head">
         <span class="vs-tag">第 {{ index + 1 }} 层</span>
         <h2>{{ layer.name }}</h2>
-        <span class="layer-range">已开放 {{ layer.openCount }} 个音</span>
       </header>
-      <p class="layer-desc">{{ layer.desc }}</p>
       <div class="layer-nodes">
         <template v-for="node in layer.nodes" :key="node.id">
           <RouterLink
@@ -96,9 +94,9 @@ const layers = computed(() => {
             :aria-label="`${node.label}${node.completed ? '（已完成）' : ''}`"
           >
             <span class="node-sound">{{ node.label }}</span>
-            <small>
-              <AppIcon v-if="node.completed" name="check" size="sm" />
-              {{ node.completed ? '已完成' : '能录音' }}
+            <small v-if="node.completed">
+              <AppIcon name="check" size="sm" />
+              已完成
             </small>
           </RouterLink>
           <span v-else class="node locked" aria-label="未开放">
@@ -134,15 +132,6 @@ const layers = computed(() => {
     font-weight: 900
     letter-spacing: -0.3px
     margin: 0
-
-.layer-range
-  font-size: 12px
-  color: var(--vs-mute)
-
-.layer-desc
-  margin: 6px 0 0
-  font-size: 13px
-  color: var(--vs-sub)
 
 .layer-nodes
   display: flex

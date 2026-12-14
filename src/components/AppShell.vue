@@ -11,20 +11,19 @@ const route = useRoute()
 interface RailItem {
   to: string
   label: string
-  desc: string
   icon: string
 }
 
 const studyItems: RailItem[] = [
-  { to: '/', label: '首页', desc: '面板与快捷入口', icon: 'home' },
-  { to: '/map', label: '发音地图', desc: '单韵母 / 声母 / 拼读', icon: 'map' },
-  { to: '/library', label: '发音库', desc: '按声母 / 韵母分册', icon: 'book' },
+  { to: '/', label: '首页', icon: 'home' },
+  { to: '/map', label: '发音地图', icon: 'map' },
+  { to: '/library', label: '发音库', icon: 'book' },
 ]
 
 const toolItems: RailItem[] = [
-  { to: '/principles', label: '专业资料', desc: '发音原理与依据', icon: 'doc' },
-  { to: '/archive', label: '声音档案', desc: '练过的关与录音', icon: 'folder' },
-  { to: '/account', label: '账号', desc: '资料、音域与数据', icon: 'user' },
+  { to: '/principles', label: '专业资料', icon: 'doc' },
+  { to: '/archive', label: '声音档案', icon: 'folder' },
+  { to: '/account', label: '账号', icon: 'user' },
 ]
 
 const railHidden = ref(false)
@@ -100,7 +99,7 @@ onBeforeUnmount(() => {
         @click="closeMobile"
       >
         <span class="ic"><AppIcon :name="item.icon" size="sm" /></span>
-        <span class="tx"><b>{{ item.label }}</b><small>{{ item.desc }}</small></span>
+        <span class="tx"><b>{{ item.label }}</b></span>
       </RouterLink>
 
       <p class="rail-sec">家长与检测</p>
@@ -113,7 +112,7 @@ onBeforeUnmount(() => {
         @click="closeMobile"
       >
         <span class="ic"><AppIcon :name="item.icon" size="sm" /></span>
-        <span class="tx"><b>{{ item.label }}</b><small>{{ item.desc }}</small></span>
+        <span class="tx"><b>{{ item.label }}</b></span>
       </RouterLink>
     </aside>
 
@@ -170,7 +169,6 @@ onBeforeUnmount(() => {
   border-radius: 22px
   border: 1px solid rgba(255, 255, 255, 0.22)
   overflow-y: auto
-  overscroll-behavior: contain
   box-shadow: 0 28px 64px rgba(10, 45, 80, 0.26), 0 6px 18px rgba(10, 45, 80, 0.12)
   transition: transform 0.42s var(--vs-ease), opacity 0.3s var(--vs-ease)
 
@@ -273,12 +271,6 @@ onBeforeUnmount(() => {
   font-size: 13px
   font-weight: 600
   color: #fff
-
-.ritem small
-  display: block
-  font-size: 10.5px
-  color: rgba(255, 255, 255, 0.88)
-  margin-top: 1px
   white-space: nowrap
   overflow: hidden
   text-overflow: ellipsis
@@ -296,9 +288,6 @@ onBeforeUnmount(() => {
 
 .ritem.on b
   color: #0f63a8
-
-.ritem.on small
-  color: #4a87b2
 
 .ritem.on .ic
   background: rgba(30, 147, 232, 0.12)
@@ -374,6 +363,9 @@ onBeforeUnmount(() => {
     transform: translateX(calc(-100% - 30px))
     opacity: 0
     pointer-events: none
+    /* 抽屉打开时滚动到底不带动背景页面；桌面导航无此需求
+       （contain 在内容不溢出时会吞掉滚轮，形成左侧死区） */
+    overscroll-behavior: contain
 
   .mobile-open .rail
     transform: translateX(0)

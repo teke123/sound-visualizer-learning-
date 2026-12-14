@@ -545,7 +545,7 @@ const ariaLabel = computed(() =>
     <canvas ref="canvasEl" role="img" :aria-label="ariaLabel" />
     <p class="rt-vs-note">
       {{ spaceInfo.note }}
-      <span v-if="nearest" class="rt-vs-near">最近元音 {{ nearest.label }} · 偏差 {{ nearest.distSigma.toFixed(1) }}σ</span>
+      <span v-if="nearest" class="rt-vs-near">最近元音 {{ nearest.label }}</span>
     </p>
   </div>
 </template>

@@ -8,8 +8,8 @@
  * - 全部说话人 token 淡色小点（锚点 z 空间）；
  * - 每个简单元音模板点的 67% 置信椭圆（说话人间协方差）+ 质心 IPA 标签
  *   （relaxLabels 防碰撞）；
- * - highlightFinal（语料韵母键）：单韵母画该元音全部 token 的合并凸包
- *   （附 σ² 面积标注）；复合韵母画各说话人的动态轨迹（渐显折线 + 终点箭头）；
+ * - highlightFinal（语料韵母键）：单韵母画该元音全部 token 的合并凸包；
+ *   复合韵母画各说话人的动态轨迹（渐显折线 + 终点箭头）；
  * - referenceTrajectory / userTrajectory（复合韵母关）：参考发音人基线轨迹
  *   （蓝色）与本次录音的韵母区间等时轨迹（品牌红），同为渐显折线 + 终点箭头，
  *   起终点叠白晕圆点；测量缺失帧断线不插值；
@@ -411,11 +411,7 @@ function drawHighlight(
       ctx.fillStyle = COLOR.target
       ctx.font = '11px system-ui, sans-serif'
       ctx.textAlign = 'left'
-      ctx.fillText(
-        `目标音 ${display} · 说话人凸包 · 面积 ${polygonArea(hull).toFixed(1)} σ²`,
-        plot.left + 8,
-        plot.top + 14,
-      )
+      ctx.fillText(`目标音 ${display} · 参考说话人发音范围`, plot.left + 8, plot.top + 14)
     }
   } else if (isCompoundVowel(finalKey)) {
     for (const speaker of file.value?.speakers ?? []) {
@@ -427,7 +423,7 @@ function drawHighlight(
     ctx.fillStyle = COLOR.target
     ctx.font = '11px system-ui, sans-serif'
     ctx.textAlign = 'left'
-    ctx.fillText(`目标音 ${display} · 复合韵母滑动轨迹（按说话人）`, plot.left + 8, plot.top + 14)
+    ctx.fillText(`目标音 ${display} · 参考说话人滑动轨迹`, plot.left + 8, plot.top + 14)
   }
   ctx.restore()
 }
@@ -617,7 +613,7 @@ watch(
 
 <template>
   <div ref="wrapEl" class="lobanov-wrap">
-    <canvas ref="canvasEl" role="img" aria-label="参考说话人元音空间（Lobanov 归一化）"></canvas>
+    <canvas ref="canvasEl" role="img" aria-label="参考说话人元音空间"></canvas>
   </div>
 </template>
 

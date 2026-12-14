@@ -29,11 +29,7 @@ const visiblePairs = computed<PairView[]>(() =>
 
 <template>
   <section class="confusable-pairs" aria-label="音素对比">
-    <div class="pair-head">
-      <h2>容易混的音，并排比一比</h2>
-      <p class="vs-note">两边都已经开放的音，才可以并排听示范。</p>
-    </div>
-    <div v-if="visiblePairs.length === 0" class="pair-empty">暂无可比较的音素对（需双方都已开放）</div>
+    <div v-if="visiblePairs.length === 0" class="pair-empty">暂无可比较的音素对</div>
     <ul v-else class="pair-list">
       <li v-for="item in visiblePairs" :key="item.pair.a" class="pair-item">
         <div class="pair-sounds">
@@ -41,7 +37,6 @@ const visiblePairs = computed<PairView[]>(() =>
           <span class="pair-vs">vs</span>
           <span class="pair-sound">{{ item.b!.targetSound }}</span>
         </div>
-        <div class="pair-names">{{ item.a!.title }} · {{ item.b!.title }}</div>
         <button type="button" class="vs-btn vs-btn--ghost vs-btn--small" @click="emit('compare', item.pair)">
           <AppIcon name="scale" size="sm" />并排比较
         </button>
@@ -51,17 +46,6 @@ const visiblePairs = computed<PairView[]>(() =>
 </template>
 
 <style scoped lang="sass">
-.pair-head
-  margin-bottom: 12px
-  h2
-    font-size: 20px
-    font-weight: 800
-    letter-spacing: -0.3px
-    margin: 0 0 4px
-    display: flex
-    align-items: center
-    gap: 8px
-
 .pair-empty
   color: var(--vs-mute)
   font-size: 14px
@@ -105,11 +89,6 @@ const visiblePairs = computed<PairView[]>(() =>
 .pair-vs
   font-size: 12px
   color: var(--vs-mute)
-
-.pair-names
-  font-size: 12px
-  color: var(--vs-mute)
-  text-align: center
 
 .pair-item .vs-btn
   margin-top: 4px

@@ -18,6 +18,7 @@ from app.content_seed_data import (
     LEVELS,
     MA_ARTICULATION,
     PHONEME_ARTICULATION_MEDIA,
+    _VTL_LEVEL_DEMO,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -46,9 +47,10 @@ def _collect_media(entry: dict) -> list[dict]:
     return entry.get("articulation", {}).get("media", [])
 
 
-# 配构音动画的关卡：ma 拼读四关（经 MA_ARTICULATION）、鼻韵母六关与复韵母四关（经 _VTL_LEVEL_DEMO）
-_LEVELS_WITH_SEQUENCE = ("L30", "L31", "L32", "L33", "L34", "L35", "L36", "L37", "L38", "L39",
-                         "L42", "L43", "L44", "L45")
+# 配构音动画的关卡：ma 拼读四关（经 MA_ARTICULATION）+ 注入表里配了音节的关
+# （鼻韵母/复韵母/韵母补全关与常用音节拼读关；er 等无零声母音节的韵母只配剖面）
+_LEVELS_WITH_SEQUENCE = frozenset({"L30", "L31", "L32", "L33"} | {
+    level_id for level_id, (_pose, syllable) in _VTL_LEVEL_DEMO.items() if syllable})
 
 
 @pytest.mark.parametrize("level", LEVELS, ids=lambda lv: lv["id"])

@@ -38,7 +38,7 @@ const resolvedPoseKey = computed(() => props.poseKey ?? poseKeyFromMediaId(props
 onMounted(async () => {
   if (!resolvedPoseKey.value) {
     status.value = 'error'
-    errorMessage.value = '未指定构型键（媒体条目 mediaId 需为 vtl-pose:<构型键> 载荷）'
+    errorMessage.value = '声道剖面数据不可用'
     return
   }
   try {

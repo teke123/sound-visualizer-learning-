@@ -27,12 +27,16 @@ const props = withDefaults(
   defineProps<{
     level: LevelDetail
     mediaResolver: (mediaId: string) => string
-    /** 页内检测结果是否已产生（提交成功后置真）：控制「本次检测结果」区显隐 */
+    /** 页内检测结果是否已产生（提交成功后置真）：控制「检测结果」区显隐 */
     hasResult?: boolean
     /** 个人参考音域（已标定时传入）：目标调型卡的五度→Hz 标注按个人音域换算 */
     rangeHz?: PitchRangeHz | null
+    /** 页面滚动模式（如带小测的关卡，桌面端整页随文档滚动）：
+     *  两栏不再是内部滚动容器——若保留 overflow-y: auto + overscroll-behavior: contain，
+     *  内容不溢出时滚轮会被滚动容器吞掉、不向文档链式传递，整页滚不动 */
+    pageScroll?: boolean
   }>(),
-  { hasResult: false, rangeHz: null },
+  { hasResult: false, rangeHz: null, pageScroll: false },
 )
 
 /** 关卡 → 音系单元格（IPA 徽章与语音学特征标签的兜底数据源，§5.1） */
@@ -94,7 +98,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article class="level-view" :style="cssVars">
+  <article class="level-view" :class="{ 'page-scroll': pageScroll }" :style="cssVars">
     <!-- 关卡头部：类型 / 拼音 / IPA；冻结于页面顶部，滚动可见 -->
     <header ref="headerEl" class="level-header">
       <div class="level-identity">
@@ -124,11 +128,11 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- 参考说话人元音空间（Lobanov 归一化）：6 发音人语料的锚点 z 空间，本关目标韵母高亮 -->
-      <section id="vowel-space-lobanov" class="level-section sec-vowel-lobanov" aria-label="参考说话人元音空间（Lobanov 归一化）">
-        <h2>参考说话人元音空间（Lobanov 归一化）</h2>
+      <section id="vowel-space-lobanov" class="level-section sec-vowel-lobanov" aria-label="参考说话人元音空间">
+        <h2>参考说话人元音空间</h2>
         <p class="lobanov-note">
-          六位发音人的语料按个人锚点归一化后合并：淡色小点为各发音人录音，椭圆为每个元音的
-          67% 置信范围；完成个人标定后，你的发音位置可直接画在同一坐标系里比较。
+          淡色小点为六位发音人的录音，椭圆为每个元音的主要分布范围；
+          完成个人标定后，你的发音位置可直接画在同一坐标系里比较。
         </p>
         <LobanovVowelSpace :highlight-final="corpusFinal" :height="300" />
       </section>
@@ -157,14 +161,13 @@ onBeforeUnmount(() => {
         <slot name="assessment" />
       </section>
 
-      <!-- 3 本次检测结果（docs §3.2 页内闭环）：提交成功后才出现，由页面挂载 result 区 -->
+      <!-- 3 检测结果（docs §3.2 页内闭环）：提交成功后才出现，由页面挂载 result 区 -->
       <section
         v-if="$slots.result && hasResult"
         id="result"
         class="level-section sec-result"
-        aria-label="本次检测结果"
+        aria-label="检测结果"
       >
-        <h2>本次检测结果</h2>
         <slot name="result" />
       </section>
     </main>
@@ -337,4 +340,11 @@ onBeforeUnmount(() => {
     overflow-y: auto
     padding-right: 8px
     overscroll-behavior: contain
+
+  /* 页面滚动模式（带小测的关卡，整页随文档滚动）：两栏不再是内部滚动容器，
+     滚轮直接驱动文档滚动（否则不可滚动的滚动容器 + contain 会吞掉整页滚轮） */
+  .level-view.page-scroll .level-aside,
+  .level-view.page-scroll .level-main
+    overflow-y: visible
+    overscroll-behavior: auto
 </style>

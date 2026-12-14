@@ -25,7 +25,7 @@ import { isCompoundVowel } from '@/data/corpus'
 import QualityVerdict from './QualityVerdict.vue'
 import ScoreCard from './ScoreCard.vue'
 import PhenomenaList from './PhenomenaList.vue'
-import FeedbackScriptCompare from './FeedbackScriptCompare.vue'
+import FeedbackScriptCard from './FeedbackScriptCard.vue'
 import LobanovVowelSpace from '@/components/LobanovVowelSpace.vue'
 import FormantTrajectorySection from './FormantTrajectorySection.vue'
 
@@ -49,6 +49,9 @@ const props = defineProps<{
   /** 目标声调（轨迹参考曲线按 韵母+声调 取用） */
   trajectoryTone?: number
 }>()
+
+/** 对照重录入口（建议区「对照上一轮重录」）：转发给宿主页决定去向 */
+const emit = defineEmits<{ (e: 'retake'): void }>()
 
 /* Lobanov 元音空间的用户点：个人锚点口径 z 分数（F2 z 横轴、F1 z 纵轴）；
    raw.f1Mean / f2Mean 作 Hz 附注。无 ok 数据时不画用户点。
@@ -182,12 +185,11 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 元音空间（Lobanov 归一化）：参考说话人语料 + 本次位置/轨迹（个人锚点口径 z 分数） -->
-  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-vowel" aria-label="元音空间（Lobanov 归一化）">
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-vowel" aria-label="元音空间">
     <QCardSection>
-      <component :is="headingLevel ?? 'h2'">元音空间（Lobanov 归一化）</component>
+      <component :is="headingLevel ?? 'h2'">元音空间</component>
       <p class="curve-note">
-        参考说话人语料按个人锚点归一化：淡色小点为各发音人录音，椭圆为每个元音的 67% 置信范围，
-        橙色点为本次录音的位置（横轴 F2 z、纵轴 F1 z，与参考系同域可直接比较）。
+        淡色小点为各发音人录音，椭圆为每个元音的主要分布范围，橙色点为本次录音的位置，可直接与参考范围比较。
         <template v-if="userTrajectory">
           复合韵母看滑动轨迹：红色折线为本次发音（圆点为起止点，箭头指向收尾元音），
           蓝色折线为示范发音人的基线轨迹，彩色细线为语料各说话人的轨迹。
@@ -205,9 +207,9 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
 
   <!-- 共振峰轨迹（Lobanov 归一化）：后端轨迹帧 vs 语料参考带（数据由分区组件自取） -->
-  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-track" aria-label="共振峰轨迹（Lobanov 归一化）">
+  <QCard v-if="trajectoryVowel" flat bordered class="result-section chart-track" aria-label="共振峰轨迹">
     <QCardSection>
-      <component :is="headingLevel ?? 'h2'">共振峰轨迹（Lobanov 归一化）</component>
+      <component :is="headingLevel ?? 'h2'">共振峰轨迹</component>
       <p class="curve-note">本次发音各共振峰随时间的变化（蓝色带为参考说话人的均值 ± 1 个标准差范围）。</p>
       <FormantTrajectorySection
         :audio-id="audioId"
@@ -247,10 +249,10 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
   </QCard>
   </div>
 
-  <!-- 现象与统一反馈卡（AC01）：规则模板与大模型产出（话术+按音节建议）两栏并排，卡片底部为发音证据区 -->
+  <!-- 现象与统一反馈卡（AC01）：四步话术 + 按音节发音建议，卡片底部为发音证据区 -->
   <PhenomenaList v-if="result.phenomena" :phenomena="result.phenomena" />
 
-  <FeedbackScriptCompare
+  <FeedbackScriptCard
     v-if="result.fourSteps"
     :rule-steps="result.fourSteps"
     :llm-steps="llmSteps"
@@ -258,6 +260,9 @@ watch([() => props.recordingId, visibility, () => llmStatus.value], ([id, docSta
     :advice="advice"
     :evidence="result.pronunciationEvidence"
     :heading-level="headingLevel ?? 'h2'"
+    :recording-id="recordingId"
+    :level-id="result.levelId"
+    @retake="emit('retake')"
   />
 </template>
 

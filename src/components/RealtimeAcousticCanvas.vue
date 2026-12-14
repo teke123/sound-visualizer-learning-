@@ -278,9 +278,9 @@ function startAnalysis(): void {
       currentHz.value = frame.f0Hz
       centroidLabel.value =
         frame.kind === 'unvoicedNoise' && frame.centroidHz && frame.centroidHz > 5000
-          ? `摩擦偏高频 ≈${(frame.centroidHz / 1000).toFixed(1)}kHz（接近平舌）`
+          ? '摩擦偏高频，接近平舌'
           : frame.kind === 'unvoicedNoise' && frame.centroidHz
-            ? `摩擦偏中低频 ≈${(frame.centroidHz / 1000).toFixed(1)}kHz（接近翘舌）`
+            ? '摩擦偏中低频，接近翘舌'
             : null
     }
   }
@@ -562,7 +562,8 @@ const ariaLabel = computed(() => {
 
 <template>
   <div ref="wrapEl" class="rt-wrap">
-    <div class="rt-header">
+    <!-- 音量视图（标定短文）：不显示实时提示胶囊，只留波形 -->
+    <div v-if="focus !== 'volume'" class="rt-header">
       <span class="rt-pill" :class="`vol-${volumeLevel}`">● {{ volumeText }}</span>
       <span v-if="focus === 'pitch'" class="rt-pill pitch">
         当前音高 <strong>{{ currentHz !== null ? `${Math.round(currentHz)} Hz` : '—' }}</strong>
@@ -584,7 +585,7 @@ const ariaLabel = computed(() => {
       :height="320"
     />
     <canvas v-else ref="canvasEl" class="rt-canvas" :aria-label="ariaLabel"></canvas>
-    <p v-if="!active" class="rt-frozen-hint">已定格刚才的整段轨迹：点「试听」可见游标回放，不满意直接重录。</p>
+    <p v-if="!active && focus !== 'volume'" class="rt-frozen-hint">已定格刚才的整段轨迹：点「试听」可见游标回放，不满意直接重录。</p>
   </div>
 </template>
 

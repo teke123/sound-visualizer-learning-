@@ -5,7 +5,7 @@
  */
 import { ref, watch } from 'vue'
 import { QBtn } from 'quasar'
-import { ApiError, audioF0Url, audioFormantsPngUrl, audioFormantsUrl, detectionApi } from '@/api'
+import { audioF0Url, audioFormantsPngUrl, audioFormantsUrl, detectionApi } from '@/api'
 import type { F0Response, FormantsResponse } from '@/api'
 
 const props = defineProps<{ audioId: string }>()
@@ -46,17 +46,16 @@ function hzSummary(): string {
   const min = Math.min(...values)
   const max = Math.max(...values)
   const avg = values.reduce((sum, v) => sum + v, 0) / values.length
-  return `F0 范围 ${min.toFixed(0)}–${max.toFixed(0)} Hz，均值 ${avg.toFixed(0)} Hz（hop ${f0.value.hopMs}ms，算法 ${f0.value.algorithmVersion}）`
+  return `F0 范围 ${min.toFixed(0)}–${max.toFixed(0)} Hz，均值 ${avg.toFixed(0)} Hz`
 }
 
 const formantsPng = () => audioFormantsPngUrl(props.audioId)
-const isApiError = (e: unknown) => e instanceof ApiError
 </script>
 
 <template>
   <section class="acoustic-detail" aria-label="原始声学特征（选看）">
     <QBtn flat no-caps class="ac-toggle" :aria-expanded="expanded" @click="expanded = !expanded">
-      {{ expanded ? '收起原始声学数据' : '展开原始声学数据（选看，原始 F0 / 共振峰）' }}
+      {{ expanded ? '收起原始声学数据' : '展开原始声学数据' }}
     </QBtn>
     <div v-if="expanded" class="ac-body">
       <p v-if="loading" class="ac-loading">读取中…</p>
@@ -69,9 +68,7 @@ const isApiError = (e: unknown) => e instanceof ApiError
         <h4>原始共振峰</h4>
         <img :src="formantsPng()" alt="共振峰散点图" loading="lazy" class="ac-png" />
       </template>
-      <p v-if="error && !f0" class="ac-error">
-        原始数据读取失败{{ isApiError(error) && error.requestId ? `（requestId：${error.requestId}）` : '' }}。
-      </p>
+      <p v-if="error && !f0" class="ac-error">原始数据读取失败。</p>
     </div>
   </section>
 </template>

@@ -49,11 +49,14 @@ def _recording_json(a):
 
 
 def build_bundle(learner: measure.Analysis, reference: measure.Analysis | None = None, *,
-                 goal="general", all_figures=False) -> dict:
+                 goal="general", all_figures=False, kinds: list[str] | None = None) -> dict:
     measurements = {"metadata": metadata(), "learner": _recording_json(learner),
                     "reference": _recording_json(reference) if reference else None,
                     "comparison": compare(learner, reference)}
-    kinds = None if all_figures else select_kinds(learner, goal)
+    if all_figures:
+        kinds = None                    # 全部适用图
+    elif kinds is None:
+        kinds = select_kinds(learner, goal)
     images = render(learner, reference, kinds=kinds)
     result = {"status": "ready", "measurements": measurements,
               "images": [{"name": name, "mime_type": "image/png",

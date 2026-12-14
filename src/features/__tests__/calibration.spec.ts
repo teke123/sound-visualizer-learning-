@@ -42,7 +42,7 @@ vi.mock('@/api', () => ({
   identityApi: { context: contextMock },
 }))
 
-import { CONSISTENCY_THRESHOLD_TEXT, liveReadingOf, useCalibration } from '../calibration'
+import { liveReadingOf, useCalibration } from '../calibration'
 import { useContextStore } from '@/stores/context'
 import { useRecorderStore } from '@/stores/recorder'
 import type { RealtimeTrackFrame } from '@/workers/vowelTracking.worker'
@@ -117,11 +117,6 @@ describe('useCalibration：实时读数换算与常量', () => {
     const frame = { t: 0, f1Hz: 300, f2Hz: 2200, f3Hz: null, f4Hz: null, clarity: 0.6, rms: 0 } as RealtimeTrackFrame
     expect(liveReadingOf(frame).rmsDb).toBe(-120)
     expect(liveReadingOf(frame).f4).toBeNull()
-  })
-
-  it('阈值文案：与后端决断阈值一致（F1 15% / F2 10%）', () => {
-    expect(CONSISTENCY_THRESHOLD_TEXT).toContain('15%')
-    expect(CONSISTENCY_THRESHOLD_TEXT).toContain('10%')
   })
 })
 

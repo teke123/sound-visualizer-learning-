@@ -10,6 +10,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { audioFileUrl } from '@/api'
 import { useRecordingResult } from '@/features/result'
+import { setRetakeContext } from '@/features/retakeContext'
 import { usePlayerStore } from '@/stores/player'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ProcessingStage from './ProcessingStage.vue'
@@ -53,6 +54,13 @@ function playRecording() {
   if (!audioId) return
   void player.play({ key: playbackKey.value, url: audioFileUrl(audioId), label: '本次录音' })
 }
+
+/** 对照上一轮重录（建议区入口）：写一次性标记后走页内重录，提交时携带 followUpOf */
+function onRetake() {
+  if (!props.recordingId || !props.levelId) return
+  setRetakeContext({ recordingId: props.recordingId, levelId: props.levelId })
+  emit('reRecord')
+}
 </script>
 
 <template>
@@ -83,6 +91,7 @@ function playRecording() {
         :formant-height="260"
         :trajectory-vowel="trajectoryVowel ?? null"
         :trajectory-tone="trajectoryTone"
+        @retake="onRetake"
       >
         <template #score-actions>
           <button type="button" class="vs-btn vs-btn--ghost" @click="playRecording">

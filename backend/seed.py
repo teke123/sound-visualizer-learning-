@@ -29,7 +29,7 @@ from app.ids import new_id
 SEED_ACTOR = "seed"
 
 # 备考和职场通过关卡 ID 共享这六关的核心内容。
-_NASAL_FINAL_LEVEL_IDS = ("L34", "L35", "L36", "L37", "L38", "L39")
+_NASAL_FINAL_LEVEL_IDS = ("L34", "L35", "L36", "L37", "L38", "L39", "L51", "L52", "L53")
 
 # 六位真人发音人：(语料库子目录/编号, 展示名称, 性别, 示范 voice 标签)
 CORPUS_SPEAKERS: list[tuple[str, str, str, str]] = [
@@ -50,7 +50,8 @@ _PITCH_POOL_STEMS = (
     "po1", "che1", "mi3", "bu4", "nv3",
 )
 
-# 六个单韵母 → 语料库纯单韵母词干（用于提取不受声母干扰的标准元音空间靶区）
+# 六个单韵母 + 特殊韵母 er → 语料库纯单韵母词干（用于提取不受声母干扰的标准
+# 元音空间靶区）；i/u/ü/er 语料库无裸音节，用零声母代表字词干
 _VOWEL_ANCHOR_STEMS: dict[str, tuple[str, ...]] = {
     "a": ("a1", "a2", "a4"),
     "o": ("o1", "o2", "o4"),
@@ -58,16 +59,22 @@ _VOWEL_ANCHOR_STEMS: dict[str, tuple[str, ...]] = {
     "i": ("yi1", "yi2", "yi4"),
     "u": ("wu1", "wu2", "wu4"),
     "ü": ("yu1", "yu2", "yu4"),
+    "er": ("er1", "er2", "er4"),
 }
 
-# 四个复合韵母 → 语料库纯复合韵母词干。基线按滑动轨迹统计（韵母区间 11 点
+# 复合韵母 → 语料库纯复合韵母词干。基线按滑动轨迹统计（韵母区间 11 点
 # 等时 F1/F2，参考 overall z 空间逐点均值/标准差），稳态单点语义对复合韵母
 # 不成立；第三声低音区易带挤喉嗓音干扰共振峰，与单韵母锚点同样只取 1/2/4 声。
+# ui/iu/ie/üe 语料库无裸音节，用零声母代表字词干（威/忧/耶/月）。
 _COMPOUND_VOWEL_STEMS: dict[str, tuple[str, ...]] = {
     "ai": ("ai1", "ai2", "ai4"),
     "ei": ("ei1", "ei2", "ei4"),
     "ao": ("ao1", "ao2", "ao4"),
     "ou": ("ou1", "ou2", "ou4"),
+    "ui": ("wei1", "wei2", "wei4"),
+    "iu": ("you1", "you2", "you4"),
+    "ie": ("ye1", "ye2", "ye4"),
+    "üe": ("yue1", "yue2", "yue4"),
 }
 
 TRAJECTORY_POINTS = 11   # 韵母区间等时采样点数，与用户侧 measure.VOWEL_POSITIONS 同口径

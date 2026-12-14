@@ -8,19 +8,14 @@
  * 初始默认大范围，随已采纳点收拢/扩张，换元音后已标定锚点保留，逐步呈现
  * 本人元音空间建模，成功界面展示四锚点最终图；元音任务辅以 F1–F4 读数条，
  * 短文任务改显音量波形（RealtimeAcousticCanvas 音量视图）；
- * 待决断卡展示本次录音与中位数的比对数值，三按钮决断；
+ * 待决断卡提示与已采纳录音不够一致并提供三按钮决断；
  * 刷新后从服务端恢复会话进度。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { QBtn, QCard, QCardSection, QDialog } from 'quasar'
 import { ApiError } from '@/api'
-import {
-  CONSISTENCY_F1_REL,
-  CONSISTENCY_F2_REL,
-  CONSISTENCY_THRESHOLD_TEXT,
-  useCalibration,
-} from '@/features/calibration'
+import { useCalibration } from '@/features/calibration'
 import CalibrationVowelMap from './CalibrationVowelMap.vue'
 import RealtimeAcousticCanvas from '@/components/RealtimeAcousticCanvas.vue'
 import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
@@ -289,7 +284,7 @@ async function retryCompletion() {
               color="primary"
               text-color="primary"
               class="cal-btn"
-              :label="player.isCurrent('cal-preview') ? '⏸ 暂停试听' : '▶ 试听'"
+              :label="player.isCurrent('cal-preview') ? '暂停试听' : '试听'"
               @click="player.play({ key: 'cal-preview', url: calibration.recorder.blobUrl! })"
             />
             <QBtn
@@ -314,35 +309,13 @@ async function retryCompletion() {
           </div>
         </template>
 
-        <!-- 待决断卡：本次录音 vs 已采纳中位数，三按钮决断 -->
+        <!-- 待决断卡：与已采纳录音不一致，三按钮决断 -->
         <div v-if="pendingTake && pendingMeasurement" class="cal-decision">
-          <p class="cal-fail-title">一条「{{ pendingDisplay }}」未过一致性阈值，请决断</p>
+          <p class="cal-fail-title">这条「{{ pendingDisplay }}」与之前的录音不够一致，请选择如何处理</p>
           <p class="cal-note">
-            这条录音与已采纳条目的中位数差异超出阈值（{{ CONSISTENCY_THRESHOLD_TEXT }}）。
-            如果你确认这条发音正确且与前面一致，可以采纳它；否则重录这条；
+            如果确认这条发音正确且与前面一致，可以采纳它；否则重录这条；
             如果几次发音都不理想，作废本元音已录全部，从基准条重新开始。
           </p>
-          <table class="cal-decision-table">
-            <tbody>
-              <tr>
-                <th>本次录音</th>
-                <td class="mono">F1 {{ Math.round(pendingMeasurement.f1) }} Hz</td>
-                <td class="mono">F2 {{ Math.round(pendingMeasurement.f2) }} Hz</td>
-                <td class="mono">F3 {{ Math.round(pendingMeasurement.f3) }} Hz</td>
-                <td class="mono">F4 {{ Math.round(pendingMeasurement.f4) }} Hz</td>
-                <td class="mono">稳定度 {{ Math.round(pendingMeasurement.stability * 100) }}%</td>
-              </tr>
-              <tr>
-                <th>已采纳中位数</th>
-                <td class="mono">F1 {{ Math.round(pendingTake.medianF1) }} Hz</td>
-                <td class="mono">F2 {{ Math.round(pendingTake.medianF2) }} Hz</td>
-                <td class="mono over" colspan="3">
-                  偏差 F1 +{{ (pendingTake.f1Diff * 100).toFixed(1) }}% · F2 +{{ (pendingTake.f2Diff * 100).toFixed(1) }}%
-                  （阈值 F1 ≤{{ CONSISTENCY_F1_REL * 100 }}% · F2 ≤{{ CONSISTENCY_F2_REL * 100 }}%）
-                </td>
-              </tr>
-            </tbody>
-          </table>
           <div class="cal-decision-actions">
             <QBtn unelevated no-caps color="primary" class="cal-btn primary" label="采纳这条" :disable="calibration.busy.value" @click="decide('adopt')" />
             <QBtn outline no-caps color="primary" text-color="primary" class="cal-btn" label="重录这条" :disable="calibration.busy.value" @click="decide('reject')" />
@@ -372,7 +345,7 @@ async function retryCompletion() {
             元音空间标定完成{{ calibration.result.value ? `，你的音域约 ${Math.round(calibration.result.value.pitchRange.fLo)}–${Math.round(calibration.result.value.pitchRange.fHi)} Hz` : '' }}。
           </p>
           <p v-if="session" class="cal-success-detail">
-            {{ session.vowels.filter((v) => v.done).length }}/4 个元音已完成标定；元音空间图使用 i/u/a/ü 的锚点统计，音域用于声调五度值换算。
+            {{ session.vowels.filter((v) => v.done).length }}/4 个元音已完成标定。
           </p>
           <!-- 最终图：四个锚点的本人元音空间（静态总览） -->
           <CalibrationVowelMap
@@ -561,26 +534,6 @@ async function retryCompletion() {
   display: flex
   flex-direction: column
   gap: 8px
-
-.cal-decision-table
-  width: 100%
-  border-collapse: collapse
-  font-size: 12.5px
-  font-variant-numeric: tabular-nums
-  color: var(--vs-ink2)
-
-  th
-    text-align: left
-    font-weight: 600
-    padding: 4px 8px 4px 0
-    white-space: nowrap
-  td
-    padding: 4px 8px
-  .mono
-    font-family: ui-monospace, Consolas, monospace
-  .over
-    color: var(--vs-amber-ink)
-    font-weight: 700
 
 .cal-decision-actions
   display: flex

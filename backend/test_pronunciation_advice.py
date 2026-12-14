@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -87,18 +88,27 @@ def test_request_materials_and_abstention_are_validated(monkeypatch, tmp_path):
     monkeypatch.setattr(advice, "chat_json", send)
     draw = Mock(return_value=b"PNG")
     monkeypatch.setattr(render_module, "render_advice", draw)
+    encoded = base64.b64encode(b"FIG").decode("ascii")
+    figures = [{"name": "P01_overview_prosody.png", "mime_type": "image/png",
+                "data_url": f"data:image/png;base64,{encoded}"}]
 
-    material = advice.build_material(request, fake_measured())
+    material = advice.build_material(request, fake_measured(), figures)
     items, steps = advice.generate(request, material, wav)
     send.assert_called_once()
     assert send.call_args.args[0] == advice.SYSTEM_PROMPT
     assert json.loads(send.call_args.args[1]) == material.context
     kwargs = send.call_args.kwargs
-    assert kwargs["audios"] == [wav] and kwargs["images"] == [material.image]
+    assert kwargs["audios"] == [wav]
+    assert kwargs["images"] == [material.image, *material.figures]
     assert kwargs["profile"] == "pronunciation"
     assert kwargs["schema"]["required"] == ["s0_tone", "script"]
     assert material.context["automaticMeasurements"]
+    # 面板第一张，证据类别图随后逐张发送；顺序同步写入 context 供模型对照
     assert material.image == b"PNG"          # render_advice 已桩：面板字节进材料
+    assert material.figures == [b"FIG"]
+    assert material.figure_names == ["P01_overview_prosody.png"]
+    assert material.context["figureImages"] == material.image_names == [
+        "advice_panels.png", "P01_overview_prosody.png"]
     assert items[0]["text"] == "妈" and steps[0]["wordingSource"] == "llm"
     payload = advice.input_payload(material)
     assert payload["system"] == advice.SYSTEM_PROMPT
@@ -106,6 +116,9 @@ def test_request_materials_and_abstention_are_validated(monkeypatch, tmp_path):
     assert payload["audio"] == {"format": "wav"}
     assert payload["image"]["name"] == "advice_panels.png"
     assert payload["image"]["data_url"].startswith("data:image/png;base64,")
+    assert payload["imageNames"] == material.image_names
+    assert [entry["name"] for entry in advice.image_entries(material)] == material.image_names
+    assert base64.b64decode(advice.image_entries(material)[1]["data_url"].split(",", 1)[1]) == b"FIG"
     # explained 但 analysis/nextAction 空白：generate 直接拒绝，不落库
     output["s0_tone"]["analysis"] = "  "
     with pytest.raises(LLMSchemaError):
