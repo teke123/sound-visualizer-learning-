@@ -16,8 +16,7 @@ vi.mock('@/api', () => ({
 }))
 
 import type { CalibrationVowelProgress } from '@/api'
-import { DEFAULT_VOWEL_VIEW } from '@/renderers/vowelSpace'
-import { buildCalibrationMap, fitCalibrationView } from '../calibrationMap'
+import { buildCalibrationMap, CALIBRATION_DEFAULT_VIEW, fitCalibrationView } from '../calibrationMap'
 
 /** 元音进度替身：条目与中位数按场景给定 */
 function vowel(overrides: Partial<CalibrationVowelProgress> = {}): CalibrationVowelProgress {
@@ -53,8 +52,8 @@ function vowelI() {
 }
 
 describe('fitCalibrationView', () => {
-  it('无任何已采纳数据时回落默认大范围', () => {
-    expect(fitCalibrationView([vowel()], 'i')).toEqual(DEFAULT_VOWEL_VIEW)
+  it('无任何已采纳数据时回落初始大范围', () => {
+    expect(fitCalibrationView([vowel()], 'i')).toEqual(CALIBRATION_DEFAULT_VIEW)
   })
 
   it('单点按最小半收取景，并把当前元音阈值框包入视野', () => {
@@ -155,9 +154,9 @@ describe('buildCalibrationMap', () => {
     })
     expect(layout.passBox).not.toBeNull()
     // 当前元音锚点（叉丝）：u 在 F1 350→y=75、F2 2100→x=75
-    expect(layout.anchors.find((a) => a.current)).toEqual({ key: 'u', label: '乌', x: 75, y: 75, current: true })
-    // 其它元音锚点（实心点 + 标签）：i 在 F1 300→y=50、F2 2300→x=25
-    expect(layout.anchors.find((a) => !a.current)).toEqual({ key: 'i', label: '衣', x: 25, y: 50, current: false })
+    expect(layout.anchors.find((a) => a.current)).toEqual({ key: 'u', x: 75, y: 75, current: true })
+    // 其它元音锚点（实心点 + 字母标签）：i 在 F1 300→y=50、F2 2300→x=25
+    expect(layout.anchors.find((a) => !a.current)).toEqual({ key: 'i', x: 25, y: 50, current: false })
     // 条目点按元音区分主次
     expect(layout.dots).toContainEqual({ x: 25, y: 50, current: false })
     expect(layout.dots).toContainEqual({ x: 75, y: 75, current: true })

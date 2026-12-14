@@ -202,7 +202,7 @@ describe('useCalibration：单条验收推进', () => {
     })
   })
 
-  it('accepted：以响应中的会话视图推进到下一任务，并给出提交反馈', async () => {
+  it('accepted：以响应中的会话视图推进到下一任务（常规进度无单独提示）', async () => {
     const { scope, calibration, recorder } = setup()
     await calibration.openSession()
     withBlob(recorder)
@@ -226,11 +226,11 @@ describe('useCalibration：单条验收推进', () => {
     expect(calibration.currentTask.value?.vowel).toBe('i')
     expect(calibration.currentTask.value?.ordinal).toBe(2)
     expect(calibration.phase.value).toBe('intro')
-    expect(calibration.notice.value).toBe('「衣」已提交')
+    expect(calibration.notice.value).toBeNull()
     scope.stop()
   })
 
-  it('accepted 且该元音完成：反馈为已完成', async () => {
+  it('accepted 且该元音完成：无单独提示（进度 chips 呈现）', async () => {
     const { scope, calibration, recorder } = setup()
     await calibration.openSession()
     withBlob(recorder)
@@ -243,7 +243,7 @@ describe('useCalibration：单条验收推进', () => {
       },
     })
     await calibration.submit()
-    expect(calibration.notice.value).toBe('「衣」已完成')
+    expect(calibration.notice.value).toBeNull()
     scope.stop()
   })
 
@@ -331,7 +331,7 @@ describe('useCalibration：人工决断', () => {
     return { scope, calibration, recorder, contextStore }
   }
 
-  it('adopt：调用 decision 端点，清除待决断并继续下一任务', async () => {
+  it('adopt：调用 decision 端点，清除待决断并继续下一任务（采纳无单独提示）', async () => {
     const { scope, calibration } = await openWithPending()
     decideMock.mockResolvedValue({
       data: sessionView({ nextTask: { kind: 'vowel', vowel: 'i', ordinal: 2 } }),
@@ -340,7 +340,7 @@ describe('useCalibration：人工决断', () => {
     expect(ok).toBe(true)
     expect(decideMock).toHaveBeenCalledWith('cal_test', 'adopt')
     expect(calibration.pendingTake.value).toBeNull()
-    expect(calibration.notice.value).toContain('已采纳')
+    expect(calibration.notice.value).toBeNull()
     expect(calibration.phase.value).toBe('intro')
     scope.stop()
   })

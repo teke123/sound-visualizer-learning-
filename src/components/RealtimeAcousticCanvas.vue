@@ -7,6 +7,7 @@
  *   纯元音韵母关（单韵母与 ai/ao 等复韵母，focus='vowel'）主视图为
  *   RealtimeVowelSpace 元音空间：Hz / Bark
  *   差值 / Lobanov z / 个人空间四种口径随时切换，实时发音点 + 渐隐尾迹；
+ *   音量视图（focus='volume'，标定短文等）只画时域能量包络（整幅高度）；
  * - 本组件持有元音追踪 Worker 与帧流展示态（尾迹、当前点、Lobanov 累积统计），
  *   无效帧（静音/未过门限）保持末值并让置信度线性衰减；
  * - 声调/声母关：录音中滚动显示最近 4 秒；停止后整段轨迹定格，供本地试听时
@@ -44,8 +45,8 @@ const props = withDefaults(
   defineProps<{
     /** 录音进行中；false 时定格整段回看 */
     active: boolean
-    /** 主视图：声调/韵母关 'pitch'，声母关 'onset'（包络为主），纯元音韵母关 'vowel'（元音空间） */
-    focus?: 'pitch' | 'onset' | 'vowel'
+    /** 主视图：声调/韵母关 'pitch'，声母关 'onset'（包络为主），纯元音韵母关 'vowel'（元音空间），音量视图 'volume'（只画包络） */
+    focus?: 'pitch' | 'onset' | 'vowel' | 'volume'
     /** 本关目标调型（可从关卡 pinyin 声调符号推导）；无则不画五度刻度 */
     targetTone?: ToneValue | null
     /** 个人音域（前置标定）：1 度线=ST(fLo)、5 度线=ST(fHi)，画布 ±2 ST（docs §6.1） */
@@ -348,15 +349,16 @@ function draw(): void {
   const plotW = cssW - padX * 2
   const xOf = (t: number) => padX + ((t - tMin) / (tMax - tMin)) * plotW
 
-  // 主副视图占比：声调关 F0 为主，声母关包络为主
+  // 主副视图占比：声调关 F0 为主，声母关包络为主；音量视图只画包络（整幅高度）
   const gap = 10
+  const volumeOnly = props.focus === 'volume'
   const f0Ratio = props.focus === 'pitch' ? 0.72 : 0.34
   const f0Top = 12
   const f0H = Math.max(40, (cssH - f0Top - gap - 16) * f0Ratio)
-  const envTop = f0Top + f0H + gap
+  const envTop = volumeOnly ? f0Top : f0Top + f0H + gap
   const envH = cssH - envTop - 4
 
-  drawPitchLane(ctx, frames, tMin, tMax, padX, plotW, f0Top, f0H, xOf)
+  if (!volumeOnly) drawPitchLane(ctx, frames, tMin, tMax, padX, plotW, f0Top, f0H, xOf)
   drawEnvelopeLane(ctx, frames, xOf, envTop, envH, tMin, tMax)
 
   // 定格回看：试听游标
@@ -552,9 +554,10 @@ onBeforeUnmount(() => {
   resizeObserver = null
 })
 
-const ariaLabel = computed(() =>
-  props.active ? '实时声学反馈：音高轨迹与音量' : '刚才录音的音高轨迹与音量（已定格）',
-)
+const ariaLabel = computed(() => {
+  const what = props.focus === 'volume' ? '音量' : '音高轨迹与音量'
+  return props.active ? `实时声学反馈：${what}` : `刚才录音的${what}（已定格）`
+})
 </script>
 
 <template>

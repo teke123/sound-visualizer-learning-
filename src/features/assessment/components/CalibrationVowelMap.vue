@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * CalibrationVowelMap：标定元音空间图（渐进式建模画布）。
- * 从第一个元音第 1 条录音起始终显示：无已采纳数据时为默认大范围
- * （DEFAULT_VOWEL_VIEW），此后视野拟合「所有已采纳点 ∪ 当前元音阈值
- * 参照框」，随新点/新元音加入平滑扩张或收拢（requestAnimationFrame
+ * 从第一个元音第 1 条录音起始终显示：无已采纳数据时为初始大范围
+ * （CALIBRATION_DEFAULT_VIEW），此后视野拟合「所有已采纳点 ∪ 当前元音
+ * 阈值参照框」，随新点/新元音加入平滑扩张或收拢（requestAnimationFrame
  * 缓出插值，首次挂载直接落位不播动画）。已标定元音的锚点不随换任务
  * 消失：当前元音 = 绿色叉丝 + 阈值虚线框 + 实时读数点，其它元音 =
- * 实心点 + 拼音标签；待决断条目画琥珀色空心点。
+ * 实心点 + 元音字母标签；待决断条目画琥珀色空心点。
  * 坐标投影与视野拟合见 features/calibrationMap.ts（纯函数，单测覆盖）。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -81,11 +81,6 @@ const anchorLabels = computed(() => layout.value.anchors
     ...a,
     nearRight: a.x > MAP_W - 42,
   })))
-
-const viewText = computed(() => {
-  const v = view.value
-  return `F1 ${Math.round(v.f1Min)}–${Math.round(v.f1Max)} Hz · F2 ${Math.round(v.f2Min)}–${Math.round(v.f2Max)} Hz`
-})
 </script>
 
 <template>
@@ -122,7 +117,7 @@ const viewText = computed(() => {
           :x="a.nearRight ? a.x - 7 : a.x + 7"
           :y="a.y + 4"
           :text-anchor="a.nearRight ? 'end' : 'start'"
-        >{{ a.label }}</text>
+        >{{ a.key }}</text>
       </g>
       <g
         v-for="a in layout.anchors.filter((item) => item.current)"
@@ -141,15 +136,7 @@ const viewText = computed(() => {
         :cy="layout.live.y"
         r="5"
       />
-      <text class="axis-label" :x="4" :y="12">← 前</text>
-      <text class="axis-label" :x="MAP_W - 4" :y="12" text-anchor="end">后 →</text>
-      <text class="axis-label" :x="4" :y="18">闭 ↑</text>
-      <text class="axis-label" :x="4" :y="MAP_H - 4">↓ 开</text>
     </svg>
-    <p class="cal-map-caption">
-      叉丝 = 当前元音目标（跨条中位数），小圆点 = 已采纳条目，大圆点 = 当前读数（进入虚线框 ≈ 差异在阈值内）。
-    </p>
-    <p class="cal-map-caption">横轴 F2（左前→右后）· 纵轴 F1（上闭→下开）· 视野 {{ viewText }}</p>
   </div>
 </template>
 
@@ -196,14 +183,4 @@ const viewText = computed(() => {
     fill: #12a67b
     &.is-off
       fill: #e08a2e
-
-  .axis-label
-    font-size: 10px
-    fill: var(--vs-mute)
-
-.cal-map-caption
-  margin: 0
-  font-size: 12px
-  color: var(--vs-mute)
-  text-align: center
 </style>

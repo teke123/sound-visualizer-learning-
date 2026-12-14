@@ -9,8 +9,19 @@
  * 同口径；渲染组件见 CalibrationVowelMap.vue。
  */
 import type { CalibrationVowelProgress } from '@/api'
-import { DEFAULT_VOWEL_VIEW, type VowelViewRange } from '@/renderers/vowelSpace'
+import type { VowelViewRange } from '@/renderers/vowelSpace'
 import { CONSISTENCY_F1_REL, CONSISTENCY_F2_REL, type LiveVowelReading } from './calibration'
+
+/**
+ * 标定图初始大范围：尚无任何已采纳数据时的整体元音空间视野
+ * （比关卡参照图的 DEFAULT_VOWEL_VIEW 更宽，给实时点留足游走余地）。
+ */
+export const CALIBRATION_DEFAULT_VIEW: VowelViewRange = {
+  f1Min: 150,
+  f1Max: 1000,
+  f2Min: 300,
+  f2Max: 3500,
+}
 
 /** 视野相对拟合数据的宽松度（包围盒半跨的放大倍数，含最小半跨下限） */
 export const MAP_VIEW_PAD = 1.45
@@ -48,7 +59,7 @@ export function fitCalibrationView(
       }
     }
   }
-  if (f1.length === 0) return DEFAULT_VOWEL_VIEW
+  if (f1.length === 0) return CALIBRATION_DEFAULT_VIEW
   const f1Min = Math.min(...f1)
   const f1Max = Math.max(...f1)
   const f2Min = Math.min(...f2)
@@ -62,10 +73,9 @@ export function fitCalibrationView(
 
 /* ------------------------------ 投影 ------------------------------ */
 
-/** 元音锚点标记：当前元音画绿色叉丝，其它元音画实心点 + 标签 */
+/** 元音锚点标记：当前元音画绿色叉丝，其它元音画实心点 + 字母标签（key） */
 export interface CalibrationAnchorMark {
   key: string
-  label: string
   x: number
   y: number
   current: boolean
@@ -132,7 +142,6 @@ export function buildCalibrationMap(input: CalibrationMapInput): CalibrationMapL
     if (vowel.f1Median == null || vowel.f2Median == null) continue
     anchors.push({
       key: vowel.key,
-      label: vowel.displayText,
       x: toX(vowel.f2Median, view, width),
       y: toY(vowel.f1Median, view, height),
       current,

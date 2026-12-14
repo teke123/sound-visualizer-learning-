@@ -173,7 +173,7 @@ function openClearArchive() {
     />
 
     <!-- 重新标定（P11 主动打开；FR-1006） -->
-    <CalibrationPanel :open="recalibrateOpen" @done="recalibrateOpen = false" @cancel="recalibrateOpen = false" />
+    <CalibrationPanel :open="recalibrateOpen" @done="recalibrateOpen = false" @cancel="recalibrateOpen = false" @dismiss="recalibrateOpen = false" />
   </div>
 </template>
 

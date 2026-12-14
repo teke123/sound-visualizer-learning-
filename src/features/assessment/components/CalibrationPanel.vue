@@ -4,9 +4,10 @@
  * 录音区引导标定与 P11 主动重新标定共用；
  * 流程（个人标定流程改造方案）：创建/恢复会话 → 四个元音各 2 条第一声稳音
  * （必要时人工决断）→ 一段音域短文 → 最终计算 → 展示音域与元音空间结果。
- * 元音空间图从第一个元音第 1 条录音起始终显示（CalibrationVowelMap）：
+ * 元音空间图在元音任务期间始终显示（CalibrationVowelMap）：
  * 初始默认大范围，随已采纳点收拢/扩张，换元音后已标定锚点保留，逐步呈现
- * 本人元音空间建模，成功界面展示四锚点最终图；辅以 F1–F4 读数条；
+ * 本人元音空间建模，成功界面展示四锚点最终图；元音任务辅以 F1–F4 读数条，
+ * 短文任务改显音量波形（RealtimeAcousticCanvas 音量视图）；
  * 待决断卡展示本次录音与中位数的比对数值，三按钮决断；
  * 刷新后从服务端恢复会话进度。
  */
@@ -21,6 +22,7 @@ import {
   useCalibration,
 } from '@/features/calibration'
 import CalibrationVowelMap from './CalibrationVowelMap.vue'
+import RealtimeAcousticCanvas from '@/components/RealtimeAcousticCanvas.vue'
 import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
 import { errorCopy } from '@/copy/usePageCopy'
 import { usePlayerStore } from '@/stores/player'
@@ -99,6 +101,12 @@ const isVowelTask = computed(() => task.value?.kind === 'vowel')
 const currentVowelKey = computed(() => (isVowelTask.value ? task.value?.vowel ?? null : null))
 const mapLive = computed(() => (isVowelTask.value ? live.value : null))
 
+/** 短文任务的音量波形：本条录音开始起显示（录音中实时，停止后定格整段） */
+const showPitchCanvas = computed(() =>
+  isPitch.value
+  && ['recording', 'recorded', 'uploading', 'submitting'].includes(calibration.phase.value))
+const isRecordingPitch = computed(() => isPitch.value && calibration.phase.value === 'recording')
+
 /** 待决断条目的本次测量（图中琥珀色空心点；与决断卡数值同源） */
 const pendingPoint = computed(() => {
   const m = pendingTake.value?.take.measurements
@@ -151,10 +159,11 @@ async function retryCompletion() {
 </script>
 
 <template>
+  <!-- 非 persistent：点击遮罩 / ESC 视同 ×（dismiss，直接关闭，不进入录音流程）；
+       guard props.open 避免父组件已关闭时重复 emit -->
   <QDialog
     :model-value="open"
-    :persistent="true"
-    @update:model-value="(value: boolean) => !value && emit('cancel')"
+    @update:model-value="(value: boolean) => !value && props.open && emit('dismiss')"
   >
     <QCard
       flat
@@ -168,7 +177,6 @@ async function retryCompletion() {
         <header class="cal-head">
           <div class="cal-head-text">
             <h2>个人标定</h2>
-            <p>四个元音各录两条第一声稳音，再读一段短文：用于按本人音域与元音空间归一化</p>
           </div>
           <QBtn flat round dense class="cal-close" icon="close" aria-label="关闭" @click="emit('dismiss')" />
         </header>
@@ -187,7 +195,7 @@ async function retryCompletion() {
           >短文{{ session.passageAccepted ? ' ✓' : '' }}</span>
         </div>
 
-        <!-- 提交成功的可见反馈 -->
+        <!-- 需要注意的反馈（自动补录 / 待决断 / 决断结果）；常规进度由上方 chips 呈现 -->
         <p v-if="calibration.notice.value" class="cal-notice">{{ calibration.notice.value }}</p>
 
         <!-- 读取会话 -->
@@ -211,15 +219,16 @@ async function retryCompletion() {
             <template v-if="isPitch">
               <h3>请朗读下面这段短文</h3>
               <p class="cal-passage">{{ session?.passageText }}</p>
-              <p class="cal-note">按页面文字用平常的音高连续朗读，不用刻意高或低。</p>
+              <!-- 音量波形（复用关卡页实时画布的音量视图）：录音中实时，停止后定格 -->
+              <RealtimeAcousticCanvas
+                v-if="showPitchCanvas"
+                focus="volume"
+                :active="isRecordingPitch"
+              />
             </template>
             <template v-else>
-              <h3>当前任务：发「{{ vowelTask?.displayText }}」（{{ vowelTask?.pinyin }} {{ vowelTask?.ipa }}）</h3>
-              <p class="cal-note">
-                发音指导：读第一声（高而平），拉长到约 3–4 秒，最长录 4 秒自动停止；条与条之间停顿约 1 秒。
-                <template v-if="(task?.ordinal ?? 1) === 1">本条为基准条：直接采纳，后续条目与它比对。</template>
-                <template v-else>本条与已采纳条目的中位数比对（阈值 {{ CONSISTENCY_THRESHOLD_TEXT }}），未过阈值时可人工决断。</template>
-              </p>
+              <!-- 大字号拼音：只需告诉用户当前读什么 -->
+              <p class="cal-target">{{ vowelTask?.pinyin }}</p>
 
               <!-- F1–F4 读数条 + 清晰度 + 电平 -->
               <div v-if="live" class="cal-live">
@@ -235,9 +244,10 @@ async function retryCompletion() {
             </template>
           </div>
 
-          <!-- 渐进式元音空间图：从第 1 条起始终显示，换元音后锚点保留；
-               短文任务与待决断期间保留累积锚点总览（无实时点） -->
+          <!-- 渐进式元音空间图：元音任务从第 1 条起始终显示，换元音后锚点保留；
+               短文任务不显示（改显音量波形） -->
           <CalibrationVowelMap
+            v-if="!isPitch"
             :vowels="session?.vowels ?? []"
             :current-vowel-key="currentVowelKey"
             :live="mapLive"
@@ -415,12 +425,8 @@ async function retryCompletion() {
   gap: 10px
 
   h2
-    margin: 0 0 4px
-    font-size: 18px
-  p
     margin: 0
-    font-size: 13px
-    color: var(--vs-mute)
+    font-size: 18px
 
 .cal-close
   flex-shrink: 0
@@ -460,6 +466,15 @@ async function retryCompletion() {
     margin: 0 0 8px
     font-size: 15px
     color: var(--vs-coffee)
+
+/* 当前要发的元音：大字号拼音 */
+.cal-target
+  margin: 0
+  text-align: center
+  font-size: 48px
+  font-weight: 700
+  line-height: 1.3
+  color: var(--vs-ink)
 
 .cal-passage
   font-size: 18px

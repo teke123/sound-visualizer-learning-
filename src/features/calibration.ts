@@ -81,7 +81,7 @@ export function useCalibration() {
   const error = ref<unknown>(null)
   /** retry_take 的原因与重录指引（当前任务内重录，不影响其它任务进度） */
   const failAdvice = ref<string | null>(null)
-  /** 提交成功的可见反馈（该条已记录 / 该元音已完成 / 短文已提交等） */
+  /** 需要用户注意的反馈（自动补录 / 待决断 / 决断结果）；常规进度由面板进度 chips 呈现 */
   const notice = ref<string | null>(null)
   /** 成功结果（音域区间 + 元音空间完成状态展示） */
   const result = ref<CalibrationSessionView['result'] | null>(null)
@@ -278,18 +278,12 @@ export function useCalibration() {
         phase.value = 'intro'
         return false
       }
-      // accepted / additional_take_required：生成可见反馈
-      const taskVowel = task.kind === 'vowel'
-        ? session.value?.vowels.find((v) => v.key === task.vowel)
-        : null
+      // 常规进度由面板进度 chips 呈现；只有自动补录这类异常分支才需要提示
       if (data.outcome === 'additional_take_required') {
+        const taskVowel = task.kind === 'vowel'
+          ? session.value?.vowels.find((v) => v.key === task.vowel)
+          : null
         notice.value = `「${taskVowel?.displayText ?? task.vowel}」与已采纳条目差异较大，自动补录一条`
-      } else if (task.kind === 'pitch') {
-        notice.value = '短文录音已提交'
-      } else if (taskVowel?.done) {
-        notice.value = `「${taskVowel.displayText}」已完成`
-      } else {
-        notice.value = `「${taskVowel?.displayText ?? task.vowel}」已提交`
       }
       // 任务齐备则发起最终计算
       if (!session.value.nextTask) return await requestCompletion()
@@ -314,10 +308,9 @@ export function useCalibration() {
       const res = await detectionApi.decideCalibrationTake(session.value.sessionId, action)
       session.value = res.data
       if (action === 'adopt') {
-        notice.value = `已采纳「${display}」的这条录音（按你的判断视为一致）`
         if (!session.value.nextTask) return await requestCompletion()
       } else if (action === 'reject') {
-        notice.value = `已丢弃「${display}」的这条录音：请对照发音指导再录一条`
+        notice.value = `已丢弃「${display}」的这条录音：请再录一条`
       } else {
         notice.value = `「${display}」已录条目已全部作废：从第 1 条（基准）重新开始`
       }
