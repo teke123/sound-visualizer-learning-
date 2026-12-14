@@ -216,12 +216,14 @@ def level_sections(content: dict) -> dict:
         "sampleMediaId": detection_raw.get("sampleMediaId"),
         "allowedMetrics": detection_raw.get("allowedMetrics", []),
     }
+    reference_band = (content.get("standardCurve") or {}).get("referenceBand")
     return {
         "articulation": articulation,
         "demos": demos,
         "quizzes": quizzes,
         "practice": practice,
         "detection": detection,
+        "referenceBand": reference_band,
     }
 
 

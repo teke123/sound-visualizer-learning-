@@ -11,7 +11,9 @@ import type {
   LevelSkeleton,
   LevelSummary,
   PhonemeArticulationEntry,
+  ReferenceBand,
 } from '@/api'
+import { toneOfPinyin } from '@/utils/realtimeAcoustics'
 
 
 /* --------------------------------- 关卡 ---------------------------------- */
@@ -30,6 +32,36 @@ interface LevelSeed {
 
 /** ma 四声拼读关：构形内容走真实形态（VTL 剖面与构音动画），与后端种子同口径 */
 const MA_LEVEL_IDS = new Set(['L30', 'L31', 'L32', 'L33'])
+
+/** 四声的简化五度走向（归一化时间 → 五度值），供参考带样例插值 */
+const TONE_BAND_OUTLINE: Record<number, Array<[number, number]>> = {
+  1: [[0, 4.6], [1, 4.6]],
+  2: [[0, 2.8], [1, 4.7]],
+  3: [[0, 3.2], [0.45, 2.0], [1, 4.2]],
+  4: [[0, 4.8], [1, 2.2]],
+}
+
+/** 关卡目标音的六人五度离散带样例：按声调走向插值，均值 ±0.35 度，21 比较点 */
+function mockReferenceBand(tone: number): ReferenceBand {
+  const outline = TONE_BAND_OUTLINE[tone] ?? TONE_BAND_OUTLINE[1]!
+  const degreeAt = (u: number) => {
+    for (let k = 0; k < outline.length - 1; k += 1) {
+      const [t0, d0] = outline[k]!
+      const [t1, d1] = outline[k + 1]!
+      if (u <= t1) return d0 + ((u - t0) / (t1 - t0)) * (d1 - d0)
+    }
+    return outline[outline.length - 1]![1]
+  }
+  return {
+    kind: 'degree_mean_sd',
+    points: 21,
+    segments: [{
+      mean: Array.from({ length: 21 }, (_, i) => Number(degreeAt(i / 20).toFixed(3))),
+      sd: Array.from({ length: 21 }, () => 0.35),
+      count: Array.from({ length: 21 }, () => 6),
+    }],
+  }
+}
 
 /**
  * 关卡演示媒体条目构造（与后端 _vtl_media 同口径）：声道剖面（vtl-profile 单帧静态构型），
@@ -340,6 +372,7 @@ export const LEVEL_DETAILS: Record<string, LevelDetail> = Object.fromEntries(
             ? ['score', 'tone_curve', 'formants', 'phenomena', 'four_steps']
             : ['score', 'tone_curve', 'phenomena', 'four_steps'],
         },
+        referenceBand: mockReferenceBand(toneOfPinyin(seed.pinyin) ?? 1),
       } satisfies LevelDetail,
     ]
   }),

@@ -179,6 +179,8 @@ class LevelDetail(BaseModel):
     practice: Optional[List[str]] = None
     professional: Optional[Professional] = None
     detection: Optional[DetectionTask] = None
+    # 关卡目标音的六人五度离散带（保存时随 standardCurve 计算并入库，读时原样下发）
+    referenceBand: Optional[ReferenceBand] = None
 
 
 # --------------------------------- 搜索 -------------------------------------

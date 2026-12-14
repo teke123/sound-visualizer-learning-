@@ -2,7 +2,7 @@
 /**
  * VocalTractProfileView：VTL 声道单帧剖面视图（FR-603 构形内容媒体，component = 'vtl-profile'）。
  * 渲染全音素静态构型（public/articulation/mandarin-vtl-jd2，任务 02 离线烘焙）中的单个构型帧：
- * 面朝左正中矢状面 SVG 剖面，画布内叠加构型名与 IPA。
+ * 面朝左正中矢状面 SVG 剖面（不带文字标注，构型身份由页面上下文表达）。
  *
  * 数据来源：构型键 → 索引校验（mandarin-vtl-jd2-index.json）→ 数据文件懒加载（进程级缓存）。
  * 构型键来源：props.poseKey（外部驱动）或经 ArticulationFigure 注册表挂载时媒体条目的
@@ -56,20 +56,6 @@ const paths = computed<VocalTractPaths | null>(() => {
   if (!headCtx.value || !pose.value) return null
   return buildVocalTractPaths(pose.value, headCtx.value)
 })
-
-/* ------------------------------ 画布内标题 ------------------------------ */
-
-/** 构型键 → 展示名（声母/韵母 + 相位） */
-const poseDisplay = computed(() => {
-  const key = resolvedPoseKey.value ?? ''
-  const phaseSuffix = key.endsWith(':closure') ? '（闭塞持阻）' : key.endsWith(':release') ? '（除阻释放）' : ''
-  const bare = key.replace(/:(closure|release)$/, '')
-  if (bare.startsWith('initial:')) return `声母 ${bare.slice('initial:'.length)} ${phaseSuffix}`
-  if (bare.startsWith('final:')) return `韵母 ${bare.slice('final:'.length)} ${phaseSuffix}`
-  return bare + phaseSuffix
-})
-
-const captionTitle = computed(() => `${poseDisplay.value}${pose.value ? ` [${pose.value.ipa}]` : ''}`)
 </script>
 
 <template>
@@ -77,7 +63,7 @@ const captionTitle = computed(() => `${poseDisplay.value}${pose.value ? ` [${pos
     <div v-if="status === 'loading'" class="vt-state">声道剖面数据加载中……</div>
     <div v-else-if="status === 'error'" class="vt-state is-error">{{ errorMessage }}</div>
     <template v-else-if="paths && pose">
-      <VocalTractScene :paths="paths" :nasal-path="headCtx!.nasalPath" :title="captionTitle" :label="label" />
+      <VocalTractScene :paths="paths" :nasal-path="headCtx!.nasalPath" :label="label" />
     </template>
   </figure>
 </template>

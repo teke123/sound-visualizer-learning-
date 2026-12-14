@@ -2504,6 +2504,7 @@ export interface components {
             practice?: string[] | null;
             professional?: components["schemas"]["Professional"] | null;
             detection?: components["schemas"]["DetectionTask"] | null;
+            referenceBand?: components["schemas"]["ReferenceBand"] | null;
         };
         /** LevelNav */
         LevelNav: {

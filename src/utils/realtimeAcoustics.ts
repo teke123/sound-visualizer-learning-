@@ -85,36 +85,6 @@ export function toneOfPinyin(pinyin?: string | null): ToneValue | null {
   return null
 }
 
-/**
- * 调型的五度目标轮廓（起点→终点走向，第三声为降升折线）。
- * 值为 [归一化时间 0–1, 五度值 1–5]。
- */
-export function toneTargetContour(tone: ToneValue): Array<[number, number]> {
-  switch (tone) {
-    case 1:
-      return [
-        [0, 5],
-        [1, 5],
-      ]
-    case 2:
-      return [
-        [0, 3],
-        [1, 5],
-      ]
-    case 3:
-      return [
-        [0, 2],
-        [0.45, 1],
-        [1, 4],
-      ]
-    case 4:
-      return [
-        [0, 5],
-        [1, 1],
-      ]
-  }
-}
-
 /** 五度值 → 半音（挂靠窗口中心，1 度 = 3 半音，五度全程约一个八度） */
 export function degreeToSemitone(centerSt: number, degree: number): number {
   return centerSt + (degree - 3) * 3
