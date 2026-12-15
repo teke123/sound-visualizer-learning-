@@ -101,6 +101,7 @@ const items = computed<PathItem[]>(() => {
     side = side === 'left' ? 'right' : 'left'
   }
   const columnX = (w: number) => ((side === 'left' ? LEFT_X : RIGHT_X) + (NODE_SIZE - w) / 2)
+  const placedArticleSlugs = new Set<string>()
 
   for (const zone of ZONES) {
     if (out.length > 0) y += ZONE_GAP
@@ -139,9 +140,11 @@ const items = computed<PathItem[]>(() => {
       flip()
     }
 
-    // 文章节点：relatedLevelIds 命中本区关卡的文章挂到本区路径上
+    // 文章节点：relatedLevelIds 命中本区关卡的文章挂到本区路径上（每篇只挂一次）
     for (const article of props.articles) {
+      if (placedArticleSlugs.has(article.slug)) continue
       if (!(article.relatedLevelIds ?? []).some((id) => zoneLevelIds.has(id))) continue
+      placedArticleSlugs.add(article.slug)
       out.push({
         kind: 'article', key: `article-${article.slug}`, y, side, x: columnX(48), article,
       })
@@ -150,11 +153,13 @@ const items = computed<PathItem[]>(() => {
     }
   }
 
-  // 第 6 区 易混专项：易混对聚合导航（不新建关卡，点击进入并排比较）
+  // 第 6 区 易混专项：易混对聚合导航（不新建关卡，点击进入并排比较）；
+  // 仅展示双方均已开放的对（FR-403 口径，骨架关不成对）
   y += ZONE_GAP
   out.push({ kind: 'header', key: 'zone-confusable', y, side, x: 0, zoneName: '易混专项' })
   y += HEADER_BLOCK
   for (const pair of props.pairs) {
+    if (!levelsById.value.has(pair.a) || !levelsById.value.has(pair.b)) continue
     out.push({ kind: 'pair', key: `pair-${pair.a}-${pair.b}`, y, side, x: columnX(56), pair })
     y += ROW_PITCH
     flip()

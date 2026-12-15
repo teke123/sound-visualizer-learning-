@@ -810,6 +810,8 @@ export const ARTICLE_SUMMARIES: ArticleSummary[] = ARTICLES.map((article) => ({
   title: article.title,
   category: article.category,
   summary: article.summary,
+  demoMediaId: article.demo?.mediaId,
+  relatedLevelIds: (article.relatedLevels ?? []).map((item) => item.levelId),
 }))
 
 /* -------------------------------- 标定文本 ------------------------------- */
