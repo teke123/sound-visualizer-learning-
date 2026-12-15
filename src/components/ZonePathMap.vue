@@ -224,8 +224,24 @@ function labelStyle(item: PathItem) {
 const STATE_TEXT: Record<NodeState, string> = {
   completed: '已完成',
   current: '当前可进入',
-  open: '待练习',
+  // 已开放的普通关不再叠加文字提示，节点形态（白底描边）与图例表达状态
+  open: '',
   closed: '未开放',
+}
+
+/** 关卡节点的可读名称（无障碍）：编号 + 目标音 + 有文字的状态 */
+function levelAria(item: PathItem): string {
+  const state = STATE_TEXT[item.state!]
+  return `${item.level!.id} ${item.label}${state ? `，${state}` : ''}`
+}
+
+/** 节点旁标签的副行：音标 + 有文字的状态（open 状态不显示文字） */
+function labelSub(item: PathItem): string {
+  const parts: string[] = []
+  if (item.ipa) parts.push(`[${item.ipa}]`)
+  const state = STATE_TEXT[item.state!]
+  if (state) parts.push(state)
+  return parts.join(' · ')
 }
 </script>
 
@@ -266,7 +282,7 @@ const STATE_TEXT: Record<NodeState, string> = {
             :class="item.state"
             :style="{ left: `${item.x}px`, top: `${item.y}px` }"
             :to="{ path: `/learn/${item.level.id}`, query: { from: 'map' } }"
-            :aria-label="`${item.level.id} ${item.label}，${STATE_TEXT[item.state!]}`"
+            :aria-label="levelAria(item)"
           >
             <AppIcon v-if="item.state === 'completed'" name="check" />
             <span v-else class="node-pinyin">{{ item.label }}</span>
@@ -309,12 +325,10 @@ const STATE_TEXT: Record<NodeState, string> = {
             <AppIcon name="book" />
           </RouterLink>
 
-          <!-- 节点旁标签 -->
+          <!-- 节点旁标签（目标音 + 音标；编号与状态提示由节点形态与图例表达） -->
           <div v-if="item.kind === 'level' && item.level" class="node-label" :style="labelStyle(item)">
-            <div class="label-title">{{ item.level.id }} {{ item.label }}</div>
-            <div class="label-sub">
-              {{ item.ipa ? `[${item.ipa}] · ` : '' }}{{ STATE_TEXT[item.state!] }}
-            </div>
+            <div class="label-title">{{ item.label }}</div>
+            <div v-if="labelSub(item)" class="label-sub">{{ labelSub(item) }}</div>
           </div>
           <div v-else-if="item.kind === 'pair'" class="node-label" :style="labelStyle(item)">
             <div class="label-title">
@@ -335,7 +349,6 @@ const STATE_TEXT: Record<NodeState, string> = {
     <div class="map-legend" aria-label="图例">
       <span><i class="dot dot-completed" />已完成</span>
       <span><i class="dot dot-current" />当前可进入</span>
-      <span><i class="dot dot-open" />待练习</span>
       <span><i class="dot dot-closed" />未开放</span>
       <span><i class="dot dot-article" />文章</span>
       <span><i class="dot dot-pair" />易混对挑战</span>
@@ -543,10 +556,6 @@ $violet-line: #8b5cf6
 
 .dot-current
   background: $emerald
-
-.dot-open
-  background: var(--vs-card)
-  border: 1px solid var(--vs-line2)
 
 .dot-closed
   background: var(--vs-panel)
