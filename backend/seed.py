@@ -1,13 +1,15 @@
-"""种子脚本：全部关卡内容 + 标定文本 + 真人语料库示范媒体（FV1~3、MV1~3）+ 参考发音人。
+"""种子脚本：全部关卡内容 + 标定文本 + 真人语料库示范媒体（FV1~3、MV1~3）+ 参考发音人 + 文章。
 
 用法（backend/ 目录下，须先在 .env 或环境变量配置 CORPUS_DIR）：
-    python seed.py            # 幂等补种（已存在的不重做；默认开放 LEVELS 全部关卡）
+    python seed.py            # 幂等补种（已存在的不重做；关卡开放口径见
+                              # content_seed_data.OPEN_LEVEL_IDS——课程表提及的关卡开放，
+                              # 其余建档但不开放，地图呈未开放骨架）
     python seed.py --reset    # 清库重建（删除 data/app.db 与媒体目录）
-    python seed.py --open N   # 只开放前 N 关（用于分批放关；N 不设上限）
 """
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -20,8 +22,8 @@ from app import config
 from app.acoustics import analysis, f0_pipeline, formants, transcode, vowel_stats
 from app.content import usecases as content_uc
 from app.content.models import (
-    CalibrationTextRow, LevelAudienceRow, LevelConfusableRow, LevelRow, MediaAssetRow,
-    ReferenceSpeakerRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow,
+    LevelRow, MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, create_all, get_session, now
 from app.ids import new_id
@@ -475,12 +477,11 @@ def seed_reference_speakers(db, corpus: Path) -> dict[str, str]:
     return speakers
 
 
-def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | None) -> None:
-    from app.content_seed_data import LEVELS
+def seed_levels(db, corpus: Path, speakers: dict[str, str]) -> None:
+    from app.content_seed_data import LEVELS, OPEN_LEVEL_IDS
 
-    items = LEVELS if open_count is None else LEVELS[:open_count]
     pending_confusables: list[tuple[str, str]] = []
-    for item in items:
+    for item in LEVELS:
         level_id = item["id"]
         if db.get(LevelRow, level_id) is not None:
             print(f"[seed] {level_id} 已存在，跳过")
@@ -544,7 +545,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         cols = content_uc.split_level_content(content)
 
         db.add(LevelRow(id=level_id, order=item["order"], layer=item["layer"],
-                        zone=item["zone"], published=True,
+                        zone=item["zone"], published=level_id in OPEN_LEVEL_IDS,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
                         review_status="published", creator="seed", version=1,
@@ -553,7 +554,8 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         pending_confusables.extend(
             (level_id, other_id) for other_id in sorted(set(item.get("confusables") or [])))
         db.commit()
-        print(f"[seed] {level_id} 已开放（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
+        state = "已开放" if level_id in OPEN_LEVEL_IDS else "未开放（骨架）"
+        print(f"[seed] {level_id} {state}（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
 
     for level_id, other_id in pending_confusables:
         db.add(LevelConfusableRow(level_id=level_id, confusable_level_id=other_id))
@@ -578,14 +580,61 @@ def seed_level_audiences(db) -> None:
     db.commit()
 
 
+def seed_articles(db) -> None:
+    """文章种子：分类 + 文章按 slug 幂等 upsert（内容以种子为准覆盖）。
+
+    markdown 与 demo 里的 {aud:词干_发音人} 占位在播种时解析成关卡示范媒体
+    （seed_levels 已导入的同名语料资产），解析不到直接报错，不做静默兜底。
+    """
+    from app.articles_seed_data import ARTICLES_SEED, CATEGORY_NAMES
+
+    def _resolve_audio(ref: str) -> str:
+        # 语料媒体文件名带发音人后缀（ma1_FV1.wav）；不带后缀的词干统一取女声 1
+        filename = ref if "_" in ref else f"{ref}_FV1"
+        row = (db.query(MediaAssetRow)
+               .filter(MediaAssetRow.filename == f"{filename}.wav",
+                       MediaAssetRow.purpose == "demo",
+                       MediaAssetRow.deleted_at.is_(None))
+               .first())
+        if row is None:
+            raise SystemExit(f"[seed][ERROR] 文章示范音频缺失：{filename}.wav（请先播种关卡媒体）")
+        return row.id
+
+    for name in CATEGORY_NAMES:
+        if db.query(CategoryRow).filter(CategoryRow.name == name).first() is None:
+            db.add(CategoryRow(name=name, created_at=now()))
+    db.commit()
+    categories = {c.name: c.id for c in db.query(CategoryRow).all()}
+
+    for seed in ARTICLES_SEED:
+        markdown = re.sub(r"\{aud:([A-Za-z0-9_]+)\}",
+                          lambda m: _resolve_audio(m.group(1)), seed["markdown"])
+        content = {
+            "title": seed["title"],
+            "summary": seed["summary"],
+            "markdown": markdown,
+            "demoMediaId": _resolve_audio(seed["demoStem"]),
+            "demoText": seed.get("demoText", ""),
+            "practice": seed.get("practice") or [],
+            "references": seed.get("references") or [],
+            "relatedLevelIds": seed.get("relatedLevelIds") or [],
+        }
+        row = db.get(ArticleRow, seed["slug"])
+        if row is None:
+            row = ArticleRow(slug=seed["slug"], created_at=now())
+            db.add(row)
+        row.published = True
+        row.category_id = categories[seed["category"]]
+        row.content = JSONText.dump(content)
+        row.updated_at = now()
+        db.commit()
+        print(f"[seed] 文章：{seed['slug']}《{seed['title']}》（{seed['category']}）")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if "--reset" in args:
         _reset()
-    # 默认开放全部关卡（关卡随内容制作追加，数量不封顶）
-    open_count = None
-    if "--open" in args:
-        open_count = int(args[args.index("--open") + 1])
 
     corpus = _require_corpus_dir()
     config.ensure_dirs()
@@ -597,9 +646,10 @@ def main() -> None:
         if not speakers:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
-        seed_levels(db, corpus, speakers, open_count)
+        seed_levels(db, corpus, speakers)
         seed_level_audiences(db)
         seed_articulation_media(db)
+        seed_articles(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:
         db.close()

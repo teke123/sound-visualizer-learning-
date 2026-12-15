@@ -12,10 +12,10 @@ import re
 # 分区模块与各自的关卡 id 集合（六区学习路径；模块名与区间一一对应，新增关卡先扩表）
 _ZONE_MODULES: dict[str, set[str]] = {
     "zone_tone": {"L30", "L31", "L32", "L33", "L89", "L90", "L91"},
-    "zone_vowel": {"L01", "L02", "L03", "L04", "L05", "L06", "L92", "L93"},
+    "zone_vowel": {"L01", "L02", "L03", "L04", "L05", "L06", "L50", "L92", "L93"},
     "zone_initial": {f"L{n:02d}" for n in range(7, 30)} | {"L94", "L95"},
-    "zone_final": ({f"L{n}" for n in range(34, 40)} | {f"L{n}" for n in range(42, 54)}
-                   | {f"L{n}" for n in range(96, 109)}),
+    "zone_final": ({f"L{n}" for n in range(34, 40)} | {f"L{n}" for n in range(42, 50)}
+                   | {f"L{n}" for n in range(51, 54)} | {f"L{n}" for n in range(96, 109)}),
     "zone_syllable_a": {f"L{n}" for n in range(54, 71)},
     "zone_syllable_b": {f"L{n}" for n in range(71, 89)} | {"L109", "L110", "L111"},
 }
