@@ -9,7 +9,6 @@
  */
 import { computed } from 'vue'
 import type { ArticleSummary, ConfusablePair, LevelSkeleton, LevelSummary } from '@/api'
-import { matchLevel } from '@/phonology/mandarin'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
 const props = withDefaults(
@@ -70,25 +69,16 @@ interface PathItem {
   level?: LevelSummary
   state?: NodeState
   label?: string
-  ipa?: string | null
   /** pair / article */
   pair?: ConfusablePair
   article?: ArticleSummary
 }
 
-/* ---------------- 关卡节点标签与音标 ---------------- */
+/* ---------------- 关卡节点圆点内文字 ---------------- */
 
 function levelLabel(level: LevelSummary): string {
   const pinyin = level.pinyin || level.targetSound
   return pinyin.length <= 6 ? pinyin : level.targetSound
-}
-
-function levelIpa(level: LevelSummary): string | null {
-  return matchLevel({
-    layer: level.layer,
-    targetSound: level.targetSound,
-    pinyin: level.pinyin,
-  }).ipa ?? null
 }
 
 /* ---------------- 路径序列（分区 → 关卡 → 文章 → 易混对） ---------------- */
@@ -134,7 +124,6 @@ const items = computed<PathItem[]>(() => {
         level: summary ?? undefined,
         state,
         label: summary ? levelLabel(summary) : (zoneSkeletons.find((s) => s.id === node.id)?.targetSound ?? node.id),
-        ipa: summary ? levelIpa(summary) : null,
       })
       y += ROW_PITCH
       flip()
@@ -234,15 +223,6 @@ function levelAria(item: PathItem): string {
   const state = STATE_TEXT[item.state!]
   return `${item.level!.id} ${item.label}${state ? `，${state}` : ''}`
 }
-
-/** 节点旁标签的副行：音标 + 有文字的状态（open 状态不显示文字） */
-function labelSub(item: PathItem): string {
-  const parts: string[] = []
-  if (item.ipa) parts.push(`[${item.ipa}]`)
-  const state = STATE_TEXT[item.state!]
-  if (state) parts.push(state)
-  return parts.join(' · ')
-}
 </script>
 
 <template>
@@ -325,12 +305,8 @@ function labelSub(item: PathItem): string {
             <AppIcon name="book" />
           </RouterLink>
 
-          <!-- 节点旁标签（目标音 + 音标；编号与状态提示由节点形态与图例表达） -->
-          <div v-if="item.kind === 'level' && item.level" class="node-label" :style="labelStyle(item)">
-            <div class="label-title">{{ item.label }}</div>
-            <div v-if="labelSub(item)" class="label-sub">{{ labelSub(item) }}</div>
-          </div>
-          <div v-else-if="item.kind === 'pair'" class="node-label" :style="labelStyle(item)">
+          <!-- 易混对旁注（关卡节点旁不放文字，圆点内拼音即目标音） -->
+          <div v-if="item.kind === 'pair'" class="node-label" :style="labelStyle(item)">
             <div class="label-title">
               {{ levelsById.get(item.pair!.a)?.targetSound ?? item.pair!.a }}
               ↔
