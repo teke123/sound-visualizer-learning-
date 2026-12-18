@@ -317,6 +317,8 @@ def _sample_final_trajectory(fm: analysis.FormantResult, n: int = TRAJECTORY_POI
                              half_win: float = 0.010) -> list[tuple[float | None, float | None]]:
     """最长有声段内 n 点等时 F1/F2（Hz）：每点取 ±half_win 内有效帧的中位数
     （与用户侧测量层 formants_at 同窗口口径），缺测记 None。"""
+    if not fm.vowel_segments:
+        return []
     t0, t1 = max(fm.vowel_segments, key=lambda seg: seg[1] - seg[0])
     frames = [(fr["t"], fr["f1"], fr["f2"]) for fr in fm.frames if "f1" in fr and "f2" in fr]
     samples: list[tuple[float | None, float | None]] = []
