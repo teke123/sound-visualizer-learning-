@@ -101,6 +101,10 @@ def create_all() -> None:
         conn.execute(text(
             "UPDATE level SET review_status = CASE WHEN published = 1 THEN 'published' "
             "ELSE 'draft' END WHERE review_status IS NULL"))
+        # 旧种子给未开放的骨架也写了 published 审核态，纠正后可正常送审。
+        conn.execute(text(
+            "UPDATE level SET review_status = 'draft' "
+            "WHERE creator = 'seed' AND published = 0 AND review_status = 'published'"))
         conn.execute(text("UPDATE level SET version = 1 WHERE version IS NULL"))
 
 

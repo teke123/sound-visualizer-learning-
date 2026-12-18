@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import unittest
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -11,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app import models_registry  # noqa: F401  注册全部表
 from app.content import review
 from app.content.models import LevelRow
-from app.db import Base, JSONText
+from app.db import Base, JSONText, create_all
 from app.platform.envelope import ApiError
 
 NOW = datetime.datetime(2026, 12, 6, 12, 0, 0)
@@ -38,6 +39,20 @@ class ReviewFlowTest(unittest.TestCase):
         lv = self.db.get(LevelRow, "L01")
         self.db.refresh(lv)
         return lv
+
+    def test_closed_seed_level_can_enter_review_after_startup(self) -> None:
+        level = self._lv()
+        level.creator = "seed"
+        level.review_status = review.PUBLISHED
+        self.db.commit()
+
+        with patch("app.db._engine", self.engine):
+            create_all()
+            self.assertEqual(self._lv().review_status, review.DRAFT)
+            review.submit_review(self.db, "L01", "C")
+            create_all()
+
+        self.assertEqual(self._lv().review_status, review.PENDING)
 
     def test_submit_then_edit_is_blocked(self) -> None:
         review.submit_review(self.db, "L01", "C")

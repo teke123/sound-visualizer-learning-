@@ -20,7 +20,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from app import config
 from app.acoustics import analysis, f0_pipeline, formants, transcode, vowel_stats
-from app.content import usecases as content_uc
+from app.content import review, usecases as content_uc
 from app.content.models import (
     ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow,
     LevelRow, MediaAssetRow, ReferenceSpeakerRow,
@@ -546,17 +546,19 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str]) -> None:
         curve_segments = len((content.get("standardCurve") or {}).get("segments") or [])
         cols = content_uc.split_level_content(content)
 
+        published = level_id in OPEN_LEVEL_IDS
         db.add(LevelRow(id=level_id, order=item["order"], layer=item["layer"],
-                        zone=item["zone"], published=level_id in OPEN_LEVEL_IDS,
+                        zone=item["zone"], published=published,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
-                        review_status="published", creator="seed", version=1,
+                        review_status=review.PUBLISHED if published else review.DRAFT,
+                        creator="seed", version=1,
                         created_at=now(), updated_at=now(), **cols))
         # 混淆项可能引用尚未插入的关卡（前向引用），全部关卡就绪后统一建关联
         pending_confusables.extend(
             (level_id, other_id) for other_id in sorted(set(item.get("confusables") or [])))
         db.commit()
-        state = "已开放" if level_id in OPEN_LEVEL_IDS else "未开放（骨架）"
+        state = "已开放" if published else "未开放（骨架）"
         print(f"[seed] {level_id} {state}（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
 
     for level_id, other_id in pending_confusables:
