@@ -1,0 +1,354 @@
+{
+  "date": "2026-12-18",
+  "mainCommit": "a1f1f3f7fd93677b751a73dce23344cc3172bc1b",
+  "buildCommit": "a29aacedddd216593a0155044ba2ec7f273d3cce",
+  "selection": "候选。保留 L34–L41，在当前开放学习顺序中补齐到 30 关。",
+  "levelCount": 30,
+  "levels": [
+    {
+      "id": "L30",
+      "order": 1,
+      "targetSound": "mā",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L33",
+      "order": 4,
+      "targetSound": "mà",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L40",
+      "order": 5,
+      "targetSound": "二声",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L41",
+      "order": 6,
+      "targetSound": "三声",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L89",
+      "order": 7,
+      "targetSound": "轻声",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L90",
+      "order": 8,
+      "targetSound": "听辨",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L91",
+      "order": 9,
+      "targetSound": "四声",
+      "zone": "tone",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L01",
+      "order": 10,
+      "targetSound": "a",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L02",
+      "order": 11,
+      "targetSound": "o",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L03",
+      "order": 12,
+      "targetSound": "e",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L04",
+      "order": 13,
+      "targetSound": "i",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L05",
+      "order": 14,
+      "targetSound": "u",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L06",
+      "order": 15,
+      "targetSound": "ü",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L50",
+      "order": 16,
+      "targetSound": "er",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L92",
+      "order": 17,
+      "targetSound": "-i",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L93",
+      "order": 18,
+      "targetSound": "单韵母",
+      "zone": "vowel",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L07",
+      "order": 19,
+      "targetSound": "b",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L08",
+      "order": 20,
+      "targetSound": "p",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L09",
+      "order": 21,
+      "targetSound": "m",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L10",
+      "order": 22,
+      "targetSound": "f",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L11",
+      "order": 23,
+      "targetSound": "d",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L12",
+      "order": 24,
+      "targetSound": "t",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L13",
+      "order": 25,
+      "targetSound": "n",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L14",
+      "order": 26,
+      "targetSound": "l",
+      "zone": "initial",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L34",
+      "order": 44,
+      "targetSound": "an",
+      "zone": "final",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L35",
+      "order": 45,
+      "targetSound": "ang",
+      "zone": "final",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L36",
+      "order": 46,
+      "targetSound": "en",
+      "zone": "final",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L37",
+      "order": 47,
+      "targetSound": "eng",
+      "zone": "final",
+      "availability": "open",
+      "version": 1
+    },
+    {
+      "id": "L38",
+      "order": 48,
+      "targetSound": "in",
+      "zone": "final",
+      "availability": "open",
+      "version": 2
+    },
+    {
+      "id": "L39",
+      "order": 49,
+      "targetSound": "ing",
+      "zone": "final",
+      "availability": "open",
+      "version": 2
+    }
+  ],
+  "audiences": [
+    {
+      "levelId": "L34",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L34",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L35",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L35",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L36",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L36",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L37",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L37",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L38",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L38",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L39",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L39",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L51",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L51",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L52",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L52",
+      "audience": "workplace"
+    },
+    {
+      "levelId": "L53",
+      "audience": "exam"
+    },
+    {
+      "levelId": "L53",
+      "audience": "workplace"
+    }
+  ],
+  "cmsReviewCases": [
+    {
+      "id": "L28",
+      "reviewStatus": "pending_review",
+      "reviewer": null,
+      "submittedAt": "2026-12-18T04:01:04.679269",
+      "reviewedAt": null,
+      "reviewComment": null,
+      "version": 2
+    },
+    {
+      "id": "L29",
+      "reviewStatus": "rejected",
+      "reviewer": "演示-审核",
+      "submittedAt": "2026-12-18T04:01:04.897867",
+      "reviewedAt": "2026-12-18T04:01:04.903126",
+      "reviewComment": "演示记录。请复核示范音、题干和练习步骤后重新提交。",
+      "version": 2
+    },
+    {
+      "id": "L38",
+      "reviewStatus": "published",
+      "reviewer": "演示-审核",
+      "submittedAt": "2026-12-18T04:01:04.025566",
+      "reviewedAt": "2026-12-18T04:01:04.034970",
+      "reviewComment": null,
+      "version": 2
+    }
+  ],
+  "mediaAssetCount": 917,
+  "mediaFileCount": 618
+}
