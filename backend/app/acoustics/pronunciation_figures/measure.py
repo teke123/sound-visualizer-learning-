@@ -5,8 +5,11 @@
   音域换算：调用方给出音域（个人标定结果、参考发音人的语料统计）时直接使用；否则按
   产品「跳过标定」路径（analysis.adaptive_range_from_hz）由本条录音估计，并在结果中注明。
 - 共振峰与带宽取自共振峰测量核心（app.acoustics.formants）：Burg 提取 F1–F4 与带宽 B1–B4；
-  共振峰上限优先用个人标定值（元音空间的 speaker_max_formant），否则按有声帧基频中位数分档。
-  带宽只在对应共振峰有效的帧上报告，取值范围外的带宽记为缺失。
+  共振峰上限以个人标定值（元音空间的 speaker_max_formant）或按有声帧基频中位数分档的
+  性别默认为基础上限，在 ±500 Hz 候选里寻优（formants.select_ceiling）：整条录音
+  只有一种单韵母时按元音期望范围门控（formants.EXPECTED_FORMANT_HZ，与参考语料
+  speakers.json 同一口径）+ 轨迹平滑度，否则（复合韵母/多种韵母）按 F2 带宽可信性
+  + 轨迹平滑度。带宽只在对应共振峰有效的帧上报告，取值范围外的带宽记为缺失。
 - 音素边界沿用对齐结果；除阻、浊音起点、噪声起点、鼻音 murmur 起点是在边界附近检测的
   声学事件点，用于细分音段内部。
 """
@@ -85,7 +88,7 @@ class Recording:
     aln: Alignment
     f0_range: tuple[float, float] | None = None  # 五度音域（1 度、5 度对应的 Hz）
     f0_range_source: str | None = None
-    vowel_norm: dict | None = None              # 个人标定结果（personal-anchors-v3：
+    vowel_norm: dict | None = None              # 个人标定结果（personal-anchors-v4：
                                                 # anchors/global/speaker_max_formant）或
                                                 # 参考发音人 v2 结构，mid_z 归一化两相兼容
     formant_ceiling_hz: float | None = None
@@ -190,6 +193,7 @@ class Analysis:
     pulse_floor: float
     speech_t0: float
     speech_t1: float
+    formants_raw: np.ndarray        # 未平滑的原始 Burg 轨迹（F1–F4，仅缺测帧为 NaN）
     syllables: list[dict] = field(default_factory=list)
     spectra: dict[int, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
     _snd: object = None
@@ -263,10 +267,26 @@ def analyze(rec: Recording, *, track: f0_pipeline.PitchTrack | None = None) -> A
 
     level_t, level_db = _level_track(rec.x)
 
-    ceiling = rec.formant_ceiling_hz or (formant_core.CEILING_MALE_HZ if sex == "male"
-                                         else formant_core.CEILING_FEMALE_HZ)
+    base_ceiling = rec.formant_ceiling_hz or (formant_core.CEILING_MALE_HZ if sex == "male"
+                                              else formant_core.CEILING_FEMALE_HZ)
+    # 上限寻优：整条录音只有一种韵母时按该元音的期望范围门控（测量时已知
+    # 目标元音标签），否则只做带宽可信性 + 平滑度；打分帧取韵母区间内非低能量帧
+    fm_base = formant_core.to_formant_burg(snd, base_ceiling)
+    grid_t = np.asarray(fm_base.xs(), dtype=float)
+    grid_low = _interp(grid_t, level_t, level_db) < LOW_LEVEL_DB
+    grid_in_final = np.zeros(len(grid_t), dtype=bool)
+    for syllable in rec.aln.syllables:
+        if syllable.final is not None:
+            grid_in_final |= (grid_t >= syllable.final.t0) & (grid_t <= syllable.final.t1)
+    final_labels = {s.final.label for s in rec.aln.syllables if s.final is not None}
+    target_label = next(iter(final_labels)) if len(final_labels) == 1 else None
+    ceiling, _, _, _ = formant_core.select_ceiling(
+        formant_core.burg_cache(snd), grid_t, grid_in_final & ~grid_low, base_ceiling,
+        target_label or rec.aln.file,
+        vowel_window=formant_core.vowel_expected_window(sex, target_label))
     burg = formant_core.extract(snd, ceiling)
     formant_t, formants, bandwidths = burg.times, burg.freqs, burg.bandwidths
+    formants_raw = formants.copy()   # 未平滑轨迹：复合韵母滑动轨迹采样用（下方逐帧掩蔽与样条平滑会滞后快速滑移）
     reasons = np.where(np.isfinite(formants), "", "无数据").astype(object)
     low = _interp(formant_t, level_t, level_db) < LOW_LEVEL_DB
     reasons[:, low] = "低能量"
@@ -336,7 +356,7 @@ def analyze(rec: Recording, *, track: f0_pipeline.PitchTrack | None = None) -> A
 
     a = Analysis(rec, duration, track, f0_range, range_source, sex, level_t, level_db,
                  formant_t, formants, bandwidths, ceiling, pulses, pulse_floor, speech_t0, speech_t1,
-                 _snd=snd, formant_reasons=reasons)
+                 formants_raw, _snd=snd, formant_reasons=reasons)
     sg = snd.to_spectrogram(window_length=0.005, time_step=0.002,
                             frequency_step=40.0, maximum_frequency=ANALYSIS_TOP_HZ)
     db = 10 * np.log10(np.maximum(sg.values, 1e-20))
@@ -652,6 +672,38 @@ def _voicing_end(a: Analysis, syll_index: int) -> float:
     return float(t[active][-1]) if active.any() else syll.final.t1
 
 
+def _final_trajectory_hz(a: Analysis, vowel_t0: float, vowel_t1: float) -> dict | None:
+    """韵母区间内滑动轨迹（Hz）：取未平滑 Burg 轨迹在区间内「F1/F2 有效且非
+    低能量」帧的跨度，按 VOWEL_POSITIONS 等时采样；每点取以采样时刻为中心的
+    ±半步长窗口（不足 10 ms 时取 10 ms）内有效帧的中位数——与参考语料
+    speakers.json（原型 dataprep）的等分格中位数同尺度。
+
+    平滑轨迹（滑动中位数 + 样条）与逐帧可靠性掩蔽（离群/跳变/合并按稳态元音
+    口径判定）为稳态证据服务：前者滞后快速滑移，后者会把真实的韵尾滑落当作
+    离群截断，均不适用于滑动轨迹。单点缺测记 None。韵母过短或有效帧不足时
+    返回 None。
+    """
+    raw = a.formants_raw
+    in_span = (np.isfinite(raw[0]) & np.isfinite(raw[1])
+               & (a.formant_t >= vowel_t0) & (a.formant_t <= vowel_t1)
+               & (a.level_at(a.formant_t) >= LOW_LEVEL_DB))
+    valid_t = a.formant_t[in_span]
+    if valid_t.size < 2 or valid_t[-1] - valid_t[0] < 0.020:
+        return None
+    lo, hi = float(valid_t[0]), float(valid_t[-1])
+    half_step = max(0.5 * (hi - lo) / (len(VOWEL_POSITIONS) - 1), FORMANT_SAMPLE_HALF_WIN)
+    f1_points: list[float | None] = []
+    f2_points: list[float | None] = []
+    for pos in VOWEL_POSITIONS:
+        t = lo + float(pos) * (hi - lo)
+        w = in_span & (np.abs(a.formant_t - t) <= half_step)
+        f1v, f2v = raw[0][w], raw[1][w]
+        f1_points.append(_rnd(float(np.median(f1v)), 0) if f1v.size else None)
+        f2_points.append(_rnd(float(np.median(f2v)), 0) if f2v.size else None)
+    return {"t": [_rnd(float(pos), 3) for pos in VOWEL_POSITIONS],
+            "F1_hz": f1_points, "F2_hz": f2_points}
+
+
 def _phone_info(p: PhoneSeg | None) -> dict | None:
     if p is None:
         return None
@@ -794,16 +846,20 @@ def _measure_syllable(a: Analysis, i: int) -> dict:
     plotted_distance[samples[1] <= samples[0]] = np.nan
     vowel["F1_bark"] = [_rnd(v, 2) for v in plotted_f1]
     vowel["F2_minus_F1_bark"] = [_rnd(v, 2) for v in plotted_distance]
-    # mid_z 归一化统计：个人标定为 global（mean1→f1Mean 映射）；参考发音人
-    # v2 结构无 global 时沿用 overall
+    vowel["trajectory_hz"] = _final_trajectory_hz(a, vowel_t0, vowel_t1)
+    # mid_z 归一化统计：取值用 30%–70% 稳态窗中位数 steady_hz（比元音正中点
+    # 单帧 mid_hz 更稳；mid_hz 保留作 Hz 附注）。个人标定为 global
+    # （mean1→f1Mean 映射）；参考发音人 v2 结构无 global 时沿用 overall
     norm_global = (a.rec.vowel_norm or {}).get("global")
     if norm_global:
         norm = {"f1Mean": norm_global["mean1"], "f2Mean": norm_global["mean2"],
                 "f1Std": norm_global["std1"], "f2Std": norm_global["std2"]}
     else:
         norm = (a.rec.vowel_norm or {}).get("overall", a.rec.vowel_norm or {})
-    if norm and norm.get("f1Std", 0) > 0 and norm.get("f2Std", 0) > 0 and np.isfinite(samples[:2, 5]).all():
-        mid_z = vowel_stats.z_score(samples[:2, 5],
+    steady_f = (steady_hz[0], steady_hz[1])
+    if norm and norm.get("f1Std", 0) > 0 and norm.get("f2Std", 0) > 0 and all(
+            v is not None for v in steady_f):
+        mid_z = vowel_stats.z_score(list(steady_f),
                                     [norm["f1Mean"], norm["f2Mean"]],
                                     [norm["f1Std"], norm["f2Std"]])
         vowel["mid_z"] = [_rnd(v, 2) for v in mid_z]
@@ -842,7 +898,8 @@ def _measure_syllable(a: Analysis, i: int) -> dict:
     out["reliability"] = {
         "tone_shape": quality_ok and out["tone"]["can_diagnose"],
         "absolute_pitch": quality_ok and out["tone"]["can_diagnose"] and a.f0_range_source not in {"estimated_from_this_recording", "recording_adaptive", "default_adult_range"},
-        "vowel": quality_ok and not coda and bool(np.isfinite(samples[:2, 5]).all()),
+        # 与 mid_z 同源：稳态窗 F1/F2 中位数可测（mid_z 归一化取同一取值）
+        "vowel": quality_ok and not coda and steady_hz[0] is not None and steady_hz[1] is not None,
         "vot": quality_ok and consonant.get("vot_ms") is not None,
         "noise_spectrum": quality_ok and "spectrum" in consonant,
         "noise_rise": False,

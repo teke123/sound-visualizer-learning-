@@ -14,6 +14,12 @@ from .measure import Analysis, SR
 
 _LOCK = RLock()
 FORMANT_COLORS = ("#0066cc", "#cc0000", "#008844")
+CREAKY_COLOR = "#c58c9d"
+# 显示层缺口桥接（嘎裂断线）：与分析侧救援窗/能量门限同口径——
+# f0_pipeline Step 2 的 RESCUE_INTERNAL_MAX_FRAMES × HOP_SEC（0.12s）与 RESCUE_PEAK_DROP_DB（22dB），
+# 绑定断言见 test_pronunciation_figures.py，改一处须同步另一处
+BRIDGE_WINDOW_SEC = 0.12
+BRIDGE_PEAK_DROP_DB = 22.0
 NAMES = {
     "overview": "P01_overview_prosody.png",
     "tone_vowel": "P02_tone_vowel_norm.png",
@@ -50,6 +56,42 @@ def select_kinds(a: Analysis, goal: str = "general", limit: int = 4) -> list[str
     return [k for k in priorities.get(goal, priorities["general"]) if k in available][:limit]
 
 
+def target_kinds(a: Analysis, target_sound: str | None, layer: str = "general") -> list[str]:
+    """按关卡目标声音类型选择图像类别（产品管线用，无 4 张上限）。
+
+    总览常驻；目标声母按发音方式映射类别图（塞擦音同时出 P03 与 P04），
+    鼻音声母或鼻韵尾目标出鼻音图，韵母/声调/元音目标出声调元音归一图；
+    整音（syllable）练习覆盖全部声音类型，发全部适用图。
+    命令行 --goal 仍走 select_kinds。
+    """
+    from app.acoustics.imagery.common import initial_class, nasal_coda
+
+    available = available_kinds(a)
+    picked = ["overview"]
+    cls = initial_class(target_sound) if target_sound else "zero"
+
+    def take(kind: str) -> None:
+        if kind in available and kind not in picked:
+            picked.append(kind)
+
+    if layer in ("tone", "vowel", "final") or cls in ("zero", "unknown"):
+        take("tone_vowel")
+    if layer == "nasal" or cls == "nasal" or nasal_coda(target_sound or ""):
+        take("nasal")
+    if cls == "stop":
+        take("plosive")
+    if cls == "affricate":
+        take("plosive")
+        take("sibilant")
+    if cls == "fricative":
+        take("sibilant")
+    if cls in ("lateral", "approximant"):
+        take("approximant")
+    if layer == "syllable":
+        return available
+    return picked
+
+
 def _spec(ax, a, origin, end, top=5000, *, kind="broad", start=None, scale=1):
     start = origin if start is None else start
     t, f, db = a.spectrogram if kind == "broad" else a.narrow_spectrogram
@@ -77,6 +119,49 @@ def _formants(ax, a, t0, t1, origin, count=3):
 def _hz_text(values) -> str:
     """一组 Hz 数值的显示文本；缺失值显示为破折号。"""
     return "  ".join("—" if v is None else f"{v:.0f}" for v in values)
+
+
+def _bridge_runs(frames, value_key):
+    """嘎裂断线的显示层桥接（分析数据不动，只影响绘图）。
+
+    绘图帧里被清洗为 None 的缺口，若时长 ≤ BRIDGE_WINDOW_SEC 且缺口帧强度
+    均未跌出有效帧峰值 − BRIDGE_PEAK_DROP_DB（「有声测不出周期」，而非
+    静音/清音），按两侧锚点连线补点。返回 (桥接段, 未桥接缺口)：
+    桥接段为 [(t, v), …]（含两端锚点、以点线叠加）；未桥接缺口为 (t0, t1)
+    （两侧锚点时间，供画「声音粗糙/偏弱」标注带）。
+    """
+    peak = max((fr["intensityDb"] for fr in frames
+                if fr.get(value_key) is not None and fr.get("intensityDb") is not None),
+               default=None)
+    bridged, bands = [], []
+    n = len(frames)
+    i = 0
+    while i < n:
+        if frames[i].get(value_key) is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and frames[j].get(value_key) is None:
+            j += 1
+        left, right = (frames[i - 1] if i > 0 else None), (frames[j] if j < n else None)
+        if left is not None and right is not None:
+            voiced = peak is not None and all(
+                fr.get("intensityDb") is not None
+                and peak - fr["intensityDb"] <= BRIDGE_PEAK_DROP_DB
+                for fr in frames[i:j])
+            if voiced and right["t"] - left["t"] <= BRIDGE_WINDOW_SEC:
+                pts = [(left["t"], left[value_key])]
+                steps = j - i + 1
+                for k in range(1, steps):
+                    w = k / steps
+                    pts.append((left["t"] + (right["t"] - left["t"]) * w,
+                                left[value_key] + (right[value_key] - left[value_key]) * w))
+                pts.append((right["t"], right[value_key]))
+                bridged.append(pts)
+            else:
+                bands.append((left["t"], right["t"]))
+        i = j
+    return bridged, bands
 
 
 def _event_lines(ax, s, origin):
@@ -158,9 +243,16 @@ def _overview(fig, a):
         x = np.asarray([fr["t"]-origin for fr in frames])
         y = np.asarray([fr["degree"] if fr["degree"] is not None else np.nan for fr in frames])
         ax_tone.plot(x, y, color="#bb2026", lw=2)
+        bridged, gap_bands = _bridge_runs(frames, "degree")
+        for pts in bridged:
+            bx = [p[0]-origin for p in pts]
+            by = [p[1] for p in pts]
+            ax_tone.plot(bx, by, color="#bb2026", lw=2, ls=":", alpha=.8)
+        for left, right in gap_bands:
+            ax_tone.axvspan(left-origin, right-origin, color=CREAKY_COLOR, alpha=.13)
         for left, right in s["timeline"]["creaky_intervals_s"]:
-            ax_spec.axvspan(left-origin, right-origin, color="#c58c9d", alpha=.13)
-            ax_narrow.axvspan(left-origin, right-origin, color="#c58c9d", alpha=.13)
+            ax_spec.axvspan(left-origin, right-origin, color=CREAKY_COLOR, alpha=.13)
+            ax_narrow.axvspan(left-origin, right-origin, color=CREAKY_COLOR, alpha=.13)
     ax_tone.set(ylabel="五度值", xlabel="相对语音起点 (s)", ylim=(.5, 5.5), yticks=[1, 2, 3, 4, 5])
     lo, hi = a.f0_range
     other = ax_tone.secondary_yaxis("right", functions=(lambda degree: np.exp(np.log(lo)+(np.asarray(degree)-1)/4*np.log(hi/lo)),
@@ -178,6 +270,24 @@ def _tone_vowel(fig, a, reference=None):
         tone = s["tone"]
         positions = np.linspace(0, 100, 21)
         tone_ax.plot(positions, np.asarray(tone["contour_degree"], float), color="#bb2026", lw=2.4)
+        # 比较序列的内部缺口（嘎裂/弱周期）：≤2 个连续 None 的短缺口按锚点连线，点线补全
+        contour = list(tone["contour_degree"])
+        k = 0
+        while k < len(contour):
+            if contour[k] is not None:
+                k += 1
+                continue
+            m = k
+            while m < len(contour) and contour[m] is None:
+                m += 1
+            if 0 < k and m < len(contour) and m - k <= 2:
+                steps = m - k + 1
+                seg_x = [positions[k - 1] + (positions[m] - positions[k - 1]) * q / steps
+                         for q in range(1, steps)]
+                seg_y = [contour[k - 1] + (contour[m] - contour[k - 1]) * q / steps
+                         for q in range(1, steps)]
+                tone_ax.plot(seg_x, seg_y, color="#bb2026", lw=2.4, ls=":", alpha=.8)
+            k = m
         if reference:
             rs = reference.syllables[row]["tone"]
             tone_ax.plot(positions, np.asarray(rs["contour_degree"], float), color="#718095", ls="--", lw=2)
@@ -394,8 +504,13 @@ def _approximant(fig, a):
         lower.set(xlim=(0, end-origin), ylabel="电平 (dB)", xlabel="相对音节起点 (s)")
 
 
-def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
-    """Draw recorded signal separately from the requested automatic estimates."""
+def render_advice(a: Analysis, targets: dict[int, set[str]],
+                  region: dict | None = None) -> bytes | None:
+    """Draw recorded signal separately from the requested automatic estimates.
+
+    region 为参考元音区（personal_z 空间的 center/points）时，在归一化面板
+    按每个共振峰的椭圆范围画参考带与中心线（时间轴面板画不下椭圆本身）。
+    """
     selected = [(a.aln.syllables[i], a.syllables[i], parts) for i, parts in targets.items()]
     if not selected:
         return None
@@ -457,6 +572,15 @@ def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
                 ax.set_title("F1 blue, F2 red", loc="left", fontsize=9)
                 if normalized is not None:
                     normalized.set_ylabel("Personal F1/F2 (z)")
+                    if region is not None and region.get("center") and region.get("points"):
+                        vertices = np.asarray(region["points"], dtype=float)
+                        for k, color in enumerate(FORMANT_COLORS[:2]):
+                            normalized.axhspan(vertices[:, k].min(), vertices[:, k].max(),
+                                               color=color, alpha=.12, lw=0)
+                            normalized.axhline(region["center"][k], color=color, lw=1,
+                                               ls="--", alpha=.8)
+                        normalized.set_title("虚线=参考区中心，色带=参考区范围", loc="left",
+                                             fontsize=9)
             if tones:
                 ax = next(panels)
                 normalized = next(panels) if norm_tone else None
@@ -464,9 +588,15 @@ def render_advice(a: Analysis, targets: dict[int, set[str]]) -> bytes | None:
                     frames = s["_tone_frames"]
                     ts = [f["t"] for f in frames]
                     ax.plot(ts, [f["hz"] for f in frames], ".-", color="#bb2026", lw=1)
+                    for pts in _bridge_runs(frames, "hz")[0]:
+                        ax.plot([p[0] for p in pts], [p[1] for p in pts],
+                                color="#bb2026", lw=1, ls=":", alpha=.8)
                     if normalized is not None and s["reliability"]["absolute_pitch"]:
                         normalized.plot(ts, [f["degree"] for f in frames], ".-",
                                         color="#bb2026", lw=1)
+                        for pts in _bridge_runs(frames, "degree")[0]:
+                            normalized.plot([p[0] for p in pts], [p[1] for p in pts],
+                                            color="#bb2026", lw=1, ls=":", alpha=.8)
                 ax.set_ylabel("Estimated F0 (Hz)")
                 if normalized is not None:
                     normalized.set_ylabel("Personal pitch degree")

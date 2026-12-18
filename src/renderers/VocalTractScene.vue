@@ -14,8 +14,6 @@ const props = defineProps<{
   paths: VocalTractPaths
   /** 头部鼻腔参考轮廓静态路径（prepareHead 产出，随头部一次计算） */
   nasalPath: string
-  /** 画布内叠加标题（如构型名 / 序列标题 · 当前阶段） */
-  title: string
   /** 无障碍说明 */
   label?: string
 }>()
@@ -44,7 +42,7 @@ const upperLipClipUrl = `url(#${upperLipClipId})`
 const lowerLipClipUrl = `url(#${lowerLipClipId})`
 const velumGradUrl = `url(#${velumGradId})`
 
-const ariaLabel = computed(() => props.label ?? props.title)
+const ariaLabel = computed(() => props.label ?? '声道剖面（VTL 构型）')
 </script>
 
 <template>
@@ -126,10 +124,6 @@ const ariaLabel = computed(() => props.label ?? props.title)
 
       <!-- 气道中心参考线 -->
       <path v-for="(seg, i) in paths.airwaySegs" :key="`airway-${i}`" class="airway-guide" :d="seg" />
-
-      <!-- 左上角叠加标题框 -->
-      <rect class="caption-box" x="-9.05" y="-3.41" width="10.20" height="0.70" rx="0.18" />
-      <text class="caption-title" x="-8.85" y="-2.90">{{ title }}</text>
     </g>
   </svg>
 </template>
@@ -152,7 +146,6 @@ const ariaLabel = computed(() => props.label ?? props.title)
   --vt-epiglottis-fill: var(--vs-line)
   --vt-epiglottis-edge: var(--vs-mute)
   --vt-airway: var(--vs-green)
-  --vt-caption-ink: var(--vs-ink)
   display: block
   width: 100%
   height: auto
@@ -253,16 +246,4 @@ const ariaLabel = computed(() => props.label ?? props.title)
   stroke-width: 0.03px
   stroke-dasharray: 0.14px 0.12px
   opacity: 0.8
-
-.caption-box
-  fill: var(--vt-canvas)
-  fill-opacity: 0.9
-  stroke: var(--vs-line)
-  stroke-width: 0.03px
-
-.caption-title
-  fill: var(--vt-caption-ink)
-  font-family: var(--vs-font)
-  font-size: 0.46px
-  font-weight: 600
 </style>

@@ -8,6 +8,12 @@
 - 对齐语料（calibrate_vowel_space，参考发音人登记验证与 CLI 用）：Recording
   的整条帧按对齐韵母区间裁剪后走同一稳态段选择，每条 Recording 一条测量。
 
+共振峰上限：有声 F0 中位数分档的性别默认为基础上限，在 ±500 Hz 候选里按
+「元音期望范围门控（锚点元音已知，formants.EXPECTED_FORMANT_HZ，与参考语料
+speakers.json 同一口径）+ 轨迹平滑度」寻优（formants.select_ceiling）；
+锚点元音未知时不做范围门控，F2 带宽可信性仍排除高前元音 [i] 型 F2 塌缩解
+（女声 [i] 在上限 ≤5500 Hz 时 F2 塌缩至 1900–2300）。
+
 统计构建（calibrate_personal_vowel_space，原型 buildPersonalStats 口径）：
 每锚点只用有效条目（稳定分 ≥ 0.4；全部低于下限时回退用全部）取跨条
 F1–F4 中位数，并附条间离散度（两两相对差的 p50/max）；四个一声锚点等权
@@ -32,7 +38,10 @@ from .measure import Recording, SR
 ANCHORS = ("i", "u", "a", "ü")
 MIN_VOICED_SEC = 0.25               # 独立录音最小可用发音时长（"发音太短"判定）
 
-PERSONAL_STATS_VERSION = "personal-anchors-v3"
+# personal-anchors-v4：共振峰上限改为期望范围门控寻优口径（formants.select_ceiling，
+# 与参考语料 speakers.json 一致）。破坏性变更：v3 及更早的个人标定统计是塌缩
+# 口径（女声 /i/ 的 F2 低估约 30%），已标定用户需重新标定
+PERSONAL_STATS_VERSION = "personal-anchors-v4"
 
 REASON_TOO_SHORT = "没有检测到足够的持续发音，请自然、平稳地延长元音后重录"
 REASON_UNMEASURABLE = "元音共振峰不可测，请用正常说话的音量重录"
@@ -64,18 +73,30 @@ def _steady_measurement(track: f0_pipeline.PitchTrack, fm: formant_core.FormantT
     return select_steady_segment(_take_frames(track, fm, t_lo, t_hi))
 
 
-def _measure_sound(snd, track: f0_pipeline.PitchTrack,
-                   t_lo: float | None, t_hi: float | None) -> tuple[float, dict | None, float]:
-    """内存音频的测量共用件：返回 (共振峰上限, 稳态段测量或 None, 最长有声段秒)。"""
+def _measure_sound(snd, track: f0_pipeline.PitchTrack, t_lo: float | None, t_hi: float | None,
+                   vowel: str | None = None) -> tuple[float, dict | None, float]:
+    """内存音频的测量共用件：返回 (共振峰上限, 稳态段测量或 None, 最长有声段秒)。
+
+    上限在有声音 F0 中位数分档的基础上限 ±500 Hz 内按 formants.select_ceiling
+    寻优；vowel 给出锚点元音标签时按该元音期望范围门控，未知时带宽可信性
+    仍排除塌缩解。"""
     runs = f0_pipeline._runs(np.isfinite(track.f0))
     voiced_sec = 0.0
     if runs:
         a, b = max(runs, key=lambda r: track.times[r[1]] - track.times[r[0]])
         voiced_sec = float(track.times[b] - track.times[a])
     voiced_f0 = track.f0[np.isfinite(track.f0)]
-    ceiling = (formant_core.default_ceiling(float(np.median(voiced_f0)))
-               if voiced_f0.size else formant_core.CEILING_FEMALE_HZ)
-    fm = formant_core.extract(snd, ceiling)
+    base = (formant_core.default_ceiling(float(np.median(voiced_f0)))
+            if voiced_f0.size else formant_core.CEILING_FEMALE_HZ)
+    fm = formant_core.extract(snd, base)
+    times = fm.times
+    frames = np.isfinite(formant_core.f0_nearest(track.times, track.f0, times))
+    ceiling, _, _, _ = formant_core.select_ceiling(
+        formant_core.burg_cache(snd), times, frames, base, vowel or "元音录音",
+        vowel_window=formant_core.vowel_expected_window(
+            "M" if base == formant_core.CEILING_MALE_HZ else "F", vowel))
+    if ceiling != base:
+        fm = formant_core.extract(snd, ceiling)
     take = _steady_measurement(track, fm, t_lo, t_hi)
     return ceiling, take, voiced_sec
 
@@ -84,10 +105,11 @@ def _pitch_track(x: np.ndarray, sr: int) -> f0_pipeline.PitchTrack:
     return f0_pipeline.extract_track_from_sound(common.to_sound(x, sr))
 
 
-def measure_vowel_take(wav_path: str | Path) -> dict:
+def measure_vowel_take(wav_path: str | Path, vowel: str | None = None) -> dict:
     """独立元音单条录音的验收测量（无对齐）：f0 管线有声区间太短判"发音
-    太短"；否则整条 Burg F1–F4 与带宽（上限按有声 F0 中位数分档）经自动
-    最优稳态段取值，返回 f1–f4 中位数、帧数、稳定分与选中窗时间范围。"""
+    太短"；否则整条 Burg F1–F4 与带宽经自动最优稳态段取值，返回 f1–f4
+    中位数、帧数、稳定分与选中窗时间范围。上限寻优见 _measure_sound；
+    vowel 给出锚点元音标签（i/u/a/ü）时按期望范围门控。"""
     track = f0_pipeline.extract_track(wav_path)
     runs = f0_pipeline._runs(np.isfinite(track.f0))
     voiced_sec = 0.0
@@ -98,11 +120,8 @@ def measure_vowel_take(wav_path: str | Path) -> dict:
         return {"ok": False, "reason": REASON_TOO_SHORT,
                 "voicedSec": round(voiced_sec, 2)}
 
-    voiced_f0 = track.f0[np.isfinite(track.f0)]
-    ceiling = formant_core.default_ceiling(float(np.median(voiced_f0)))
     x = transcode.read_pcm_samples(Path(wav_path))
-    fm = formant_core.extract(common.to_sound(x, SR), ceiling)
-    take = _steady_measurement(track, fm)
+    ceiling, take, _ = _measure_sound(common.to_sound(x, SR), track, None, None, vowel=vowel)
     if take is None:
         return {"ok": False, "reason": REASON_UNMEASURABLE,
                 "voicedSec": round(voiced_sec, 2)}
@@ -189,7 +208,8 @@ def calibrate_vowel_space(recordings: dict[str, Recording | list[Recording]]) ->
             final = rec.aln.syllables[0].final if rec.aln.syllables else None
             ceiling, take, voiced_sec = _measure_sound(snd, track,
                                                        final.t0 if final else None,
-                                                       final.t1 if final else None)
+                                                       final.t1 if final else None,
+                                                       vowel=vowel)
             if take is None:
                 raise ValueError(f"元音 {vowel} 录音测量失败："
                                  + (REASON_TOO_SHORT if voiced_sec < MIN_VOICED_SEC else REASON_UNMEASURABLE))
@@ -208,7 +228,7 @@ def reference_speaker_v2(source: dict) -> dict:
     - 按元音分组的逐条测量 dict[vowel, list[{f1, f2}]]（标定文本逐音节测量，
       calibrate_path 使用）：每元音 F1/F2 取跨条中位数与跨条标准差（总体
       标准差），nSamples 为条目数；
-    - 个人锚点结构（personal-anchors-v3，含 anchors 与 global）：每元音
+    - 个人锚点结构（personal-anchors-v4，含 anchors 与 global）：每元音
       f1Median→f1Mean、f2Median→f2Mean 直取，overall = global 的
       mean1/std1/mean2/std2 换名。
 

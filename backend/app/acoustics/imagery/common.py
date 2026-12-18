@@ -139,6 +139,8 @@ def nasal_coda(final_label: str) -> str | None:
 
 def final_type(final_label: str) -> str:
     """韵母结构：monophthong / diphthong / triphthong / nasal_final。"""
+    if final_label == "ü":  # 展示用 ü 与集合内的讯飞符号 v 同指
+        final_label = "v"
     if nasal_coda(final_label):
         return "nasal_final"
     if final_label in MONOPHTHONG_FINALS:

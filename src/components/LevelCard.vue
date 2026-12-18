@@ -20,6 +20,8 @@ const player = usePlayerStore()
 const listenKey = computed(() => `demo:${props.level.id}`)
 const canEnter = computed(() => props.level.availability !== 'closed')
 const longPinyin = computed(() => props.level.pinyin.length > 2)
+/** 关卡序号（id 形如 L01）：展示为「第 N 关」，不露出内部编号 */
+const levelNo = computed(() => Number(props.level.id.replace(/\D/g, '')))
 
 function playDemo() {
   if (!props.level.demoMediaId) return
@@ -30,15 +32,15 @@ function playDemo() {
 <template>
   <article class="lv" :data-level-id="level.id">
     <div class="lv-top">
-      <span class="lv-id">{{ level.id }}</span>
+      <span class="lv-id">第 {{ levelNo }} 关</span>
       <span v-if="completed" class="vs-tag vs-tag--ok">已学完</span>
     </div>
     <div class="lv-py" :class="{ long: longPinyin }">{{ level.pinyin }}</div>
     <div class="lv-hz">{{ level.representativeChar ? `「${level.representativeChar}」` : level.targetSound }}</div>
     <div class="lv-foot">
       <span class="vs-tag">{{ level.type }}</span>
-      <span class="lv-state" :class="{ on: canEnter }">
-        <i class="lv-dot" />{{ canEnter ? '能录音' : '未开放' }}
+      <span v-if="canEnter" class="lv-state on">
+        <i class="lv-dot" />能录音
       </span>
     </div>
     <div class="lv-actions">

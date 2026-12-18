@@ -45,12 +45,6 @@ export const MANDARIN_VOWEL_REFS: readonly VowelRefPoint[] = [
   { finalKey: 'er', label: 'er', ipa: 'ɚ', rounded: false, f1Hz: 539, f2Hz: 1582 },
 ]
 
-/** 韵母键 → 参考元音点（复合韵母等不在参考表内的返回 null） */
-export function vowelRefOfFinal(finalKey: string | null | undefined): VowelRefPoint | null {
-  if (!finalKey) return null
-  return MANDARIN_VOWEL_REFS.find((v) => v.finalKey === finalKey) ?? null
-}
-
 /* ------------------------------ 视野与映射 ------------------------------ */
 
 /** 元音图视野（Hz）：覆盖参考点集并留边距；首版固定视野，无缩放平移 */
@@ -71,9 +65,6 @@ export const DEFAULT_VOWEL_VIEW: VowelViewRange = {
 
 /** 坐标轴刻度：线性（等差 Hz）或对数（音高感知标度惯例） */
 export type VowelAxisScale = 'linear' | 'log'
-
-/** 对数刻度下每十进量级取刻度的尾数集合（1/2/5，语音学图表常用） */
-const LOG_TICK_MANTISSAS = [1, 2, 5] as const
 
 /**
  * F2 → 横向分数（0 = 绘图区左缘，1 = 右缘）。
@@ -107,16 +98,6 @@ export function fractionToCanvas(
     x: plot.left + xFraction * plot.width,
     y: plot.top + yFraction * plot.height,
   }
-}
-
-/** 共振峰是否落在视野内（画点前校验，避免画出视野外的伪造参考） */
-export function isInView(point: { f1Hz: number; f2Hz: number }, range: VowelViewRange): boolean {
-  return (
-    point.f1Hz >= range.f1Min
-    && point.f1Hz <= range.f1Max
-    && point.f2Hz >= range.f2Min
-    && point.f2Hz <= range.f2Max
-  )
 }
 
 /* ------------------------------ 数据叠加（学习者散点与置信椭圆） ------------------------------ */
@@ -231,18 +212,4 @@ export function linearTicks(min: number, max: number, step: number): number[] {
   const first = Math.ceil(min / step) * step
   for (let v = first; v <= max; v += step) out.push(v)
   return out
-}
-
-/** 在 [min, max] 内生成对数刻度序列（升序：每十进量级取 1/2/5 尾数） */
-export function logTicks(min: number, max: number): number[] {
-  const out: number[] = []
-  const kMin = Math.floor(Math.log10(min))
-  const kMax = Math.ceil(Math.log10(max))
-  for (let k = kMin; k <= kMax; k += 1) {
-    for (const m of LOG_TICK_MANTISSAS) {
-      const v = m * 10 ** k
-      if (v >= min && v <= max) out.push(v)
-    }
-  }
-  return out.sort((a, b) => a - b)
 }

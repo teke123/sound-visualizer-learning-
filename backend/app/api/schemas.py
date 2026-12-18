@@ -47,11 +47,17 @@ class MeContext(BaseModel):
 
 LearningAudience = Literal["exam", "workplace"]
 
+# 六区学习分区（第 6 区易混专项由 confusablePairs 聚合，不落在关卡上）
+LevelZone = Literal["tone", "vowel", "initial", "final", "syllable"]
+# 关卡形态：standard = 学习 + 录音检测一体；listening = 听辨型（只听不说，quizzes 主导）
+LevelMode = Literal["standard", "listening"]
+
 
 class LevelSummary(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
     type: str
     targetSound: str
     pinyin: str
@@ -66,6 +72,7 @@ class LevelSkeleton(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
     targetSound: str
     availability: Literal["closed"]
 
@@ -165,6 +172,9 @@ class LevelDetail(BaseModel):
     id: str
     order: int
     layer: Literal["vowel", "final", "initial", "syllable"]
+    zone: LevelZone
+    # 关卡形态：listening 为听辨型关卡（只听不说），无录音检测区
+    mode: LevelMode = "standard"
     type: str
     targetSound: str
     pinyin: str
@@ -179,6 +189,8 @@ class LevelDetail(BaseModel):
     practice: Optional[List[str]] = None
     professional: Optional[Professional] = None
     detection: Optional[DetectionTask] = None
+    # 关卡目标音的六人五度离散带（保存时随 standardCurve 计算并入库，读时原样下发）
+    referenceBand: Optional[ReferenceBand] = None
 
 
 # --------------------------------- 搜索 -------------------------------------
@@ -644,6 +656,21 @@ class CurveRange(BaseModel):
     fHi: Optional[float] = None
 
 
+class ReferenceBandSegment(BaseModel):
+    """单音节的六人五度离散带：逐比较点（u = 序号/(points-1)）的统计。
+    count < 2 的点 mean/sd 为 null（断口保持断开）。"""
+    mean: Optional[List[Optional[float]]] = None
+    sd: Optional[List[Optional[float]]] = None
+    count: Optional[List[int]] = None
+
+
+class ReferenceBand(BaseModel):
+    """六位参考发音人同文朗读的五度离散带（各自音域锚定、均值 ±1 总体标准差）。"""
+    kind: Optional[str] = None
+    points: Optional[int] = None
+    segments: Optional[List[ReferenceBandSegment]] = None
+
+
 class CurveSegment(BaseModel):
     syllable: Optional[str] = None
     toneValue: Optional[float] = None
@@ -659,6 +686,7 @@ class ResultCurve(BaseModel):
     rangeSnapshotId: Optional[str] = None
     userRange: Optional[CurveRange] = None
     referenceRange: Optional[CurveRange] = None
+    referenceBand: Optional[ReferenceBand] = None
     sampleMediaId: Optional[str] = None
     note: Optional[str] = None
 
@@ -680,11 +708,31 @@ class FormantRegion(BaseModel):
     points: Optional[List[List[float]]] = None   # 参考区置信椭圆顶点（67% 覆盖率，z 空间）
 
 
+class FormantTrajectoryPoint(BaseModel):
+    """韵母区间内等时进度采样点：z 为锚点口径 Lobanov 分数（横轴 F2 z、纵轴 F1 z）。
+
+    测量缺失的帧为 null（前端断线，不插值）；f1Hz/f2Hz 为同点原始共振峰（Hz 附注）。"""
+    t: float                                     # 韵母区间内等时进度 0–1（时间升序）
+    f1: Optional[float] = None
+    f2: Optional[float] = None
+    f1Hz: Optional[float] = None
+    f2Hz: Optional[float] = None
+
+
+class FormantTrajectory(BaseModel):
+    """滑动轨迹点列（复合韵母）：用户侧为本次录音韵母区间的等时采样（个人 z 空间），
+    参考侧为示范发音人基线均值轨迹（参考 z 空间）。轨迹语义，不是稳态参考区椭圆。"""
+    vowel: Optional[str] = None
+    points: List[FormantTrajectoryPoint] = Field(default_factory=list)
+
+
 class ResultFormants(BaseModel):
     status: Literal["ok", "not_available"]
     space: Optional[str] = None
     user: Optional[FormantUser] = None
+    userTrajectory: Optional[FormantTrajectory] = None
     referenceRegion: Optional[FormantRegion] = None
+    referenceTrajectory: Optional[FormantTrajectory] = None
     deviation: Optional[float] = None
     note: Optional[str] = None
 
@@ -753,6 +801,8 @@ class PronunciationAdviceResult(BaseModel):
     # 四步话术：与建议同一次大模型调用产出，状态独立
     scriptStatus: Literal["pending", "ready", "unavailable"]
     script: Optional[List[FourStep]] = None
+    # 对照重录：本条录音提交时指向的上一条录音（对照反馈），普通录音为 null
+    followUpOf: Optional[str] = None
 
 
 class AssessmentResult(BaseModel):

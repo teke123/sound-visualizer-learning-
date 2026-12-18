@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { audioFileUrl } from '@/api'
 import { useRecordingResult } from '@/features/result'
+import { setRetakeContext } from '@/features/retakeContext'
 import { usePlayerStore } from '@/stores/player'
 import { useLevelsStore } from '@/stores/levels'
 import { useContextStore } from '@/stores/context'
@@ -21,6 +22,7 @@ import PageState from '@/components/PageState.vue'
 import PageHead from '@/components/ui/PageHead.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ResultBody from '@/features/assessment/components/ResultBody.vue'
+import NextLevelSuggestions from '@/features/assessment/components/NextLevelSuggestions.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -91,6 +93,14 @@ async function onRetrySubmission() {
   const outcome = await result.retrySubmission()
   if (outcome?.changed) void router.push(`/result/${outcome.recordingId}`)
 }
+
+/** 对照上一轮重录（建议区入口）：写一次性标记后跳回关卡页录音区，提交时携带 followUpOf */
+function onRetake() {
+  const levelId = recording.value?.levelId
+  if (!levelId) return
+  setRetakeContext({ recordingId: recordingId.value, levelId })
+  void router.push(result.retakeRoute())
+}
 </script>
 
 <template>
@@ -129,6 +139,7 @@ async function onRetrySubmission() {
         :recording-id="recordingId"
         :trajectory-vowel="trajectoryVowel"
         :trajectory-tone="trajectoryTone"
+        @retake="onRetake"
       >
         <!-- 未标定 → 个人对比入口（FR-1006）：经插槽保持在质量提示与分数之间 -->
         <template #after-quality>
@@ -163,6 +174,8 @@ async function onRetrySubmission() {
           <RouterLink :to="result.retakeRoute()" class="vs-btn vs-btn--ghost">重录一次</RouterLink>
         </div>
       </section>
+
+      <NextLevelSuggestions :result="assessment" />
 
       <!-- 原始声学折叠区（FD-16） -->
       <AcousticDetail v-if="recording.audioId" :audio-id="recording.audioId" />

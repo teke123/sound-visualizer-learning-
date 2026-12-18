@@ -78,6 +78,11 @@ const references = computed(() => props.article.references ?? [])
 const practiceItems = computed(() => props.article.practice ?? [])
 const relatedLevels = computed(() => props.article.relatedLevels ?? [])
 const demoMediaIds = computed(() => (props.article.demo?.mediaId ? [props.article.demo.mediaId] : []))
+
+/** 关卡序号展示（id 形如 L01）：不露出内部编号 */
+function levelNo(levelId: string): number {
+  return Number(levelId.replace(/\D/g, ''))
+}
 </script>
 
 <template>
@@ -117,9 +122,9 @@ const demoMediaIds = computed(() => (props.article.demo?.mediaId ? [props.articl
             class="level-chip"
             @click="emit('open-level', related.levelId)"
           >
-            {{ related.levelId }}
+            第 {{ levelNo(related.levelId) }} 关
           </button>
-          <span v-else class="level-chip unavailable">{{ related.levelId }}（暂不可进入）</span>
+          <span v-else class="level-chip unavailable">第 {{ levelNo(related.levelId) }} 关（暂不可进入）</span>
         </template>
       </div>
     </section>

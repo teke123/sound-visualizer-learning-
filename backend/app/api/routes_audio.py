@@ -327,6 +327,8 @@ class RecordingBody(BaseModel):
     audioId: str
     levelId: str
     submissionId: str
+    # 对照重录：上一条录音的 recordingId（同用户同关、建议已就绪），可选
+    followUpOf: str | None = None
 
 
 @router.post("/recordings", response_model=Envelope[RecordingWithResult],
@@ -337,7 +339,8 @@ async def submit_recording(request: Request, body: RecordingBody,
     actor.rate_limit("recording_submit")
     outcome = detection_uc.submit_recording(
         actor.db, user=user, audio_id=body.audioId, level_id=body.levelId,
-        submission_id=body.submissionId, request_id=actor.request_id)
+        submission_id=body.submissionId, request_id=actor.request_id,
+        follow_up_of=body.followUpOf)
     outcome = await detection_uc.wait_sync_window(outcome)
     if outcome.status == 200:
         return envelope(request, {"recording": detection_uc.recording_view(outcome.recording),
@@ -370,15 +373,20 @@ async def get_pronunciation_advice(request: Request, recording_id: str,
     from app.detection.models import PronunciationAdviceRow, RecordingRow
 
     user = require_user(actor)
-    row = actor.db.query(PronunciationAdviceRow).join(RecordingRow).filter(
+    row = actor.db.query(PronunciationAdviceRow, RecordingRow).join(
+        RecordingRow, RecordingRow.id == PronunciationAdviceRow.recording_id,
+    ).filter(
         PronunciationAdviceRow.recording_id == recording_id,
         RecordingRow.user_id == user.id, RecordingRow.deleted_at.is_(None),
     ).one_or_none()
     if row is None:
         raise ApiError(404, "NOT_FOUND", "发音建议不存在或不可见")
-    return envelope(request, {"status": row.status, "items": JSONText.load(row.items, []),
-                              "scriptStatus": row.script_status,
-                              "script": JSONText.load(row.script, [])})
+    advice, rec = row
+    return envelope(request, {"status": advice.status,
+                              "items": JSONText.load(advice.items, []),
+                              "scriptStatus": advice.script_status,
+                              "script": JSONText.load(advice.script, []),
+                              "followUpOf": rec.follow_up_of})
 
 
 @router.delete("/recordings/{recording_id}", response_model=Envelope[RecordingDeleted])

@@ -23,7 +23,7 @@ class ReviewFlowTest(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
         self.db.add(LevelRow(
-            id="L01", order=1, layer="final", published=False, skeleton_public=True,
+            id="L01", order=1, layer="final", zone="final", published=False, skeleton_public=True,
             content=JSONText.dump({"title": "测试关", "targetSound": "an、ang"}),
             review_status=review.DRAFT, creator="C", version=1,
             created_at=NOW, updated_at=NOW,

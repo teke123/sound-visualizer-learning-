@@ -130,7 +130,7 @@ def main() -> int:
                          lambda: content_media_uc.delete_media_asset(db, "md_none"),
                          404, "NOT_FOUND", "媒体不存在")
 
-        lv = LevelRow(id="L99", order=99, layer="vowel", published=False,
+        lv = LevelRow(id="L99", order=99, layer="vowel", zone="vowel", published=False,
                       skeleton_public=True, content=JSONText.dump({"demo": mid}),
                       created_at=now(), updated_at=now())
         db.add(lv)

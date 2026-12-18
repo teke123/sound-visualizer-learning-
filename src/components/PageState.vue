@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * PageState：加载 / 空 / 错误 / 无权限 / 不可见 状态统一展示；
- * 错误显示 requestId（NFR-19）与「下一步能做什么」（usePageCopy）。
+ * 错误显示「下一步能做什么」（usePageCopy）。
  */
 import { computed } from 'vue'
-import { errorCopy, requestIdOf, PAGE_STATE_COPY } from '@/copy/usePageCopy'
+import { errorCopy, PAGE_STATE_COPY } from '@/copy/usePageCopy'
 import AppIcon from '@/components/ui/AppIcon.vue'
 
 export type PageStateKind = 'loading' | 'empty' | 'error' | 'forbidden' | 'not-visible'
@@ -37,7 +37,6 @@ const title = computed(() => {
 })
 
 const hint = computed(() => (props.state === 'error' ? errorCopy(props.error).hint : ''))
-const requestId = computed(() => (props.state === 'error' ? requestIdOf(props.error) : undefined))
 
 const iconName = computed(() => {
   switch (props.state) {
@@ -61,7 +60,6 @@ const iconName = computed(() => {
     <AppIcon v-else :name="iconName" size="lg" />
     <p class="state-title">{{ title }}</p>
     <p v-if="hint" class="state-hint">{{ hint }}</p>
-    <p v-if="requestId" class="state-request-id">requestId：{{ requestId }}</p>
     <button v-if="state === 'error'" type="button" class="vs-btn vs-btn--ghost vs-btn--small retry-btn" @click="emit('retry')">
       重试
     </button>
@@ -81,11 +79,6 @@ const iconName = computed(() => {
   color: var(--vs-sub)
   text-align: center
   max-width: 520px
-
-.state-request-id
-  margin: 0
-  font-size: 12px
-  color: var(--vs-mute)
 
 .retry-btn
   margin-top: 8px

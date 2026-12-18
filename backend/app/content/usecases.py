@@ -18,7 +18,7 @@ from app.pinyin_utils import annotated_syllables, main_vowel, split_pinyin
 
 logger = logging.getLogger("svs.content")
 
-LAYER_LABEL = {"vowel": "单韵母", "final": "鼻韵母", "initial": "声母", "syllable": "拼读"}
+LAYER_LABEL = {"vowel": "单韵母", "final": "韵母", "initial": "声母", "syllable": "拼读"}
 
 # VTL 发音媒体的 mediaId 载荷前缀（与 src/renderers/vocalTractData.ts 同口径）：
 # 交互组件按 mediaId 载荷取烘焙数据，不经媒体解析器取流，
@@ -34,7 +34,7 @@ _PAYLOAD_MEDIA_PREFIXES = (VTL_POSE_MEDIA_PREFIX, VTL_SYLLABLE_MEDIA_PREFIX)
 # 外键列（detection.sampleMediaId/detection.referenceSpeakerId）、
 # 关联表（confusables），以及与 level 表列双写的冗余键
 _LEVEL_COLUMN_KEYS = ("title", "targetSound", "pinyin")
-_LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "skeletonPublic")
+_LEVEL_DOUBLED_KEYS = ("id", "order", "layer", "zone", "skeletonPublic")
 
 
 def split_level_content(content: dict) -> dict:
@@ -122,6 +122,7 @@ def level_summary(db: Session, level: LevelRow) -> dict:
         "id": level.id,
         "order": level.order,
         "layer": level.layer,
+        "zone": level.zone,
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
         "targetSound": level.target_sound or "",
         "pinyin": level.pinyin or "",
@@ -139,7 +140,7 @@ def levels_response(db: Session, audience: str | None = None) -> dict:
     open_ids = {lv.id for lv in levels}
     candidates = db.query(LevelRow).order_by(LevelRow.order).all() if audience is None else []
     skeleton = [
-        {"id": lv.id, "order": lv.order, "layer": lv.layer,
+        {"id": lv.id, "order": lv.order, "layer": lv.layer, "zone": lv.zone,
          "targetSound": lv.target_sound or "",
          "availability": "closed"}
         for lv in candidates
@@ -211,17 +212,20 @@ def level_sections(content: dict) -> dict:
         ],
     }
     detection_raw = content.get("detection") or {}
+    # 听辨型关卡（mode=listening）不配录音检测，detection 不下发
     detection = {
         "promptText": detection_raw.get("promptText", ""),
         "sampleMediaId": detection_raw.get("sampleMediaId"),
         "allowedMetrics": detection_raw.get("allowedMetrics", []),
-    }
+    } if detection_raw else None
+    reference_band = (content.get("standardCurve") or {}).get("referenceBand")
     return {
         "articulation": articulation,
         "demos": demos,
         "quizzes": quizzes,
         "practice": practice,
         "detection": detection,
+        "referenceBand": reference_band,
     }
 
 
@@ -235,6 +239,8 @@ def level_detail(db: Session, level_id: str) -> dict:
         "id": level.id,
         "order": level.order,
         "layer": level.layer,
+        "zone": level.zone,
+        "mode": content.get("mode") or "standard",
         "type": content.get("type") or LAYER_LABEL.get(level.layer, level.layer),
         "targetSound": level.target_sound,
         "pinyin": level.pinyin,
@@ -436,6 +442,7 @@ def media_publicly_readable(db: Session, media_id: str) -> MediaAssetRow | None:
 def precheck_level(db: Session, content: dict) -> list[str]:
     """开放关卡的基本内容完整性检查：逐项返回缺失/非法。"""
     missing: list[str] = []
+    listening = content.get("mode") == "listening"   # 听辨型关卡：不配录音检测
     if not content.get("targetSound"):
         missing.append("缺少目标音")
     practice = content.get("practice") or []
@@ -449,21 +456,25 @@ def precheck_level(db: Session, content: dict) -> list[str]:
     if not any(d.get("speed") == "normal" and d.get("mediaId") for d in demos):
         missing.append("缺少正常语速示范音频")
     det = content.get("detection") or {}
-    if not det.get("promptText"):
-        missing.append("缺少朗读提示词")
-    if not det.get("evaluationText"):
-        missing.append("缺少评测文本")
-    if not det.get("evaluationPinyin"):
-        missing.append("缺少评测拼音标注")
-    elif det.get("evaluationText"):
-        try:
-            annotated_syllables(det["evaluationText"], det["evaluationPinyin"])
-        except ValueError as e:
-            missing.append(f"评测拼音标注无效：{e}")
-    if not det.get("sampleMediaId"):
-        missing.append("缺少参考示范音频")
-    if not det.get("fourStepTemplates"):
-        missing.append("缺少四步反馈模板")
+    if listening:
+        if not content.get("quizzes"):
+            missing.append("听辨型关卡缺少听辨题")
+    else:
+        if not det.get("promptText"):
+            missing.append("缺少朗读提示词")
+        if not det.get("evaluationText"):
+            missing.append("缺少评测文本")
+        if not det.get("evaluationPinyin"):
+            missing.append("缺少评测拼音标注")
+        elif det.get("evaluationText"):
+            try:
+                annotated_syllables(det["evaluationText"], det["evaluationPinyin"])
+            except ValueError as e:
+                missing.append(f"评测拼音标注无效：{e}")
+        if not det.get("sampleMediaId"):
+            missing.append("缺少参考示范音频")
+        if not det.get("fourStepTemplates"):
+            missing.append("缺少四步反馈模板")
     prof = content.get("professional") or {}
     if not prof.get("description"):
         missing.append("缺少专业与声学说明")
@@ -544,11 +555,123 @@ def _reference_region(vowel_space: dict, vowel: str) -> dict | None:
             "points": [[round(float(x), 3), round(float(y), 3)] for x, y in vertices]}
 
 
+def _reference_trajectory(vowel_space: dict, vowel: str) -> dict | None:
+    """参考发音人复合韵母基线轨迹（seed._compute_speaker_baseline 的逐点统计）：
+    参考 overall 统计 z 空间的等时均值点列。基线无该韵母轨迹统计时返回 None，
+    不伪造替代参考。"""
+    traj = vowel_space.get(vowel) or {}
+    t, f1_z, f2_z = traj.get("t"), traj.get("f1Z"), traj.get("f2Z")
+    if not (traj.get("kind") == "trajectory" and t and f1_z and f2_z
+            and len(t) == len(f1_z) == len(f2_z)):
+        return None
+    return {"vowel": vowel,
+            "points": [{"t": round(float(ti), 3), "f1": round(float(z1), 3),
+                        "f2": round(float(z2), 3)}
+                       for ti, z1, z2 in zip(t, f1_z, f2_z)]}
+
+
+# ---------------- 六人参考范围带（tone-prototype 离散带口径） ----------------
+
+# 逐点最少有效人数：不足则该点不下发（嘎裂断口保持断开，原型 minCount 同款）
+REFERENCE_BAND_MIN_COUNT = 2
+
+
+def _speaker_by_voice_code(speakers: list[ReferenceSpeakerRow],
+                           voice: str) -> ReferenceSpeakerRow | None:
+    """demo 声音代号（FV1…MV3）→ 参考发音人：与 seed 同口径，代号包含于登记名。"""
+    for row in speakers:
+        if voice in row.name:
+            return row
+    return None
+
+
+def _aggregate_reference_band(curves: list[list[list[float | None]]],
+                              n_segments: int, n_points: int) -> dict | None:
+    """多发音人五度曲线（各自音域锚定）→ 逐点均值 ±1 总体标准差带。
+
+    curves：发音人 → 音节 → 比较序列点五度值（None＝该点无效）。
+    count < REFERENCE_BAND_MIN_COUNT 的点 mean/sd 置 None；全部点无效返回 None。
+    """
+    segments = []
+    for si in range(n_segments):
+        mean: list[float | None] = []
+        sd: list[float | None] = []
+        count: list[int] = []
+        for pi in range(n_points):
+            vals = [curve[si][pi] for curve in curves
+                    if si < len(curve) and pi < len(curve[si])
+                    and curve[si][pi] is not None]
+            count.append(len(vals))
+            if len(vals) < REFERENCE_BAND_MIN_COUNT:
+                mean.append(None)
+                sd.append(None)
+            else:
+                arr = np.asarray(vals, dtype=float)
+                mean.append(round(float(np.mean(arr)), 3))
+                sd.append(round(float(np.std(arr)), 3))   # 总体标准差（原型 groupStats 同式）
+        segments.append({"mean": mean, "sd": sd, "count": count})
+    if not any(v is not None for seg in segments for v in seg["mean"]):
+        return None
+    return {"kind": "degree_mean_sd", "points": n_points, "segments": segments}
+
+
+def _compute_reference_band(db: Session, content: dict, n_segments: int) -> dict | None:
+    """六位参考发音人同文朗读 → 五度离散带（各自音域锚定，tone-prototype 口径）。
+
+    逐发音人提取 demos 音频（不调评分 Provider、不耗评测配额，音节界按有声段
+    等分回退），用其本人音域折算五度，21 点比较序列逐点汇成均值 ±1 总体标准差。
+    单发音人失败跳过；有效发音人不足或全部点无效返回 None，不阻断内容保存。
+    """
+    if n_segments <= 0:
+        return None
+    demos = [d for d in (content.get("demos") or []) if d.get("voice")]
+    if not demos:
+        return None
+    from app.acoustics import f0_pipeline
+
+    speakers = list(db.query(ReferenceSpeakerRow).all())
+    curves: list[list[list[float | None]]] = []
+    for demo in demos:
+        speaker = _speaker_by_voice_code(speakers, demo["voice"])
+        asset = db.get(MediaAssetRow, demo["mediaId"]) if demo.get("mediaId") else None
+        if speaker is None or asset is None:
+            continue
+        path = config.DATA_DIR / asset.storage_path
+        if not path.exists():
+            continue
+        try:
+            track = f0_pipeline.extract_track(path)
+            voiced = [[float(track.times[a]), float(track.times[b])]
+                      for a, b in f0_pipeline._runs(np.isfinite(track.f0)) if b > a]
+            bounds = _split_voiced_equal(voiced, n_segments)
+            if not bounds:
+                continue
+            segments = f0_pipeline.process_syllables(track, bounds, speaker.f_lo, speaker.f_hi)
+            points: list[list[float | None]] = []
+            for seg in segments:
+                pts: list[float | None] = []
+                for cp in seg.get("comparisonPoints") or []:
+                    degree = cp.get("degree")
+                    pts.append(float(degree) if degree is not None
+                               and float(cp.get("confidence") or 0.0)
+                               >= f0_pipeline.ANCHOR_MIN_STRENGTH else None)
+                points.append(pts)
+            curves.append(points)
+        except Exception:   # noqa: BLE001 单发音人失败跳过，剩余人数仍可成带
+            logger.warning("参考范围带跳过发音人 %s（%s）",
+                           demo["voice"], asset.id, exc_info=True)
+    if len(curves) < REFERENCE_BAND_MIN_COUNT:
+        return None
+    return _aggregate_reference_band(curves, n_segments, f0_pipeline.COMPARISON_POINTS)
+
+
 def compute_standard_curve(db: Session, content: dict) -> dict | None:
     """标准示范曲线：与用户录音同一条 F0 管线（filtered AC + 四步清洗 +
     degree 1-5 五度坐标），音域用参考
     发音人自身固定音域。音节边界优先复用同一媒体的登记时间戳，缺省按累计有声时长等分，全程
     不调评分 Provider——seed 关卡与后台保存关卡都不消耗评测配额。
+    同时按 demos 的六位参考发音人计算五度离散带 referenceBand（各自音域锚定、
+    逐点均值 ±1 总体标准差，tone-prototype 口径）。
     提取失败（如清辅音为主）时返回 None，该关结果页曲线对比降级为不可用，
     不阻断内容保存。"""
     det = content.get("detection") or {}
@@ -590,22 +713,31 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     if not any((seg.get("quality") or {}).get("validFrames", 0) >= f0_pipeline.MIN_DRAW_RUN
                for seg in segments):
         return None
-    # 参考元音区（单韵母关共振峰参考）：参考值一律 v2（含每元音标准差），
-    # 下发 67% 覆盖率的 z 空间置信椭圆顶点；缺标准差或样本不足时不下发参考区
-    # （结果侧共振峰对比按不可用处理，不用固定圆替代）。
+    # 参考侧（共振峰）：单韵母关与鼻韵母关下发参考元音区——参考值一律 v2（含每元音
+    # 标准差），67% 覆盖率的 z 空间置信椭圆顶点，缺标准差或样本不足时不下发参考区
+    # （结果侧按不可用处理，不用固定圆替代）；targetSound 不在元音空间（如鼻韵母
+    # an/ang/en/eng/in/ing）时按评测拼音回退解析主元音取区；复韵母关（二合/三合，
+    # 如 ai/ao/ui/iu）稳态参考区语义不成立，改下发参考发音人的基线滑动轨迹
+    # （参考 z 空间等时均值点列），无统计时不下发。
+    from app.acoustics.imagery.common import final_type
+
     reference_region = None
+    reference_trajectory = None
     vowel_space = JSONText.load(speaker.vowel_space) if speaker.vowel_space else None
     target_vowel = (content.get("targetSound") or "")
     if vowel_space:
-        if target_vowel not in vowel_space:
-            det = content.get("detection") or {}
-            try:
-                entries = annotated_syllables(det.get("evaluationText") or "",
-                                              det.get("evaluationPinyin") or "")
-            except ValueError:
-                entries = []
-            target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
-        reference_region = _reference_region(vowel_space, target_vowel)
+        if final_type(target_vowel) in ("diphthong", "triphthong"):
+            reference_trajectory = _reference_trajectory(vowel_space, target_vowel)
+        else:
+            if target_vowel not in vowel_space:
+                det = content.get("detection") or {}
+                try:
+                    entries = annotated_syllables(det.get("evaluationText") or "",
+                                                  det.get("evaluationPinyin") or "")
+                except ValueError:
+                    entries = []
+                target_vowel = main_vowel(entries[0]["plain"]) if entries else ""
+            reference_region = _reference_region(vowel_space, target_vowel)
     curve = {
         "scale": "degree",
         "algorithmVersion": acx.ALGORITHM_VERSION,
@@ -617,6 +749,11 @@ def compute_standard_curve(db: Session, content: dict) -> dict | None:
     }
     if reference_region:
         curve["referenceRegion"] = reference_region
+    if reference_trajectory:
+        curve["referenceTrajectory"] = reference_trajectory
+    band = _compute_reference_band(db, content, len(segments))
+    if band:
+        curve["referenceBand"] = band
     return curve
 
 

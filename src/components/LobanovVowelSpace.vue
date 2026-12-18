@@ -8,15 +8,19 @@
  * - 全部说话人 token 淡色小点（锚点 z 空间）；
  * - 每个简单元音模板点的 67% 置信椭圆（说话人间协方差）+ 质心 IPA 标签
  *   （relaxLabels 防碰撞）；
- * - highlightFinal（语料韵母键）：单韵母画该元音全部 token 的合并凸包
- *   （附 σ² 面积标注）；复合韵母画各说话人的动态轨迹（渐显折线 + 终点箭头）；
+ * - highlightFinal（语料韵母键）：单韵母画该元音全部 token 的合并凸包；
+ *   复合韵母画各说话人的动态轨迹（渐显折线 + 终点箭头）；
+ * - referenceTrajectory / userTrajectory（复合韵母关）：参考发音人基线轨迹
+ *   （蓝色）与本次录音的韵母区间等时轨迹（品牌红），同为渐显折线 + 终点箭头，
+ *   起终点叠白晕圆点；测量缺失帧断线不插值；
  * - userPoint（橙色大点 + 白色晕圈）：个人锚点口径的 z 点，与参考系同域
  *   可直接比较；越界时在边缘画空心圆并标注「超出坐标范围」。
  *
  * 坐标方向与 Hz 空间一致：横轴 F2 z（左前 → 右后）、纵轴 F1 z（上闭 → 下开）。
- * 视野 = 数据 ∪ userPoint 的 fittedView，无数据回落 ±3。
+ * 视野 = 数据 ∪ userPoint ∪ 两条轨迹 的 fittedView，无数据回落 ±3。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { FormantTrajectory } from '@/api'
 import {
   loadSpeakers,
   isCompoundVowel,
@@ -40,6 +44,7 @@ import {
   type Point2,
 } from '@/utils/vowelSpaceStats'
 import { f1ToFraction, f2ToFraction, fractionToCanvas } from '@/renderers/vowelSpace'
+import { trajectoryAlpha, trajectoryRuns } from '@/utils/trajectoryRuns'
 
 const props = withDefaults(
   defineProps<{
@@ -47,10 +52,14 @@ const props = withDefaults(
     highlightFinal?: string | null
     /** z 空间用户点（横轴 F2 z，纵轴 F1 z；个人锚点口径，与参考系同域） */
     userPoint?: { x: number; y: number; f1Hz?: number; f2Hz?: number } | null
+    /** 本次录音的用户轨迹（复合韵母关，个人锚点 z 空间；单韵母关不传） */
+    userTrajectory?: FormantTrajectory | null
+    /** 参考发音人基线轨迹（复合韵母关，参考 z 空间） */
+    referenceTrajectory?: FormantTrajectory | null
     /** 画布 CSS 高度（px） */
     height?: number
   }>(),
-  { highlightFinal: null, userPoint: null, height: 300 },
+  { highlightFinal: null, userPoint: null, userTrajectory: null, referenceTrajectory: null, height: 300 },
 )
 
 /* ------------------------------ 语料模型（一次性加载） ------------------------------ */
@@ -73,7 +82,7 @@ async function loadCorpus(): Promise<void> {
   draw()
 }
 
-/* ------------------------------ 配色（与 VowelSpaceChart 同一蓝系色板） ------------------------------ */
+/* ------------------------------ 配色（蓝系色板） ------------------------------ */
 
 const COLOR = {
   grid: '#dce8f4',
@@ -87,6 +96,8 @@ const COLOR = {
   target: '#cb3a2e',
   targetFill: 'rgba(203, 58, 46, 0.12)',
   targetEdge: 'rgba(203, 58, 46, 0.6)',
+  referenceTrajectory: '#1e93e8',
+  userTrajectory: '#cb3a2e',
   user: '#e08a2e',
   userHalo: 'rgba(255, 255, 255, 0.92)',
 } as const
@@ -173,7 +184,7 @@ function draw(): void {
     width: Math.max(20, cssW - MARGIN.left - MARGIN.right),
     height: Math.max(20, cssH - MARGIN.top - MARGIN.bottom),
   }
-  const view = buildView(model.value, props.userPoint)
+  const view = buildView(model.value, props.userPoint, props.userTrajectory, props.referenceTrajectory)
   const xOf = (z2: number) => fractionToCanvas(f2ToFraction(z2, view, 'linear'), 0, plot).x
   const yOf = (z1: number) => fractionToCanvas(0, f1ToFraction(z1, view, 'linear'), plot).y
 
@@ -183,11 +194,22 @@ function draw(): void {
   if (props.highlightFinal) {
     drawHighlight(ctx, plot, model.value, props.highlightFinal, xOf, yOf)
   }
+  if (props.referenceTrajectory && hasTrajectoryPoints(props.referenceTrajectory)) {
+    drawZTrajectory(ctx, plot, props.referenceTrajectory, COLOR.referenceTrajectory, xOf, yOf)
+  }
+  if (props.userTrajectory && hasTrajectoryPoints(props.userTrajectory)) {
+    drawZTrajectory(ctx, plot, props.userTrajectory, COLOR.userTrajectory, xOf, yOf)
+  }
   if (props.userPoint) drawUserPoint(ctx, plot, props.userPoint, xOf, yOf)
 }
 
-/** 视野 = token 点 ∪ 椭圆顶点 ∪ 用户点 的 fittedView（空数据回落 ±3） */
-function buildView(current: AnchorLobanovModel, userPoint: typeof props.userPoint) {
+/** 视野 = token 点 ∪ 椭圆顶点 ∪ 用户点 ∪ 用户/参考轨迹 的 fittedView（空数据回落 ±3） */
+function buildView(
+  current: AnchorLobanovModel,
+  userPoint: typeof props.userPoint,
+  userTrajectory: typeof props.userTrajectory,
+  referenceTrajectory: typeof props.referenceTrajectory,
+) {
   const points: Array<{ x: number; y: number }> = []
   const mappers = new Map(current.speakers.map((s) => [s.speakerId, makeAnchorZMapper(s)]))
   for (const speaker of file.value?.speakers ?? []) {
@@ -201,6 +223,11 @@ function buildView(current: AnchorLobanovModel, userPoint: typeof props.userPoin
     for (const [x, y] of template.ellipse) points.push({ x, y })
   }
   if (userPoint) points.push({ x: userPoint.x, y: userPoint.y })
+  for (const traj of [userTrajectory, referenceTrajectory]) {
+    for (const p of traj?.points ?? []) {
+      if (p.f1 != null && p.f2 != null) points.push({ x: p.f2, y: p.f1 })
+    }
+  }
   return fittedView(points)
 }
 
@@ -384,11 +411,7 @@ function drawHighlight(
       ctx.fillStyle = COLOR.target
       ctx.font = '11px system-ui, sans-serif'
       ctx.textAlign = 'left'
-      ctx.fillText(
-        `目标音 ${display} · 说话人凸包 · 面积 ${polygonArea(hull).toFixed(1)} σ²`,
-        plot.left + 8,
-        plot.top + 14,
-      )
+      ctx.fillText(`目标音 ${display} · 参考说话人发音范围`, plot.left + 8, plot.top + 14)
     }
   } else if (isCompoundVowel(finalKey)) {
     for (const speaker of file.value?.speakers ?? []) {
@@ -400,12 +423,12 @@ function drawHighlight(
     ctx.fillStyle = COLOR.target
     ctx.font = '11px system-ui, sans-serif'
     ctx.textAlign = 'left'
-    ctx.fillText(`目标音 ${display} · 复合韵母滑动轨迹（按说话人）`, plot.left + 8, plot.top + 14)
+    ctx.fillText(`目标音 ${display} · 参考说话人滑动轨迹`, plot.left + 8, plot.top + 14)
   }
   ctx.restore()
 }
 
-/** 复合韵母单条轨迹：渐显折线（起点淡、终点实）+ 终点箭头 + 起点圆点 */
+/** 复合韵母单条语料轨迹：渐显折线（起点淡、终点实）+ 终点箭头 + 起点圆点 */
 function drawTrajectory(
   ctx: CanvasRenderingContext2D,
   mapper: (f1: number, f2: number) => readonly [number, number],
@@ -421,8 +444,20 @@ function drawTrajectory(
     return { x: xOf(xF2z), y: yOf(yF1z) }
   })
 
+  strokeFadingPolyline(ctx, points, color)
+
+  const start = points[0]!
+  ctx.beginPath()
+  ctx.arc(start.x, start.y, 2.6, 0, Math.PI * 2)
+  ctx.fillStyle = withAlpha(color, 0.85)
+  ctx.fill()
+}
+
+/** 渐显折线（起点淡、终点实，α 0.3 → 0.95）+ 终点箭头；points 为画布坐标 */
+function strokeFadingPolyline(ctx: CanvasRenderingContext2D, points: Array<{ x: number; y: number }>, color: string): void {
+  if (points.length < 2) return
   for (let i = 0; i < points.length - 1; i += 1) {
-    const alpha = 0.3 + (0.65 * i) / (points.length - 2)
+    const alpha = trajectoryAlpha(i, points.length)
     ctx.beginPath()
     ctx.moveTo(points[i]!.x, points[i]!.y)
     ctx.lineTo(points[i + 1]!.x, points[i + 1]!.y)
@@ -444,12 +479,48 @@ function drawTrajectory(
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.stroke()
+}
 
-  const start = points[0]!
+function hasTrajectoryPoints(traj: FormantTrajectory): boolean {
+  return (traj.points ?? []).some((p) => p.f1 != null && p.f2 != null)
+}
+
+/** z 空间轨迹（用户 / 参考基线）：时间升序，null 帧断线；逐段渐显折线 +
+ *  终点箭头，每段起终点叠白晕 + 饱和圆心（与 RealtimeVowelSpace 同款圆点）。 */
+function drawZTrajectory(
+  ctx: CanvasRenderingContext2D,
+  plot: PlotRect,
+  traj: FormantTrajectory,
+  color: string,
+  xOf: (z2: number) => number,
+  yOf: (z1: number) => number,
+): void {
+  ctx.save()
   ctx.beginPath()
-  ctx.arc(start.x, start.y, 2.6, 0, Math.PI * 2)
-  ctx.fillStyle = withAlpha(color, 0.85)
+  ctx.rect(plot.left, plot.top, plot.width, plot.height)
+  ctx.clip()
+  for (const run of trajectoryRuns(traj.points ?? [])) {
+    const pts = run.map((p) => ({ x: xOf(p.f2 ?? 0), y: yOf(p.f1 ?? 0) }))
+    strokeFadingPolyline(ctx, pts, color)
+    haloDot(ctx, pts[0]!, color)
+    haloDot(ctx, pts[pts.length - 1]!, color)
+  }
+  ctx.restore()
+}
+
+/** 轨迹端点圆点：白色晕圈 + 饱和圆心 + 细白描边（RealtimeVowelSpace 同款） */
+function haloDot(ctx: CanvasRenderingContext2D, pt: { x: number; y: number }, color: string): void {
+  ctx.beginPath()
+  ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2)
+  ctx.fillStyle = COLOR.userHalo
   ctx.fill()
+  ctx.beginPath()
+  ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'
+  ctx.lineWidth = 1
+  ctx.stroke()
 }
 
 /** 用户点：白色晕圈 + 橙色大点（附 Hz 附注）；越界画边缘空心圆并标注 */
@@ -535,14 +606,14 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => [props.highlightFinal, props.userPoint, props.height],
+  () => [props.highlightFinal, props.userPoint, props.userTrajectory, props.referenceTrajectory, props.height],
   () => draw(),
 )
 </script>
 
 <template>
   <div ref="wrapEl" class="lobanov-wrap">
-    <canvas ref="canvasEl" role="img" aria-label="参考说话人元音空间（Lobanov 归一化）"></canvas>
+    <canvas ref="canvasEl" role="img" aria-label="参考说话人元音空间"></canvas>
   </div>
 </template>
 

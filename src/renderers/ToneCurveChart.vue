@@ -3,22 +3,29 @@
  * ToneCurveChart：结果音高曲线（degree 1-5 五度坐标 / Hz 双视图，
  * 按音节分段拼接）。
  * - 「我的曲线」与「标准曲线」同屏叠加：原生网格帧、connectNulls:false，
- *   静音/清音缺口自然断开；可靠段实线、低置信度段同色点线（共享图例）。
+ *   静音/清音缺口保持断开；可靠段实线、低置信度段同色点线（共享图例）。
+ * - 嘎裂断线的显示层处理：时长 ≤120ms 且强度未跌出发声范围的缺口
+ *   （「有声但测不出周期」）按两侧锚点连线补点，以低置信度点线呈现；
+ *   其余缺口（过长/无声）保持断开并以浅色标注带说明「这段声音粗糙/偏弱」。
+ *   分析数据与 null 语义不动，桥接只发生在绘图点列生成。
  * - 哼鸣 A/B 试听：听标准音高 / 听我的音高 / 按我的音域听标准，播放游标同步。
+ * - 六人参考范围带（referenceBand）：六位发音人各自音域五度的均值±1标准差
+ *   半透明色带（仅五度视图，tone-prototype 离散带口径），可开关。
  * 本组件由页面异步加载，echarts 不进首屏包（§9）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { use as echartsUse } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components'
+import { GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
 import type { ResultCurve, SyllableCurveSide } from '@/api'
 import { usePlayerStore } from '@/stores/player'
 import { audioF0HumUrl, mediaF0HumUrl } from '@/api'
-import { splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
+import { bridgeVoicedGaps, listPlotGaps, splitByConfidence, type CurvePlotPoint as Pt } from '@/utils/curveSegments'
+import { BAND_FILL_COLOR, bandSeries } from '@/renderers/toneBand'
 
-echartsUse([LineChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
+echartsUse([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent, CanvasRenderer])
 
 type ViewMode = 'degree' | 'hz'
 
@@ -82,8 +89,20 @@ function sidePoints(segIndex: number, side: SyllableCurveSide | null | undefined
       if (view.value === 'degree') y = fr.degree ?? null
       else y = fr.hz
     }
-    return { x: segIndex + Math.min(Math.max(u, 0), 1), y, conf: fr.confidence ?? 0, src: fr.source ?? null }
+    return {
+      x: segIndex + Math.min(Math.max(u, 0), 1),
+      y,
+      conf: fr.confidence ?? 0,
+      src: fr.source ?? null,
+      tSec: fr.t,
+      intensityDb: fr.intensityDb ?? null,
+    }
   })
+}
+
+/** 桥接后仍未补上的缺口（过长/无声）→ 标注带区间（画「声音粗糙/偏弱」底带） */
+function unbridgedBands(pts: Pt[]): Array<[{ xAxis: number }, { xAxis: number }]> {
+  return listPlotGaps(pts).map((gap) => [{ xAxis: gap.left.x }, { xAxis: gap.right.x }])
 }
 
 interface SegMeta {
@@ -108,12 +127,20 @@ const segments = computed(() => {
 
 const showUser = ref(true)
 const showRef = ref(true)
+const showBand = ref(true)
+
+/** 六人参考范围带（仅五度视图渲染；Hz 视图无五度语义） */
+const hasBand = computed(() => !!props.curve.referenceBand?.segments?.length)
+const band = computed(() => (view.value === 'degree'
+  ? bandSeries(props.curve.referenceBand, props.curve.segments?.length ?? 0)
+  : null))
 
 const allY = computed(() => {
   const ys: number[] = []
   for (const s of segments.value) {
     for (const p of [...s.user, ...s.ref]) if (p.y != null) ys.push(p.y)
   }
+  if (showBand.value) ys.push(...(band.value?.ys ?? []))
   return ys
 })
 
@@ -138,14 +165,17 @@ const option = computed(() => {
   const refSolid: Array<[number, number] | null> = []
   const refDotted: Array<[number, number] | null> = []
   const markLines: Array<{ xAxis: number; label: { formatter: string } }> = []
+  const gapBands: Array<[{ xAxis: number }, { xAxis: number }]> = []
   segments.value.forEach((s, i) => {
     if (i > 0) {
       userSolid.push(null); userDotted.push(null); refSolid.push(null); refDotted.push(null)
     }
-    const u = splitByConfidence(s.user)
-    const r = splitByConfidence(s.ref)
+    const userBridged = bridgeVoicedGaps(s.user)
+    const u = splitByConfidence(userBridged)
+    const r = splitByConfidence(bridgeVoicedGaps(s.ref))
     userSolid.push(...u.solid); userDotted.push(...u.dotted)
     refSolid.push(...r.solid); refDotted.push(...r.dotted)
+    gapBands.push(...unbridgedBands(userBridged))
     markLines.push({ xAxis: i, label: { formatter: s.meta.syllable } })
   })
   markLines.push({ xAxis: nSeg, label: { formatter: '' } })
@@ -207,6 +237,35 @@ const option = computed(() => {
       }
     })(),
     series: [
+      ...(view.value === 'degree' && showBand.value && band.value ? [
+        {
+          name: '六人参考范围带',
+          type: 'line' as const,
+          data: band.value.lo,
+          stack: 'reference-band',
+          showSymbol: false,
+          smooth: false,
+          connectNulls: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          emphasis: { disabled: true },
+          tooltip: { show: false },
+        },
+        {
+          name: '六人参考范围带（填充）',
+          type: 'line' as const,
+          data: band.value.span,
+          stack: 'reference-band',
+          showSymbol: false,
+          smooth: false,
+          connectNulls: false,
+          silent: true,
+          lineStyle: { opacity: 0 },
+          areaStyle: { color: BAND_FILL_COLOR },
+          emphasis: { disabled: true },
+          tooltip: { show: false },
+        },
+      ] : []),
       ...(showUser.value ? [lineSeries('我的曲线', userSolid, '#1e93e8', false, false)] : []),
       ...(showUser.value ? [lineSeries('我的曲线', userDotted, '#1e93e8', true, false)] : []),
       ...(showRef.value ? [lineSeries('标准曲线', refSolid, '#93a8c4', false, true)] : []),
@@ -215,6 +274,13 @@ const option = computed(() => {
         name: '分隔',
         type: 'line' as const,
         data: [],
+        markArea: gapBands.length
+          ? {
+              silent: true,
+              itemStyle: { color: 'rgba(197, 140, 157, 0.15)' },
+              data: gapBands,
+            }
+          : undefined,
         markLine: {
           silent: true,
           symbol: 'none',
@@ -307,10 +373,15 @@ const humCursorX = computed<number | null>(() => {
           <button type="button" class="chip ref" :class="{ off: !showRef }" @click="showRef = !showRef">
             <span class="chip-line dashed" /> 标准曲线
           </button>
+          <button v-if="hasBand" type="button" class="chip band" :class="{ off: !showBand }" @click="showBand = !showBand">
+            <span class="chip-line band" /> 六人范围
+          </button>
         </div>
       </div>
 
       <VChart ref="chartRef" :option="option" :style="{ height: chartHeight, width: '100%' }" autoresize />
+
+      <p class="curve-note">实线＝可靠测量；点线＝低置信度或短缺口补全（嘎裂等弱周期段按邻近走势虚线连接）；浅色底带＝声音粗糙或偏弱、测不出音高的段落，常见于三声/四声低音段，属正常发声现象。<span v-if="hasBand">蓝色半透明色带＝六位参考发音人同文朗读的五度范围（均值 ±1 标准差，各自音域锚定）。</span></p>
 
       <div v-if="humReady" class="hum-row">
         <button
@@ -404,6 +475,11 @@ const humCursorX = computed<number | null>(() => {
     border-top: 2.5px solid var(--vs-brand)
     &.dashed
       border-top: 2.5px dashed #93a8c4
+    &.band
+      height: 8px
+      border: none
+      background: rgba(11, 114, 185, 0.13)
+      border-radius: 2px
 
 .hum-row
   display: flex
@@ -411,6 +487,11 @@ const humCursorX = computed<number | null>(() => {
   gap: 8px
   flex-wrap: wrap
   margin-top: 8px
+
+.curve-note
+  margin: 8px 0 0
+  font-size: 12px
+  color: var(--vs-mute)
 
 .hum-btn
   min-height: 36px

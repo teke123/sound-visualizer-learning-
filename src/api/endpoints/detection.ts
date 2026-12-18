@@ -19,6 +19,8 @@ export interface SubmitRecordingPayload {
   audioId: string
   levelId: string
   submissionId: string
+  /** 对照重录：上一条录音的 recordingId（同用户同关、建议已就绪） */
+  followUpOf?: string
 }
 
 export interface CalibrationTakePayload {

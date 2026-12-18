@@ -88,10 +88,88 @@ def test_select_ceiling_returns_second_criterion_annotation():
     final = aln.syllables[0].final
     frames = (times >= final.t0 + .3 * final.duration) & (times <= final.t0 + .7 * final.duration)
     chosen, scores, warning, criteria = formants.select_ceiling(
-        burg, times, frames, formants.CEILING_FEMALE_HZ, final.label)
+        burg, times, frames, formants.CEILING_FEMALE_HZ, final.label,
+        vowel_window=formants.vowel_expected_window('female', final.label))
     assert warning is None and scores
     assert criteria in {'f3f4_agree', 'topology'}
     assert any(score is not None for score in scores.values())
+
+
+def test_vowel_expected_window_maps_labels_and_genders():
+    assert formants.vowel_expected_window('female', 'i') == (200, 450, 2300, 3400)
+    assert formants.vowel_expected_window('male', 'i') == (200, 400, 1700, 2800)
+    assert formants.vowel_expected_window('female', 'ü') == formants.EXPECTED_FORMANT_HZ['F']['v']
+    assert formants.vowel_expected_window('female', 'ai') is None    # 复合韵母无期望范围
+    assert formants.vowel_expected_window('female', 'an') is None    # 鼻韵尾无期望范围
+    assert formants.vowel_expected_window('unknown', 'a') is None
+
+
+def _collapsed_style_burg(ceiling):
+    """女声 [i] 两种候选形态：上限 ≤5750 时 F2 塌缩（轨迹完美平滑、B2 巨宽），
+    6000 才锁定真实 F2（带自然波动）。"""
+    n = 100
+    if ceiling < 6000.0:
+        freqs = np.vstack([np.full(n, 300.0), np.full(n, 2100.0),
+                           np.full(n, 3050.0), np.full(n, 3800.0)])
+        bands = np.vstack([np.full(n, 60.0), np.full(n, 1200.0),
+                           np.full(n, 150.0), np.full(n, 180.0)])
+    else:
+        freqs = np.vstack([np.full(n, 300.0), 2950.0 + np.linspace(-20.0, 20.0, n),
+                           np.full(n, 3200.0), np.full(n, 3850.0)])
+        bands = np.vstack([np.full(n, 60.0), np.full(n, 200.0),
+                           np.full(n, 150.0), np.full(n, 180.0)])
+    return freqs, bands
+
+
+def test_select_ceiling_rejects_collapsed_f2_candidate():
+    """F2 带宽可信性拒绝：塌缩解即使轨迹平滑度更优也不得选中。"""
+    times = np.linspace(0.0, 0.5, 100)
+    frames = np.ones(100, dtype=bool)
+    chosen, scores, warning, criteria = formants.select_ceiling(
+        _collapsed_style_burg, times, frames, 5500.0, 'yi1')
+    assert chosen == 6000.0
+    assert warning is None
+    assert scores[5000.0] is None and scores[5500.0] is None
+    assert scores[6000.0] is not None
+    assert criteria in {'f3f4_agree', 'topology'}
+
+
+def test_select_ceiling_gates_on_expected_vowel_window():
+    """已知目标元音时：F2 出期望范围的候选全部落选，窗内候选取平滑度最优。"""
+    times = np.linspace(0.0, 0.5, 100)
+    frames = np.ones(100, dtype=bool)
+    window = formants.vowel_expected_window('female', 'i')
+    assert window == (200, 450, 2300, 3400)
+
+    def burg(ceiling):
+        freqs, bands = _collapsed_style_burg(ceiling)
+        if ceiling < 6000.0:
+            freqs = freqs.copy()
+            bands = bands.copy()
+            freqs[1] = 1000.0   # /u/ 方向的真实解，但本 token 是 [i]
+            bands[1] = 200.0    # 带宽可信：只能靠期望范围门控拒绝
+        return freqs, bands
+
+    chosen, scores, warning, _ = formants.select_ceiling(
+        burg, times, frames, 5500.0, 'yi1', vowel_window=window)
+    assert chosen == 6000.0
+    assert all(score is None for c, score in scores.items() if c != 6000.0)
+
+
+def test_select_ceiling_falls_back_to_default_when_window_blocks_everything():
+    """无任何候选落入期望范围时回退默认上限并给出告警。"""
+    times = np.linspace(0.0, 0.5, 100)
+    frames = np.ones(100, dtype=bool)
+
+    def burg(ceiling):
+        freqs, bands = _collapsed_style_burg(6000.0)   # F2 2950 恒在窗外
+        return freqs, bands
+
+    chosen, scores, warning, criteria = formants.select_ceiling(
+        burg, times, frames, 5500.0, 'yi1', vowel_window=(200, 450, 2300, 2600))
+    assert chosen == 5500.0 and criteria == 'default'
+    assert warning is not None and 'yi1' in warning
+    assert all(score is None for score in scores.values())
 
 
 @pytest.mark.parametrize(('name', 'modules'), [

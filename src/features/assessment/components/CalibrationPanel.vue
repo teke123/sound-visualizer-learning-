@@ -4,20 +4,20 @@
  * 录音区引导标定与 P11 主动重新标定共用；
  * 流程（个人标定流程改造方案）：创建/恢复会话 → 四个元音各 2 条第一声稳音
  * （必要时人工决断）→ 一段音域短文 → 最终计算 → 展示音域与元音空间结果。
- * 元音任务附实时对准小图（已采纳条目点 / 中位数叉丝 / 阈值参照框 / 实时读数）
- * 与 F1–F4 读数条；待决断卡展示本次录音与中位数的比对数值，三按钮决断；
+ * 元音空间图在元音任务期间始终显示（CalibrationVowelMap）：
+ * 初始默认大范围，随已采纳点收拢/扩张，换元音后已标定锚点保留，逐步呈现
+ * 本人元音空间建模，成功界面展示四锚点最终图；元音任务辅以 F1–F4 读数条，
+ * 短文任务改显音量波形（RealtimeAcousticCanvas 音量视图）；
+ * 待决断卡提示与已采纳录音不够一致并提供三按钮决断；
  * 刷新后从服务端恢复会话进度。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { QBtn, QCard, QCardSection, QDialog } from 'quasar'
 import { ApiError } from '@/api'
-import {
-  CONSISTENCY_F1_REL,
-  CONSISTENCY_F2_REL,
-  CONSISTENCY_THRESHOLD_TEXT,
-  useCalibration,
-} from '@/features/calibration'
+import { useCalibration } from '@/features/calibration'
+import CalibrationVowelMap from './CalibrationVowelMap.vue'
+import RealtimeAcousticCanvas from '@/components/RealtimeAcousticCanvas.vue'
 import { VOWEL_CLARITY_GATE } from '@/utils/formantEstimator'
 import { errorCopy } from '@/copy/usePageCopy'
 import { usePlayerStore } from '@/stores/player'
@@ -89,53 +89,26 @@ const isPitch = computed(() => task.value?.kind === 'pitch')
 /** 录音上限秒数展示：元音 4 秒自动截断、短文 40 秒 */
 const maxSecText = computed(() => (isPitch.value ? 40 : 4))
 
-/** 相对差（占较大值比例）：实时点是否落在阈值参照框内的判定 */
-function relativeDiff(a: number, b: number): number {
-  return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-9)
-}
+/* ------------------------------ 元音空间图 ------------------------------ */
 
-/* ------------------------------ 实时对准小图 ------------------------------ */
+/** 元音任务时给图的实时读数（短文任务期间无元音追踪，定格读数不上图） */
+const isVowelTask = computed(() => task.value?.kind === 'vowel')
+const currentVowelKey = computed(() => (isVowelTask.value ? task.value?.vowel ?? null : null))
+const mapLive = computed(() => (isVowelTask.value ? live.value : null))
 
-const MAP_W = 220
-const MAP_H = 170
-/** 视野半径（相对已采纳中位数的比例，另有 Hz 下限防小值过度放大） */
-const MAP_REL_HALF = 0.45
-const MAP_MIN_HALF_F1 = 150
-const MAP_MIN_HALF_F2 = 250
+/** 短文任务的音量波形：本条录音开始起显示（录音中实时，停止后定格整段） */
+const showPitchCanvas = computed(() =>
+  isPitch.value
+  && ['recording', 'recorded', 'uploading', 'submitting'].includes(calibration.phase.value))
+const isRecordingPitch = computed(() => isPitch.value && calibration.phase.value === 'recording')
 
-/**
- * 当前元音的对准小图数据（移植原型 CalibratePage 的 mapData）：已采纳各条点、
- * 跨条中位数叉丝、阈值参照框与实时读数点。Hz 空间朝向（横轴 F2 反向：
- * 左前→右后；纵轴 F1 反向：上闭→下开）；视野固定以已采纳中位数为中心（不随
- * 实时读数抖动），实时点超出视野时夹在边缘。参照框按中位数 ±阈值画（阈值
- * 分母是「较大值」，框是近似参照，不作判定依据）。第 1 条尚无中位数时不渲染。
- */
-const mapData = computed(() => {
-  const entry = vowelTask.value
-  if (!entry || entry.f1Median == null || entry.f2Median == null) return null
-  const medF1 = entry.f1Median
-  const medF2 = entry.f2Median
-  const halfF1 = Math.max(medF1 * MAP_REL_HALF, MAP_MIN_HALF_F1)
-  const halfF2 = Math.max(medF2 * MAP_REL_HALF, MAP_MIN_HALF_F2)
-  const toX = (f2: number) => ((medF2 + halfF2 - f2) / (2 * halfF2)) * MAP_W
-  const toY = (f1: number) => ((medF1 + halfF1 - f1) / (2 * halfF1)) * MAP_H
-  const clampX = (x: number) => Math.min(MAP_W, Math.max(0, x))
-  const clampY = (y: number) => Math.min(MAP_H, Math.max(0, y))
-  const current = live.value
-  const liveOk = current !== null
-    && relativeDiff(current.f1, medF1) <= CONSISTENCY_F1_REL
-    && relativeDiff(current.f2, medF2) <= CONSISTENCY_F2_REL
-  return {
-    adopted: entry.takes.map((t) => ({ x: clampX(toX(t.f2)), y: clampY(toY(t.f1)) })),
-    median: { x: toX(medF2), y: toY(medF1) },
-    passBox: {
-      x: toX(medF2 * (1 + CONSISTENCY_F2_REL)),
-      y: toY(medF1 * (1 + CONSISTENCY_F1_REL)),
-      w: toX(medF2 * (1 - CONSISTENCY_F2_REL)) - toX(medF2 * (1 + CONSISTENCY_F2_REL)),
-      h: toY(medF1 * (1 + CONSISTENCY_F1_REL)) - toY(medF1 * (1 - CONSISTENCY_F1_REL)),
-    },
-    live: current ? { x: clampX(toX(current.f2)), y: clampY(toY(current.f1)), ok: liveOk } : null,
-  }
+/** 待决断条目的本次测量（图中琥珀色空心点；与决断卡数值同源） */
+const pendingPoint = computed(() => {
+  const m = pendingTake.value?.take.measurements
+  if (!m) return null
+  const f1 = Number(m.f1)
+  const f2 = Number(m.f2)
+  return Number.isFinite(f1) && Number.isFinite(f2) ? { f1, f2 } : null
 })
 
 /** 待决断条目的本次录音测量（决断卡的数值来源） */
@@ -181,10 +154,11 @@ async function retryCompletion() {
 </script>
 
 <template>
+  <!-- 非 persistent：点击遮罩 / ESC 视同 ×（dismiss，直接关闭，不进入录音流程）；
+       guard props.open 避免父组件已关闭时重复 emit -->
   <QDialog
     :model-value="open"
-    :persistent="true"
-    @update:model-value="(value: boolean) => !value && emit('cancel')"
+    @update:model-value="(value: boolean) => !value && props.open && emit('dismiss')"
   >
     <QCard
       flat
@@ -198,7 +172,6 @@ async function retryCompletion() {
         <header class="cal-head">
           <div class="cal-head-text">
             <h2>个人标定</h2>
-            <p>四个元音各录两条第一声稳音，再读一段短文：用于按本人音域与元音空间归一化</p>
           </div>
           <QBtn flat round dense class="cal-close" icon="close" aria-label="关闭" @click="emit('dismiss')" />
         </header>
@@ -217,7 +190,7 @@ async function retryCompletion() {
           >短文{{ session.passageAccepted ? ' ✓' : '' }}</span>
         </div>
 
-        <!-- 提交成功的可见反馈 -->
+        <!-- 需要注意的反馈（自动补录 / 待决断 / 决断结果）；常规进度由上方 chips 呈现 -->
         <p v-if="calibration.notice.value" class="cal-notice">{{ calibration.notice.value }}</p>
 
         <!-- 读取会话 -->
@@ -241,50 +214,16 @@ async function retryCompletion() {
             <template v-if="isPitch">
               <h3>请朗读下面这段短文</h3>
               <p class="cal-passage">{{ session?.passageText }}</p>
-              <p class="cal-note">按页面文字用平常的音高连续朗读，不用刻意高或低。</p>
+              <!-- 音量波形（复用关卡页实时画布的音量视图）：录音中实时，停止后定格 -->
+              <RealtimeAcousticCanvas
+                v-if="showPitchCanvas"
+                focus="volume"
+                :active="isRecordingPitch"
+              />
             </template>
             <template v-else>
-              <h3>当前任务：发「{{ vowelTask?.displayText }}」（{{ vowelTask?.pinyin }} {{ vowelTask?.ipa }}）</h3>
-              <p class="cal-note">
-                发音指导：读第一声（高而平），拉长到约 3–4 秒，最长录 4 秒自动停止；条与条之间停顿约 1 秒。
-                <template v-if="(task?.ordinal ?? 1) === 1">本条为基准条：直接采纳，后续条目与它比对。</template>
-                <template v-else>本条与已采纳条目的中位数比对（阈值 {{ CONSISTENCY_THRESHOLD_TEXT }}），未过阈值时可人工决断。</template>
-              </p>
-
-              <!-- 实时对准小图（已有已采纳条目时显示） -->
-              <div v-if="mapData" class="cal-map">
-                <svg
-                  width="220"
-                  height="170"
-                  viewBox="0 0 220 170"
-                  class="cal-map-svg"
-                  role="img"
-                  aria-label="实时对准小图"
-                >
-                  <rect class="pass-box" :x="mapData.passBox.x" :y="mapData.passBox.y" :width="mapData.passBox.w" :height="mapData.passBox.h" />
-                  <circle v-for="(p, idx) in mapData.adopted" :key="idx" class="adopted-dot" :cx="p.x" :cy="p.y" r="3" />
-                  <g class="median-mark">
-                    <line :x1="mapData.median.x - 6" :x2="mapData.median.x + 6" :y1="mapData.median.y" :y2="mapData.median.y" />
-                    <line :x1="mapData.median.x" :x2="mapData.median.x" :y1="mapData.median.y - 6" :y2="mapData.median.y + 6" />
-                  </g>
-                  <circle
-                    v-if="mapData.live"
-                    class="live-dot"
-                    :class="{ 'is-off': !mapData.live.ok }"
-                    :cx="mapData.live.x"
-                    :cy="mapData.live.y"
-                    r="5"
-                  />
-                  <text class="axis-label" :x="4" :y="12">← 前</text>
-                  <text class="axis-label" :x="216" :y="12" text-anchor="end">后 →</text>
-                  <text class="axis-label" :x="4" :y="18">闭 ↑</text>
-                  <text class="axis-label" :x="4" :y="166">↓ 开</text>
-                </svg>
-                <p class="cal-map-caption">
-                  叉丝 = 已采纳中位数，小圆点 = 已采纳各条，大圆点 = 当前读数（进入虚线框 ≈ 与中位数差异在阈值内）。
-                  横轴 F2（左前→右后）· 纵轴 F1（上闭→下开）。
-                </p>
-              </div>
+              <!-- 大字号拼音：只需告诉用户当前读什么 -->
+              <p class="cal-target">{{ vowelTask?.pinyin }}</p>
 
               <!-- F1–F4 读数条 + 清晰度 + 电平 -->
               <div v-if="live" class="cal-live">
@@ -299,6 +238,16 @@ async function retryCompletion() {
               </div>
             </template>
           </div>
+
+          <!-- 渐进式元音空间图：元音任务从第 1 条起始终显示，换元音后锚点保留；
+               短文任务不显示（改显音量波形） -->
+          <CalibrationVowelMap
+            v-if="!isPitch"
+            :vowels="session?.vowels ?? []"
+            :current-vowel-key="currentVowelKey"
+            :live="mapLive"
+            :pending="pendingPoint"
+          />
 
           <p v-if="pendingTake && !isPitch" class="cal-pending-hint">
             有一条录音等待决断（见下方卡片）：决断后才能继续录音。
@@ -335,7 +284,7 @@ async function retryCompletion() {
               color="primary"
               text-color="primary"
               class="cal-btn"
-              :label="player.isCurrent('cal-preview') ? '⏸ 暂停试听' : '▶ 试听'"
+              :label="player.isCurrent('cal-preview') ? '暂停试听' : '试听'"
               @click="player.play({ key: 'cal-preview', url: calibration.recorder.blobUrl! })"
             />
             <QBtn
@@ -360,35 +309,13 @@ async function retryCompletion() {
           </div>
         </template>
 
-        <!-- 待决断卡：本次录音 vs 已采纳中位数，三按钮决断 -->
+        <!-- 待决断卡：与已采纳录音不一致，三按钮决断 -->
         <div v-if="pendingTake && pendingMeasurement" class="cal-decision">
-          <p class="cal-fail-title">一条「{{ pendingDisplay }}」未过一致性阈值，请决断</p>
+          <p class="cal-fail-title">这条「{{ pendingDisplay }}」与之前的录音不够一致，请选择如何处理</p>
           <p class="cal-note">
-            这条录音与已采纳条目的中位数差异超出阈值（{{ CONSISTENCY_THRESHOLD_TEXT }}）。
-            如果你确认这条发音正确且与前面一致，可以采纳它；否则重录这条；
+            如果确认这条发音正确且与前面一致，可以采纳它；否则重录这条；
             如果几次发音都不理想，作废本元音已录全部，从基准条重新开始。
           </p>
-          <table class="cal-decision-table">
-            <tbody>
-              <tr>
-                <th>本次录音</th>
-                <td class="mono">F1 {{ Math.round(pendingMeasurement.f1) }} Hz</td>
-                <td class="mono">F2 {{ Math.round(pendingMeasurement.f2) }} Hz</td>
-                <td class="mono">F3 {{ Math.round(pendingMeasurement.f3) }} Hz</td>
-                <td class="mono">F4 {{ Math.round(pendingMeasurement.f4) }} Hz</td>
-                <td class="mono">稳定度 {{ Math.round(pendingMeasurement.stability * 100) }}%</td>
-              </tr>
-              <tr>
-                <th>已采纳中位数</th>
-                <td class="mono">F1 {{ Math.round(pendingTake.medianF1) }} Hz</td>
-                <td class="mono">F2 {{ Math.round(pendingTake.medianF2) }} Hz</td>
-                <td class="mono over" colspan="3">
-                  偏差 F1 +{{ (pendingTake.f1Diff * 100).toFixed(1) }}% · F2 +{{ (pendingTake.f2Diff * 100).toFixed(1) }}%
-                  （阈值 F1 ≤{{ CONSISTENCY_F1_REL * 100 }}% · F2 ≤{{ CONSISTENCY_F2_REL * 100 }}%）
-                </td>
-              </tr>
-            </tbody>
-          </table>
           <div class="cal-decision-actions">
             <QBtn unelevated no-caps color="primary" class="cal-btn primary" label="采纳这条" :disable="calibration.busy.value" @click="decide('adopt')" />
             <QBtn outline no-caps color="primary" text-color="primary" class="cal-btn" label="重录这条" :disable="calibration.busy.value" @click="decide('reject')" />
@@ -418,8 +345,15 @@ async function retryCompletion() {
             元音空间标定完成{{ calibration.result.value ? `，你的音域约 ${Math.round(calibration.result.value.pitchRange.fLo)}–${Math.round(calibration.result.value.pitchRange.fHi)} Hz` : '' }}。
           </p>
           <p v-if="session" class="cal-success-detail">
-            {{ session.vowels.filter((v) => v.done).length }}/4 个元音已完成标定；元音空间图使用 i/u/a/ü 的锚点统计，音域用于声调五度值换算。
+            {{ session.vowels.filter((v) => v.done).length }}/4 个元音已完成标定。
           </p>
+          <!-- 最终图：四个锚点的本人元音空间（静态总览） -->
+          <CalibrationVowelMap
+            v-if="session"
+            :vowels="session.vowels"
+            :current-vowel-key="null"
+            aria-label="你的元音空间"
+          />
           <QBtn unelevated no-caps color="primary" class="cal-btn primary" label="继续" @click="emit('done')" />
         </div>
 
@@ -464,12 +398,8 @@ async function retryCompletion() {
   gap: 10px
 
   h2
-    margin: 0 0 4px
-    font-size: 18px
-  p
     margin: 0
-    font-size: 13px
-    color: var(--vs-mute)
+    font-size: 18px
 
 .cal-close
   flex-shrink: 0
@@ -510,6 +440,15 @@ async function retryCompletion() {
     font-size: 15px
     color: var(--vs-coffee)
 
+/* 当前要发的元音：大字号拼音 */
+.cal-target
+  margin: 0
+  text-align: center
+  font-size: 48px
+  font-weight: 700
+  line-height: 1.3
+  color: var(--vs-ink)
+
 .cal-passage
   font-size: 18px
   line-height: 2
@@ -520,46 +459,6 @@ async function retryCompletion() {
   margin: 0
   font-size: 13px
   color: var(--vs-coffee-d)
-
-/* 实时对准小图 */
-.cal-map
-  margin-top: 10px
-  display: flex
-  flex-direction: column
-  align-items: center
-  gap: 4px
-
-.cal-map-svg
-  background: var(--vs-card)
-  border: 1px solid var(--vs-line2)
-  border-radius: 8px
-
-  .pass-box
-    fill: rgba(18, 166, 123, 0.06)
-    stroke: rgba(18, 166, 123, 0.55)
-    stroke-dasharray: 4 3
-
-  .adopted-dot
-    fill: rgba(20, 38, 57, 0.55)
-
-  .median-mark
-    stroke: #12a67b
-    stroke-width: 1.6
-
-  .live-dot
-    fill: #12a67b
-    &.is-off
-      fill: #e08a2e
-
-  .axis-label
-    font-size: 10px
-    fill: var(--vs-mute)
-
-.cal-map-caption
-  margin: 0
-  font-size: 12px
-  color: var(--vs-mute)
-  text-align: center
 
 /* F1–F4 读数条 */
 .cal-live
@@ -635,26 +534,6 @@ async function retryCompletion() {
   display: flex
   flex-direction: column
   gap: 8px
-
-.cal-decision-table
-  width: 100%
-  border-collapse: collapse
-  font-size: 12.5px
-  font-variant-numeric: tabular-nums
-  color: var(--vs-ink2)
-
-  th
-    text-align: left
-    font-weight: 600
-    padding: 4px 8px 4px 0
-    white-space: nowrap
-  td
-    padding: 4px 8px
-  .mono
-    font-family: ui-monospace, Consolas, monospace
-  .over
-    color: var(--vs-amber-ink)
-    font-weight: 700
 
 .cal-decision-actions
   display: flex

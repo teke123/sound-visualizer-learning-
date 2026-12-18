@@ -8,7 +8,9 @@
   也用同一范围；
 - 离群点（outlier_mask）：偏离 5 帧中值超过 20% 的帧；
 - 逐韵母的上限选择（select_ceiling）与 vowel_formants()：批处理线在每个韵母上重新选择上限，
-  发声态等模块与出图共用同一份结果。
+  发声态等模块与出图共用同一份结果；已知目标元音时按元音期望范围门控
+  （EXPECTED_FORMANT_HZ，与参考语料 speakers.json 同一口径），目标元音未知时
+  按 F2 带宽可信性拒绝（CEILING_MAX_B2_F2_RATIO，排除 [i] 型 F2 塌缩解）。
 """
 from __future__ import annotations
 
@@ -33,6 +35,45 @@ CEILING_SEARCH_RANGE = 500.0         # 候选范围：发音人初始值 ±（Hz
 MIN_VALID_FRAMES = 5                 # 候选有效性要求的最少有效帧数
 OUTLIER_FILTER_FRAMES = 5            # 离群点判定的中值滤波窗长（帧）
 OUTLIER_DEVIATION = 0.2              # 偏离中值超过该比例的帧为离群点
+
+# 目标元音未知时的上限候选可信性拒绝：F2 带宽中位数 / F2 中位数超过该比值
+# 视为极点合并的塌缩解。轨迹平滑度标准反而偏好塌缩解（女声 [i] 在上限
+# ≤5500 Hz 时 F2 滑落至 1900–2300 Hz、6000 Hz 才锁定真实 F2），带宽是
+# vowel-agnostic 的判据：六人参考语料实测塌缩候选 B2/F2 ≥ 0.43（最高 1.7），
+# 真实解 ≤ 0.31，0.35 居中（Fast Track 的可信性拒绝启发，Barreda 2021）。
+# 已知目标元音的测量不走此判据——期望范围门控（EXPECTED_FORMANT_HZ）本身
+# 即校准过的可信范围，且四声尾巴的带宽天然偏宽（如 yi4 真实解 B2/F2≈0.7）。
+CEILING_MAX_B2_F2_RATIO = 0.35
+
+# 单韵母期望范围 (F1lo, F1hi, F2lo, F2hi)，Hz。普通话单元音文献常见范围
+# （Peterson & Barney 1952；林焘、王理嘉《语音学教程》；石锋 2002），并按
+# 六位参考发音人语料实测（上限 4500–6000 Hz 扫描）校准，与参考语料
+# public/data/speakers.json（references/vowel-space-prototype/dataprep/
+# build_speakers_json.py 的 EXPECTED_F）同一来源同一口径：女声 [i] 真实
+# F2 2400–3070（上限 <6000 时塌缩至 1900–2300），男声 [i] 1870–2600；
+# 女声 [y] 2080–2480，男声 [y] 1680–2076。改这张表须同步重算 speakers.json
+# 与参考发音人基线（seed.py _compute_speaker_baseline）。
+EXPECTED_FORMANT_HZ = {
+    "F": {"a": (700, 1200, 1250, 1800), "o": (350, 800, 550, 1050), "e": (350, 800, 1000, 1500),
+          "er": (450, 1000, 1000, 1800), "i": (200, 450, 2300, 3400), "u": (250, 600, 550, 1300),
+          "v": (200, 450, 1800, 2600)},
+    "M": {"a": (600, 1000, 950, 1450), "o": (300, 700, 450, 1000), "e": (300, 700, 850, 1350),
+          "er": (350, 850, 900, 1700), "i": (200, 400, 1700, 2800), "u": (200, 500, 450, 1200),
+          "v": (200, 400, 1400, 2300)},
+}
+
+
+def vowel_expected_window(gender: str, final_label: str | None,
+                          ) -> tuple[float, float, float, float] | None:
+    """韵母标签 → 该性别此单元音的期望共振峰范围 (F1lo, F1hi, F2lo, F2hi)。
+
+    gender 取 "male"/"female"（测量层 sex）或 "M"/"F"（语料库性别代号）；
+    非单韵母（复合韵母、鼻韵尾、舌尖元音 ii/iii 等）与未知性别返回 None，
+    即上限选择退化为带宽可信性 + 轨迹平滑度。
+    """
+    key = {"male": "M", "female": "F"}.get(gender, gender)
+    label = {"ü": "v"}.get(final_label or "", final_label)
+    return EXPECTED_FORMANT_HZ.get(key, {}).get(label or "")
 
 
 # ---------------- 提取 ----------------
@@ -161,11 +202,18 @@ def burg_cache(snd):
 
 
 def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
-                   label: str) -> tuple[float, dict[float, float | None], str | None, str]:
+                   label: str, vowel_window: tuple[float, float, float, float] | None = None
+                   ) -> tuple[float, dict[float, float | None], str | None, str]:
     """在默认 ceiling ±500 Hz 的候选中打分选值。
 
     返回 (所选 ceiling, 各候选轨迹平滑度得分, 告警文字或 None, ceilingCriteria)。
-    打分帧由 frames 给出（元音区间内且非低能量）；无合格候选时回退默认值并给出告警。
+    打分帧由 frames 给出（元音区间内且非低能量）。候选合格条件：有效帧 ≥
+    MIN_VALID_FRAMES、逐帧 F1<F2<F3；vowel_window 给定时（单韵母测量已知
+    目标元音，窗口取 vowel_expected_window）要求有效帧 F1/F2 中位数落在该
+    元音的期望范围（校准过的可信范围本身即排除塌缩解）；未给定时（目标
+    元音未知，如整条录音的轨迹端点、复合韵母）改用 F2 带宽可信性拒绝
+    （B2/F2 中位数之比不超过 CEILING_MAX_B2_F2_RATIO，见该常量注释）。
+    合格候选取轨迹平滑度最优；无合格候选时回退默认值并给出告警。
     ceilingCriteria 记录 f3f4 稳定性第二标准（f3f4_score）与轨迹平滑度是否选中同一候选：
     一致为 "f3f4_agree"，不一致保留平滑度结果并标注 "topology"，回退默认值为 "default"。
     """
@@ -175,7 +223,7 @@ def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
     scores: dict[float, float | None] = {}
     f3f4_scores: dict[float, float | None] = {}
     for candidate in candidates:
-        frequencies_all = burg(candidate)[0]
+        frequencies_all, bandwidths_all = burg(candidate)
         candidate_frames = align_frame_mask(frames, frequencies_all.shape[1])
         formant4 = frequencies_all[:4, candidate_frames]
         valid = np.isfinite(formant4[:3]).all(axis=0)
@@ -188,6 +236,20 @@ def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
             scores[candidate] = None
             f3f4_scores[candidate] = None
             continue
+        f2_median = float(np.median(values[1]))
+        f1_median = float(np.median(values[0]))
+        if vowel_window is not None:
+            if not (vowel_window[0] <= f1_median <= vowel_window[1]
+                    and vowel_window[2] <= f2_median <= vowel_window[3]):
+                scores[candidate] = None
+                f3f4_scores[candidate] = None
+                continue
+        else:
+            b2_median = float(np.nanmedian(bandwidths_all[1, candidate_frames][valid]))
+            if not (np.isfinite(b2_median) and b2_median <= CEILING_MAX_B2_F2_RATIO * f2_median):
+                scores[candidate] = None
+                f3f4_scores[candidate] = None
+                continue
         candidate_times = align_frame_mask(times, frequencies_all.shape[1])
         scores[candidate] = trajectory_score(candidate_times[candidate_frames][valid], values[:3])
         f3f4_scores[candidate] = f3f4_score(values) if np.isfinite(values[2:]).all() else None
@@ -197,8 +259,12 @@ def select_ceiling(burg, times: np.ndarray, frames: np.ndarray, default: float,
         f3f4_qualified = {c: s for c, s in f3f4_scores.items() if s is not None}
         agree = bool(f3f4_qualified) and min(f3f4_qualified, key=f3f4_qualified.get) == chosen
         return chosen, scores, None, ("f3f4_agree" if agree else "topology")
-    warning = (f"韵母 {label} 没有满足 F1<F2<F3 且有效帧 ≥ {MIN_VALID_FRAMES} 的 "
-               f"ceiling 候选，回退默认 {default:.0f} Hz")
+    if vowel_window is not None:
+        warning = (f"韵母 {label} 没有满足元音期望范围与 F1<F2<F3 的 "
+                   f"ceiling 候选，回退默认 {default:.0f} Hz")
+    else:
+        warning = (f"韵母 {label} 没有满足带宽可信、F1<F2<F3 且有效帧 ≥ {MIN_VALID_FRAMES} 的 "
+                   f"ceiling 候选，回退默认 {default:.0f} Hz")
     return default, scores, warning, "default"
 
 

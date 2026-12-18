@@ -208,7 +208,7 @@ watch(
 
       <section class="sdp-level">
         <template v-if="matchedLevel">
-          <p class="sdp-level-name">{{ matchedLevel.id }} · {{ matchedLevel.title }}</p>
+          <p class="sdp-level-name">{{ matchedLevel.title }}</p>
           <p v-if="detailLoading" class="sdp-hint">正在加载关卡内容…</p>
           <p v-else-if="detailError" class="sdp-hint error">关卡内容加载失败，稍后再试。</p>
           <template v-else-if="detail">
