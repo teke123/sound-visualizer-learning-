@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "datasets\\compare_v1\\data\\MV1\\qi1_MV1.wav",
+    "language": "zh",
+    "durationSec": 0.42
+  },
+  "expected": {
+    "pinyin": "qi1",
+    "plain": "qi",
+    "initial": "q",
+    "final": "i",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "7",
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "qi1",
+        "initial": "q",
+        "final": "i",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.42,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "qi1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 158.2,
+    "slopeHzPerSec": -12.91
+  }
+}

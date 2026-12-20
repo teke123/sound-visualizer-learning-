@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "MV1-qi1-0001",
+  "generatedAt": "2026-12-20T04:49:51Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "7",
+      "syllables": [
+        {
+          "text": null,
+          "pinyin": "qi1",
+          "initial": "q",
+          "final": "i",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.42,
+          "verdict": {
+            "initial": "unknown",
+            "final": "unknown",
+            "tone": "pass"
+          },
+          "confidence": null,
+          "toneSource": "f0",
+          "toneWhisper": null
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 40,
+    "meanHz": 158.2,
+    "slopeHzPerSec": -12.91
+  }
+}

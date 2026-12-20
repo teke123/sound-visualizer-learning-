@@ -1,16 +1,16 @@
 {
   "formatVersion": "1.0",
-  "generatedAt": "2026-12-15T08:00:00Z",
+  "generatedAt": "2026-12-20T10:00:00Z",
   "manifest": "manifest_v1.jsonl",
-  "totalSamples": 24,
+  "totalSamples": 31,
   "byTaskClass": {
-    "拼读类": 12,
-    "易混声母类": 12
+    "拼读类": 15,
+    "易混声母类": 16
   },
   "status": {
     "generic": "pending",
     "specialized": "complete",
-    "pendingGenericSamples": 24,
+    "pendingGenericSamples": 31,
     "pendingSpecializedSamples": 0
   },
   "metrics": {
@@ -24,6 +24,8 @@
   "alignedSamples": 0,
   "records": [
     "FV1-cha1-0001",
+    "FV1-ji1-0001",
+    "FV1-lao1-0001",
     "FV1-ma1-0001",
     "FV1-pa1-0001",
     "FV1-wa1-0001",
@@ -31,20 +33,25 @@
     "FV2-mi1-0001",
     "FV2-sha1-0001",
     "FV2-ta1-0001",
+    "FV2-xi1-0001",
     "FV3-fu1-0001",
     "FV3-ga1-0001",
     "FV3-ha1-0001",
+    "FV3-niu1-0001",
     "FV3-za1-0001",
     "MV1-ba1-0001",
     "MV1-ca1-0001",
     "MV1-li1-0001",
     "MV1-na1-0001",
+    "MV1-qi1-0001",
     "MV2-da1-0001",
     "MV2-fa1-0001",
+    "MV2-liu1-0001",
     "MV2-nu1-0001",
     "MV2-sa1-0001",
     "MV3-hu1-0001",
     "MV3-ka1-0001",
+    "MV3-nao1-0001",
     "MV3-ya1-0001",
     "MV3-zha1-0001"
   ]

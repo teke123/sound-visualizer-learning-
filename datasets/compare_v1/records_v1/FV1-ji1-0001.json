@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV1-ji1-0001",
+  "generatedAt": "2026-12-20T04:49:51Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "起",
+      "syllables": [
+        {
+          "text": "起",
+          "pinyin": "qi1",
+          "initial": "q",
+          "final": "i",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.32,
+          "verdict": {
+            "initial": "fail",
+            "final": "pass",
+            "tone": "pass"
+          },
+          "confidence": 0.0339,
+          "toneSource": "f0",
+          "toneWhisper": 3
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 65,
+    "meanHz": 295.3,
+    "slopeHzPerSec": 7.4
+  }
+}

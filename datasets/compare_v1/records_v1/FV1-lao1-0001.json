@@ -1,0 +1,43 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "FV1-lao1-0001",
+  "generatedAt": "2026-12-20T04:49:51Z",
+  "models": {
+    "generic": null,
+    "specialized": {
+      "name": "whisper-small",
+      "version": "20250625",
+      "transcribedText": "LOW",
+      "syllables": [
+        {
+          "text": null,
+          "pinyin": "lao1",
+          "initial": "l",
+          "final": "ao",
+          "tone": 1,
+          "startSec": 0.0,
+          "endSec": 0.48,
+          "verdict": {
+            "initial": "unknown",
+            "final": "unknown",
+            "tone": "pass"
+          },
+          "confidence": null,
+          "toneSource": "f0",
+          "toneWhisper": null
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": false,
+    "verdicts": []
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 81,
+    "meanHz": 306.6,
+    "slopeHzPerSec": -2.53
+  }
+}

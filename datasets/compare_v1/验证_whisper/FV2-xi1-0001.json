@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "datasets\\compare_v1\\data\\FV2\\xi1_FV2.wav",
+    "language": "zh",
+    "durationSec": 0.38
+  },
+  "expected": {
+    "pinyin": "xi1",
+    "plain": "xi",
+    "initial": "x",
+    "final": "i",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "C",
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "xi1",
+        "initial": "x",
+        "final": "i",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.38,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "xi1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 47,
+    "meanHz": 296.3,
+    "slopeHzPerSec": 21.27
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "tool": "asr_diagnose",
+  "formatVersion": "1.0",
+  "model": {
+    "name": "whisper-small",
+    "device": "cpu",
+    "fp16": false
+  },
+  "audio": {
+    "path": "datasets\\compare_v1\\data\\FV1\\lao1_FV1.wav",
+    "language": "zh",
+    "durationSec": 0.48
+  },
+  "expected": {
+    "pinyin": "lao1",
+    "plain": "lao",
+    "initial": "l",
+    "final": "ao",
+    "tone": 1
+  },
+  "recognized": {
+    "text": "LOW",
+    "syllables": [
+      {
+        "text": null,
+        "pinyin": "lao1",
+        "initial": "l",
+        "final": "ao",
+        "tone": 1,
+        "toneWhisper": null,
+        "toneSource": "f0",
+        "startSec": 0.0,
+        "endSec": 0.48,
+        "confidence": null,
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "diagnosis": {
+    "partPassRates": null,
+    "matched": false,
+    "mismatched": [
+      {
+        "text": null,
+        "pinyin": "lao1",
+        "verdict": {
+          "initial": "unknown",
+          "final": "unknown",
+          "tone": "pass"
+        }
+      }
+    ]
+  },
+  "f0Tone": {
+    "tone": 1,
+    "method": "f0-filtered-ac",
+    "nFrames": 81,
+    "meanHz": 306.6,
+    "slopeHzPerSec": -2.53
+  }
+}
