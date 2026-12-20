@@ -7,7 +7,6 @@
  */
 import { computed, defineAsyncComponent, type Component } from 'vue'
 import type { Articulation } from '@/api'
-import AppIcon from '@/components/ui/AppIcon.vue'
 
 const props = defineProps<{
   articulation: Articulation | null | undefined
@@ -31,8 +30,6 @@ const hasMedia = computed(() => (props.articulation?.media ?? []).length > 0)
 
 <template>
   <section v-if="hasMedia" class="articulation-figure" aria-label="构形">
-    <h3 class="fig-title"><AppIcon name="mouth" size="sm" />看见口型</h3>
-
     <!-- 内容媒体：交互动画组件 / 图 / 动画 / 视频 -->
     <div class="media-view">
       <figure v-for="item in articulation?.media ?? []" :key="item.mediaId" class="media-item" :class="{ interactive: interactiveComponent(item.component) }">
@@ -57,19 +54,6 @@ const hasMedia = computed(() => (props.articulation?.media ?? []).length > 0)
   border-radius: 8px
   padding: 24px
   box-shadow: 0 1px 2px rgba(var(--vs-shadow-rgb), 0.05), 0 1px 3px rgba(var(--vs-shadow-rgb), 0.04)
-
-.fig-title
-  display: flex
-  align-items: center
-  gap: 8px
-  margin: 0 0 12px
-  font-size: 20px
-  font-weight: 900
-  letter-spacing: -0.3px
-
-.fig-title .ico,
-.fig-title .vs-ico
-  color: var(--vs-brand)
 
 .media-view
   display: grid

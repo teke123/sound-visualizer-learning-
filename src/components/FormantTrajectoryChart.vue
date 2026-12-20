@@ -9,7 +9,7 @@
  *   z 模式用 meanZ/sdZ；Hz 模式用 meanHz/sdHz（语料只有 F1–F3 的 Hz 曲线，
  *   F4 面板只画本次轨迹）。
  * - 本次轨迹：frames 为真实时间戳帧（后端 Praat 轨迹或实时追踪帧），
- *   归一化时逐共振峰做 (Hz − μ)/σ（anchors 缺失时按 Hz 显示并提示）；
+ *   归一化时逐共振峰做 (Hz − μ)/σ（anchors 缺失时按 Hz 显示）；
  *   null 帧断线；live 时末点画圆点标记当前进度。
  * - 横轴映射：发音中（live）用语料中位时长预估；结束后按本次首末有效帧对齐。
  */
@@ -140,7 +140,7 @@ function draw(): void {
 
     ctx.fillStyle = COLOR.text
     ctx.textAlign = 'left'
-    ctx.fillText(`${label}（${zAxis ? 'z 分数' : 'Hz'}）`, left, top - 12)
+      ctx.fillText(`${label}（${zAxis ? '相对刻度' : 'Hz'}）`, left, top - 12)
     ctx.strokeStyle = COLOR.grid
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -233,14 +233,6 @@ function draw(): void {
     }
     ctx.restore()
   })
-
-  // 归一化请求了但锚点缺失：右上角一行提示（内部回落 Hz 的说明）
-  if (props.normalized && !zAxis) {
-    ctx.fillStyle = COLOR.text
-    ctx.font = '11px system-ui, sans-serif'
-    ctx.textAlign = 'right'
-    ctx.fillText('未提供个人锚点统计：按 Hz 显示', cssW - 18, 10)
-  }
 }
 
 function redraw(): void {

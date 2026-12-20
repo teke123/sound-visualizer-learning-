@@ -1,13 +1,15 @@
-"""种子脚本：全部关卡内容 + 标定文本 + 真人语料库示范媒体（FV1~3、MV1~3）+ 参考发音人。
+"""种子脚本：全部关卡内容 + 标定文本 + 真人语料库示范媒体（FV1~3、MV1~3）+ 参考发音人 + 文章。
 
 用法（backend/ 目录下，须先在 .env 或环境变量配置 CORPUS_DIR）：
-    python seed.py            # 幂等补种（已存在的不重做；默认开放 LEVELS 全部关卡）
+    python seed.py            # 幂等补种（已存在的不重做；关卡开放口径见
+                              # content_seed_data.OPEN_LEVEL_IDS——课程表提及的关卡开放，
+                              # 其余建档但不开放，地图呈未开放骨架）
     python seed.py --reset    # 清库重建（删除 data/app.db 与媒体目录）
-    python seed.py --open N   # 只开放前 N 关（用于分批放关；N 不设上限）
 """
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -17,11 +19,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
 from app import config
-from app.acoustics import analysis, f0_pipeline, transcode
+from app.acoustics import analysis, f0_pipeline, formants, transcode, vowel_stats
 from app.content import usecases as content_uc
 from app.content.models import (
-    CalibrationTextRow, LevelAudienceRow, LevelConfusableRow, LevelRow, MediaAssetRow,
-    ReferenceSpeakerRow,
+    ArticleRow, CalibrationTextRow, CategoryRow, LevelAudienceRow, LevelConfusableRow,
+    LevelRow, MediaAssetRow, ReferenceSpeakerRow,
 )
 from app.db import JSONText, create_all, get_session, now
 from app.ids import new_id
@@ -29,7 +31,7 @@ from app.ids import new_id
 SEED_ACTOR = "seed"
 
 # 备考和职场通过关卡 ID 共享这六关的核心内容。
-_NASAL_FINAL_LEVEL_IDS = ("L34", "L35", "L36", "L37", "L38", "L39")
+_NASAL_FINAL_LEVEL_IDS = ("L34", "L35", "L36", "L37", "L38", "L39", "L51", "L52", "L53")
 
 # 六位真人发音人：(语料库子目录/编号, 展示名称, 性别, 示范 voice 标签)
 CORPUS_SPEAKERS: list[tuple[str, str, str, str]] = [
@@ -50,7 +52,8 @@ _PITCH_POOL_STEMS = (
     "po1", "che1", "mi3", "bu4", "nv3",
 )
 
-# 六个单韵母 → 语料库纯单韵母词干（用于提取不受声母干扰的标准元音空间靶区）
+# 六个单韵母 + 特殊韵母 er → 语料库纯单韵母词干（用于提取不受声母干扰的标准
+# 元音空间靶区）；i/u/ü/er 语料库无裸音节，用零声母代表字词干
 _VOWEL_ANCHOR_STEMS: dict[str, tuple[str, ...]] = {
     "a": ("a1", "a2", "a4"),
     "o": ("o1", "o2", "o4"),
@@ -58,7 +61,25 @@ _VOWEL_ANCHOR_STEMS: dict[str, tuple[str, ...]] = {
     "i": ("yi1", "yi2", "yi4"),
     "u": ("wu1", "wu2", "wu4"),
     "ü": ("yu1", "yu2", "yu4"),
+    "er": ("er1", "er2", "er4"),
 }
+
+# 复合韵母 → 语料库纯复合韵母词干。基线按滑动轨迹统计（韵母区间 11 点
+# 等时 F1/F2，参考 overall z 空间逐点均值/标准差），稳态单点语义对复合韵母
+# 不成立；第三声低音区易带挤喉嗓音干扰共振峰，与单韵母锚点同样只取 1/2/4 声。
+# ui/iu/ie/üe 语料库无裸音节，用零声母代表字词干（威/忧/耶/月）。
+_COMPOUND_VOWEL_STEMS: dict[str, tuple[str, ...]] = {
+    "ai": ("ai1", "ai2", "ai4"),
+    "ei": ("ei1", "ei2", "ei4"),
+    "ao": ("ao1", "ao2", "ao4"),
+    "ou": ("ou1", "ou2", "ou4"),
+    "ui": ("wei1", "wei2", "wei4"),
+    "iu": ("you1", "you2", "you4"),
+    "ie": ("ye1", "ye2", "ye4"),
+    "üe": ("yue1", "yue2", "yue4"),
+}
+
+TRAJECTORY_POINTS = 11   # 韵母区间等时采样点数，与用户侧 measure.VOWEL_POSITIONS 同口径
 
 
 def _require_corpus_dir() -> Path:
@@ -131,6 +152,54 @@ def _import_corpus_media(db, corpus: Path, *, stem: str, text: str, speaker_code
         uploaded_by=SEED_ACTOR, created_at=now(),
     ))
     return media_id
+
+
+def _import_concatenated_media(db, corpus: Path, speaker_code: str, stems: list[str],
+                               text: str, purpose: str, license_note: str) -> str:
+    """按词干序列顺序拼接同一发音人的语料录音（多音节评测关的示范音频）。
+
+    每段均为真实语料录音，仅按评测顺序拼接并插入 250 ms 静音间隔，不合成语音；
+    标准曲线的分段口径（按评测拼音标注的音节数等分有声段）与该拼接节奏一致。
+    """
+    import wave
+
+    pieces: list[bytes] = []
+    for stem in stems:
+        wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
+        with wave.open(str(wav_path), "rb") as w:
+            if (w.getsampwidth() != 2 or w.getnchannels() != 1
+                    or w.getframerate() != transcode.SAMPLE_RATE):
+                raise ValueError(f"规范化 WAV 口径异常：{wav_path}")
+            pieces.append(w.readframes(w.getnframes()))
+    gap = b"\x00\x00" * int(0.25 * transcode.SAMPLE_RATE)
+    dest = config.MEDIA_DIR / f"corpus_{speaker_code}_{'_'.join(stems)}.wav"
+    with wave.open(str(dest), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(transcode.SAMPLE_RATE)
+        w.writeframes(gap.join(pieces))
+    digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+    media_id = new_id("md_")
+    db.add(MediaAssetRow(
+        id=media_id, kind="audio", filename=f"{'_'.join(stems)}_{speaker_code}.wav",
+        storage_path=str(dest.relative_to(config.DATA_DIR)),
+        mime="audio/wav", size_bytes=dest.stat().st_size, purpose=purpose,
+        license_note=license_note, author=speaker_code,
+        sha256=digest, duration_sec=transcode.probe_duration(dest), text=text,
+        uploaded_by=SEED_ACTOR, created_at=now(),
+    ))
+    return media_id
+
+
+def _import_demo_media(db, corpus: Path, speaker_code: str, stems: list[str], text: str,
+                       purpose: str, license_note: str) -> str:
+    """关卡示范媒体导入：单词干直接导入，多词干按评测顺序拼接。"""
+    if len(stems) == 1:
+        return _import_corpus_media(db, corpus, stem=stems[0], text=text,
+                                    speaker_code=speaker_code, purpose=purpose,
+                                    license_note=license_note)
+    return _import_concatenated_media(db, corpus, speaker_code, stems, text,
+                                      purpose, license_note)
 
 
 def seed_calibration_text(db) -> None:
@@ -224,9 +293,99 @@ def seed_articulation_media(db) -> None:
               f"（{', '.join(m.get('component', m.get('kind', 'media')) for m in media)}）")
 
 
-def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, float, dict]:
-    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与六单韵母元音空间 vowel_space
-    （v2：每元音 F1/F2 均值与标准差 + 样本数，overall 统计，algorithmVersion）。"""
+def _select_vowel_ceiling(wav_path: Path, gender_key: str, vowel: str) -> float:
+    """单条元音录音的共振峰上限：有声 F0 中位数分档的性别默认为基础上限，
+    ±500 Hz 候选里按该单韵母的期望范围门控 + 轨迹平滑度寻优
+    （formants.select_ceiling，与用户侧测量/个人标定同一实现）。"""
+    import parselmouth
+
+    snd = parselmouth.Sound(str(wav_path))
+    track = f0_pipeline.extract_track_from_sound(snd)
+    voiced_f0 = track.f0[np.isfinite(track.f0)]
+    base = (formants.default_ceiling(float(np.median(voiced_f0)))
+            if voiced_f0.size else formants.CEILING_FEMALE_HZ)
+    fm = formants.to_formant_burg(snd, base)
+    times = np.asarray(fm.xs(), dtype=float)
+    frames = np.isfinite(formants.f0_nearest(track.times, track.f0, times))
+    ceiling, _, _, _ = formants.select_ceiling(
+        formants.burg_cache(snd), times, frames, base, vowel,
+        vowel_window=formants.vowel_expected_window(gender_key, vowel))
+    return ceiling
+
+
+def _sample_final_trajectory(fm: analysis.FormantResult, n: int = TRAJECTORY_POINTS,
+                             half_win: float = 0.010) -> list[tuple[float | None, float | None]]:
+    """最长有声段内 n 点等时 F1/F2（Hz）：每点取 ±half_win 内有效帧的中位数
+    （与用户侧测量层 formants_at 同窗口口径），缺测记 None。"""
+    t0, t1 = max(fm.vowel_segments, key=lambda seg: seg[1] - seg[0])
+    frames = [(fr["t"], fr["f1"], fr["f2"]) for fr in fm.frames if "f1" in fr and "f2" in fr]
+    samples: list[tuple[float | None, float | None]] = []
+    for i in range(n):
+        t = float(t0) + (i / (n - 1)) * (float(t1) - float(t0))
+        near = [(f1, f2) for ft, f1, f2 in frames if abs(ft - t) <= half_win]
+        if near:
+            samples.append((float(np.median([f1 for f1, _ in near])),
+                            float(np.median([f2 for _, f2 in near]))))
+        else:
+            samples.append((None, None))
+    return samples
+
+
+def _compound_vowel_baseline(corpus: Path, speaker_code: str, gender_key: str,
+                             vowel: str, stems: tuple[str, ...],
+                             overall: dict) -> dict | None:
+    """复合韵母基线轨迹：各 token 韵母区间 11 点等时 F1/F2 → 参考 overall z
+    空间逐点均值/标准差（content._reference_trajectory 与复合韵母关参考轨迹
+    的取数源）。共振峰上限走 select_ceiling 的复合韵母路径（无单韵母期望
+    范围门控，按 F2 带宽可信性 + 轨迹平滑度寻优）。某等时点全部 token 缺测
+    视为轨迹不完整，返回 None 不下发。"""
+    z_rows: list[list[tuple[float | None, float | None]]] = []
+    for stem in stems:
+        wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
+        ceiling = _select_vowel_ceiling(wav_path, gender_key, vowel)
+        fm = analysis.extract_formants(wav_path, max_formant=ceiling)
+        samples = _sample_final_trajectory(fm)
+        if not any(f1 is not None and f2 is not None for f1, f2 in samples):
+            continue
+        z_rows.append([
+            (None if f1 is None or f2 is None else
+             tuple(vowel_stats.z_score([f1, f2],
+                                       [overall["f1Mean"], overall["f2Mean"]],
+                                       [overall["f1Std"], overall["f2Std"]])))
+            for f1, f2 in samples])
+    if not z_rows:
+        return None
+    f1_z: list[float] = []
+    f2_z: list[float] = []
+    f1_std: list[float] = []
+    f2_std: list[float] = []
+    for i in range(TRAJECTORY_POINTS):
+        col = np.asarray([row[i] for row in z_rows
+                          if row[i] is not None], dtype=float)
+        if col.shape[0] == 0:
+            return None
+        f1_z.append(round(float(col[:, 0].mean()), 3))
+        f2_z.append(round(float(col[:, 1].mean()), 3))
+        f1_std.append(round(float(col[:, 0].std()), 3))
+        f2_std.append(round(float(col[:, 1].std()), 3))
+    return {"kind": "trajectory",
+            "t": [round(i / (TRAJECTORY_POINTS - 1), 3) for i in range(TRAJECTORY_POINTS)],
+            "f1Z": f1_z, "f2Z": f2_z, "f1StdZ": f1_std, "f2StdZ": f2_std,
+            "nSamples": len(z_rows)}
+
+
+def _compute_speaker_baseline(corpus: Path, speaker_code: str, gender: str) -> tuple[float, float, dict]:
+    """用发音人真实语料计算稳健五度音域 (f_lo, f_hi) 与元音空间 vowel_space：
+    六单韵母 v2 逐元音统计（F1/F2 均值与标准差 + 样本数，overall 统计），
+    外加四复合韵母的滑动轨迹统计（kind=trajectory，逐点 z 均值/标准差）。
+
+    元音共振峰上限与参考语料 speakers.json 同一口径（public/data/speakers.json，
+    由 references/vowel-space-prototype/dataprep/build_speakers_json.py 生成，
+    EXPECTED_F 与 formants.EXPECTED_FORMANT_HZ 同表）：每条 token 在性别基础
+    上限 ±500 Hz 内按「单韵母期望范围门控 + 轨迹平滑度」寻优（女声 [i] 在
+    固定上限 5500 Hz 及以下 F2 塌缩至 1900–2300 Hz，6000 Hz 才锁定真实 F2）。
+    DB 参考发音人基线与 speakers.json 两套数据面同源，改动口径必须两边同时
+    重算（speakers.json 用 build_speakers_json.py，DB 基线重跑本脚本）。"""
     hz_all: list[float] = []
     for stem in _PITCH_POOL_STEMS:
         wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
@@ -237,6 +396,7 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         raise RuntimeError(f"发音人 {speaker_code} 音域统计失败")
     f_lo, f_hi = rng
 
+    gender_key = "M" if gender == "male" else "F"
     vowel_space: dict = {}
     f1_all: list[float] = []
     f2_all: list[float] = []
@@ -245,7 +405,8 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         v_f2s: list[float] = []
         for stem in stems:
             wav_path, _, _ = _ensure_normalized_media_file(corpus, speaker_code, stem)
-            fm = analysis.extract_formants(wav_path)
+            ceiling = _select_vowel_ceiling(wav_path, gender_key, vowel)
+            fm = analysis.extract_formants(wav_path, max_formant=ceiling)
             stats = analysis.formant_stats_in_segments(
                 fm, fm.vowel_segments, transcode.read_pcm_samples(wav_path))
             if stats:
@@ -268,6 +429,13 @@ def _compute_speaker_baseline(corpus: Path, speaker_code: str) -> tuple[float, f
         "f1Std": round(float(np.std(f1_all)), 1) or 1.0,
         "f2Std": round(float(np.std(f2_all)), 1) or 1.0,
     }
+    # 复合韵母轨迹统计放在 overall 之后：z 归一化用六单韵母锚点的 overall 统计，
+    # 复合韵母不进入 overall（锚点口径保持纯单韵母）
+    for vowel, stems in _COMPOUND_VOWEL_STEMS.items():
+        baseline = _compound_vowel_baseline(corpus, speaker_code, gender_key,
+                                            vowel, stems, vowel_space["overall"])
+        if baseline is not None:
+            vowel_space[vowel] = baseline
     vowel_space["algorithmVersion"] = config.ALGORITHM_VERSION
     return f_lo, f_hi, vowel_space
 
@@ -292,7 +460,7 @@ def seed_reference_speakers(db, corpus: Path) -> dict[str, str]:
 
     speakers: dict[str, str] = {}
     for code, display_name, gender, _ in CORPUS_SPEAKERS:
-        f_lo, f_hi, vowel_space = _compute_speaker_baseline(corpus, code)
+        f_lo, f_hi, vowel_space = _compute_speaker_baseline(corpus, code, gender)
         row = ReferenceSpeakerRow(
             id=new_id("spk_"), name=display_name, gender=gender,
             f_lo=f_lo, f_hi=f_hi,
@@ -309,12 +477,11 @@ def seed_reference_speakers(db, corpus: Path) -> dict[str, str]:
     return speakers
 
 
-def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | None) -> None:
-    from app.content_seed_data import LEVELS
+def seed_levels(db, corpus: Path, speakers: dict[str, str]) -> None:
+    from app.content_seed_data import LEVELS, OPEN_LEVEL_IDS
 
-    items = LEVELS if open_count is None else LEVELS[:open_count]
     pending_confusables: list[tuple[str, str]] = []
-    for item in items:
+    for item in LEVELS:
         level_id = item["id"]
         if db.get(LevelRow, level_id) is not None:
             print(f"[seed] {level_id} 已存在，跳过")
@@ -322,15 +489,20 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         content = dict(item)
         license_note = item.get("license", "真人标准音节语料库授权")
 
-        demo_text = item.get("detection", {}).get("evaluationText") or \
+        # 示范词干：优先 item 级 demoStems（多音节评测关按评测顺序拼接）/ demoStem
+        # （听辨型关卡无 detection），回退评测语料词干
+        det_raw = item.get("detection") or {}
+        demo_stems: list[str] = list(item.get("demoStems") or [])
+        if not demo_stems:
+            demo_stems = [item.get("demoStem") or det_raw.get("evaluationStem") or ""]
+        demo_text = item.get("demoText") or det_raw.get("evaluationText") or \
             item.get("representativeChar", item["targetSound"])
-        demo_stem = item.get("detection", {}).get("evaluationStem") or ""
 
         # 示范音频：将 FV1~3、MV1~3 全部放入关卡 demos 供学习者切换试听
         demos = []
         for code, _, _, voice_tag in CORPUS_SPEAKERS:
-            media_id = _import_corpus_media(
-                db, corpus, stem=demo_stem, text=demo_text, speaker_code=code,
+            media_id = _import_demo_media(
+                db, corpus, code, demo_stems, demo_text,
                 purpose="demo", license_note=license_note,
             )
             demos.append({
@@ -353,18 +525,19 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
             quizzes.append({**q, "stimulusMediaId": media_id})
         content["quizzes"] = quizzes
 
-        # 检测任务：参考示范 + 对应真实参考发音人（male → MV1，female → FV1）
-        det = dict(content.get("detection", {}))
-        sample_voice = det.get("sampleVoice", "male")
-        sample_spk = sample_voice if sample_voice in speakers and sample_voice not in ("male", "female") \
-            else ("MV1" if sample_voice == "male" else "FV1")
-        eval_text = det.get("evaluationText", demo_text)
-        det["sampleMediaId"] = _import_corpus_media(
-            db, corpus, stem=demo_stem, text=eval_text, speaker_code=sample_spk,
-            purpose="demo", license_note=license_note,
-        )
-        det["referenceSpeakerId"] = speakers[sample_spk]
-        content["detection"] = det
+        # 检测任务（听辨型关卡不配检测）：参考示范 + 对应真实参考发音人
+        if det_raw:
+            det = dict(det_raw)
+            sample_voice = det.get("sampleVoice", "male")
+            sample_spk = sample_voice if sample_voice in speakers and sample_voice not in ("male", "female") \
+                else ("MV1" if sample_voice == "male" else "FV1")
+            eval_text = det.get("evaluationText", demo_text)
+            det["sampleMediaId"] = _import_demo_media(
+                db, corpus, sample_spk, demo_stems, eval_text,
+                purpose="demo", license_note=license_note,
+            )
+            det["referenceSpeakerId"] = speakers[sample_spk]
+            content["detection"] = det
 
         # 标准曲线（基于真实参考示范与真实发音人基线计算）
         content = content_uc.prepare_level_content(db, content)
@@ -372,7 +545,7 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         cols = content_uc.split_level_content(content)
 
         db.add(LevelRow(id=level_id, order=item["order"], layer=item["layer"],
-                        published=True,
+                        zone=item["zone"], published=level_id in OPEN_LEVEL_IDS,
                         skeleton_public=bool(item.get("skeletonPublic", True)),
                         content=JSONText.dump(content),
                         review_status="published", creator="seed", version=1,
@@ -381,7 +554,8 @@ def seed_levels(db, corpus: Path, speakers: dict[str, str], open_count: int | No
         pending_confusables.extend(
             (level_id, other_id) for other_id in sorted(set(item.get("confusables") or [])))
         db.commit()
-        print(f"[seed] {level_id} 已开放（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
+        state = "已开放" if level_id in OPEN_LEVEL_IDS else "未开放（骨架）"
+        print(f"[seed] {level_id} {state}（{item['targetSound']}，6 发音人示范，标准曲线 {curve_segments} 段）")
 
     for level_id, other_id in pending_confusables:
         db.add(LevelConfusableRow(level_id=level_id, confusable_level_id=other_id))
@@ -406,14 +580,61 @@ def seed_level_audiences(db) -> None:
     db.commit()
 
 
+def seed_articles(db) -> None:
+    """文章种子：分类 + 文章按 slug 幂等 upsert（内容以种子为准覆盖）。
+
+    markdown 与 demo 里的 {aud:词干_发音人} 占位在播种时解析成关卡示范媒体
+    （seed_levels 已导入的同名语料资产），解析不到直接报错，不做静默兜底。
+    """
+    from app.articles_seed_data import ARTICLES_SEED, CATEGORY_NAMES
+
+    def _resolve_audio(ref: str) -> str:
+        # 语料媒体文件名带发音人后缀（ma1_FV1.wav）；不带后缀的词干统一取女声 1
+        filename = ref if "_" in ref else f"{ref}_FV1"
+        row = (db.query(MediaAssetRow)
+               .filter(MediaAssetRow.filename == f"{filename}.wav",
+                       MediaAssetRow.purpose == "demo",
+                       MediaAssetRow.deleted_at.is_(None))
+               .first())
+        if row is None:
+            raise SystemExit(f"[seed][ERROR] 文章示范音频缺失：{filename}.wav（请先播种关卡媒体）")
+        return row.id
+
+    for name in CATEGORY_NAMES:
+        if db.query(CategoryRow).filter(CategoryRow.name == name).first() is None:
+            db.add(CategoryRow(name=name, created_at=now()))
+    db.commit()
+    categories = {c.name: c.id for c in db.query(CategoryRow).all()}
+
+    for seed in ARTICLES_SEED:
+        markdown = re.sub(r"\{aud:([A-Za-z0-9_]+)\}",
+                          lambda m: _resolve_audio(m.group(1)), seed["markdown"])
+        content = {
+            "title": seed["title"],
+            "summary": seed["summary"],
+            "markdown": markdown,
+            "demoMediaId": _resolve_audio(seed["demoStem"]),
+            "demoText": seed.get("demoText", ""),
+            "practice": seed.get("practice") or [],
+            "references": seed.get("references") or [],
+            "relatedLevelIds": seed.get("relatedLevelIds") or [],
+        }
+        row = db.get(ArticleRow, seed["slug"])
+        if row is None:
+            row = ArticleRow(slug=seed["slug"], created_at=now())
+            db.add(row)
+        row.published = True
+        row.category_id = categories[seed["category"]]
+        row.content = JSONText.dump(content)
+        row.updated_at = now()
+        db.commit()
+        print(f"[seed] 文章：{seed['slug']}《{seed['title']}》（{seed['category']}）")
+
+
 def main() -> None:
     args = sys.argv[1:]
     if "--reset" in args:
         _reset()
-    # 默认开放全部关卡（关卡随内容制作追加，数量不封顶）
-    open_count = None
-    if "--open" in args:
-        open_count = int(args[args.index("--open") + 1])
 
     corpus = _require_corpus_dir()
     config.ensure_dirs()
@@ -425,9 +646,10 @@ def main() -> None:
         if not speakers:
             print("[seed][ERROR] 参考发音人登记失败，标准曲线无法生成，终止")
             return
-        seed_levels(db, corpus, speakers, open_count)
+        seed_levels(db, corpus, speakers)
         seed_level_audiences(db)
         seed_articulation_media(db)
+        seed_articles(db)
         print("[seed] 完成。默认管理员：admin / admin12345（可用环境变量覆盖）")
     finally:
         db.close()

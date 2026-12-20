@@ -157,6 +157,26 @@ def test_four_formants_and_bandwidths_are_reported(pa):
     assert 'bandwidth_null' in metadata
 
 
+@pytest.fixture(scope='module')
+def ai4():
+    aln = load_alignment(CORPUS / '对齐结果' / 'alignment.json')['ai4_FV1.wav']
+    return analyze(load_recording(CORPUS / '样本' / 'FV1' / aln.file, aln))
+
+
+def test_final_trajectory_tracks_diphthong_glide(ai4):
+    """韵母区间滑动轨迹（vowel.trajectory_hz）：取未平滑轨迹按有效帧跨度等时
+    采样（与参考语料 speakers.json 同口径）。ai 的滑动语义 = F1 下降、F2 上升，
+    起止点齐备；平滑轨迹会滞后快速滑移，不得用于轨迹采样。"""
+    s = ai4.syllables[0]
+    traj = s['vowel']['trajectory_hz']
+    assert traj is not None and traj['t'][0] == 0.0 and traj['t'][-1] == 1.0
+    assert traj['t'] == sorted(traj['t']) and len(traj['F1_hz']) == 11
+    pairs = [(f1, f2) for f1, f2 in zip(traj['F1_hz'], traj['F2_hz']) if None not in (f1, f2)]
+    assert len(pairs) >= 9
+    assert pairs[-1][0] < pairs[0][0]   # a → i：F1 下降
+    assert pairs[-1][1] > pairs[0][1]   # a → i：F2 上升
+
+
 def test_formant_feature_frames_carry_f4_and_bandwidths(pa, tmp_path):
     path = tmp_path/'a.wav'
     wav(path, pa.rec.x)
@@ -255,7 +275,7 @@ def test_personal_vowel_space_anchor_entry():
         rec = _sustained_recording(formants)
         recordings[vowel] = [rec, deepcopy(rec)]
     space = calibrate_vowel_space(recordings)
-    assert space['algorithmVersion'] == 'personal-anchors-v3'
+    assert space['algorithmVersion'] == 'personal-anchors-v4'
     assert 4500 <= space['speaker_max_formant'] <= 5500   # 合成基频 130 Hz → 男声上限
     anchors = space['anchors']
     assert anchors['a']['f1Median'] > anchors['i']['f1Median']
@@ -281,7 +301,8 @@ def test_personal_vowel_space_anchor_entry():
     sample = analyze(load_recording(CORPUS/'样本/FV1'/name, alignments[name],
                                     vowel_norm=space, formant_ceiling_hz=space['speaker_max_formant'],
                                     signal_quality=QUALITY))
-    assert sample.formant_ceiling == space['speaker_max_formant']
+    # 个人标定上限作为测量上限寻优的基础（±500 Hz）
+    assert abs(sample.formant_ceiling - space['speaker_max_formant']) <= 500
     assert sample.syllables[0]['vowel']['mid_z'] is not None
     assert any(image['name'] == 'P02_tone_vowel_norm.png' for image in build_bundle(sample)['images'])
 
@@ -318,6 +339,7 @@ def test_phone_timestamps_survive_provider_and_cache():
 
 
 def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, monkeypatch):
+    import base64
     import datetime
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -359,7 +381,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     monkeypatch.setattr(advice, 'enqueue', waiting)
     with sessions() as db:
         db.add(UserRow(id='user', username='user', password_hash='unused', created_at=now()))
-        db.add(LevelRow(id='level', order=1, layer='initial', published=True, created_at=now(), updated_at=now(),
+        db.add(LevelRow(id='level', order=1, layer='initial', zone='initial', published=True, created_at=now(), updated_at=now(),
                         target_sound='p',
                         content=JSONText.dump({'detection':{'evaluationText':syll.text, 'evaluationPinyin':syll.symbol}})))
         db.add(AudioRow(id='audio', user_id='user', purpose='recording', storage_path='unused', duration_sec=pa.duration,
@@ -382,21 +404,28 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
             evidence = result['pronunciationEvidence']
             assert evidence['status'] == 'ready'
             assert evidence['measurements']['reference'] is None
+            # llm_input 即在线链路的实际输入：系统提示词、context 与面板快照随证据下发
+            assert evidence['llm_input']['system'] == advice.SYSTEM_PROMPT
+            assert evidence['llm_input']['context']['syllables']
+            assert evidence['llm_input']['audio'] == {'format': 'wav'}
+            assert base64.b64decode(evidence['llm_input']['image']['data_url'].split(',', 1)[1]).startswith(b'\x89PNG')
+            # 页面图库 = 实际发送清单（面板在前、类别图随后）；initial/p 关 → P01+P03
+            assert evidence['llm_input']['imageNames'] == evidence['llm_input']['context']['figureImages']
+            assert evidence['llm_input']['imageNames'] == [
+                'advice_panels.png', 'P01_overview_prosody.png', 'P03_plosive_affricate.png']
+            assert [image['name'] for image in evidence['images']] == evidence['llm_input']['imageNames']
+            assert base64.b64decode(evidence['images'][1]['data_url'].split(',', 1)[1]).startswith(b'\x89PNG')
             assert result['curve']['segments'][0]['user']['chao'] == evidence['measurements']['learner']['syllables'][0]['tone']['chao']
     assert evaluate.call_count == 1
     assert extract.call_count == 2  # 每次录音提取一次 F0，缓存保留音素边界
     assert waiting.call_count == 2
-    for name, value in {
-        'BASE_URL': 'https://api.inferera.com', 'MODEL': 'gemini-4-hydrogen', 'API_KEY': 'test',
-    }.items():
-        monkeypatch.setenv(f'LLM_PRONUNCIATION_{name}', value)
     steps = [{'phenomenon': 'p', 'possibleCause': 'c', 'cue': 'u', 'practice': 'r'}] * 4
     mock_model = Mock(return_value={
         's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
         'script': {'steps': steps}})
-    monkeypatch.setattr(advice, 'generate_json', mock_model)
+    monkeypatch.setattr(advice, 'chat_json', mock_model)
     advice._run(*waiting.call_args.args)
-    assert mock_model.call_args.args[3].startswith(b'\x89PNG')
+    assert mock_model.call_args.kwargs['images'][0].startswith(b'\x89PNG')
     with sessions() as db:
         row = db.get(RecordingRow, 'rec1')
         assert row.advice_status == 'ready'
@@ -408,7 +437,7 @@ def test_pipeline_persists_evidence_and_cache_keeps_boundaries(pa, tmp_path, mon
     mock_model = Mock(return_value={
         's0_tone': {'status': 'unable_to_assess', 'reasonCode': 'insufficient_evidence'},
         'script': {'steps': [{'phenomenon': 'x'}]}})
-    monkeypatch.setattr(advice, 'generate_json', mock_model)
+    monkeypatch.setattr(advice, 'chat_json', mock_model)
     advice._run(*waiting.call_args_list[0].args)
     with sessions() as db:
         row = db.get(RecordingRow, 'rec0')
@@ -436,3 +465,78 @@ def test_script_steps_validation():
     assert advice._script_steps({}) is None
     empty_practice = [{**good[0], 'practice': ''}] + good[1:]
     assert advice._script_steps({'script': {'steps': empty_practice}}) is None
+
+
+def test_target_kinds_maps_sound_type(monkeypatch):
+    """图像类别按关卡目标声音类型映射；不可用的类别自动略过。"""
+    from app.acoustics.pronunciation_figures import render as figures_render
+    all_kinds = ["overview", "tone_vowel", "plosive", "sibilant", "nasal", "approximant"]
+    monkeypatch.setattr(figures_render, "available_kinds", lambda a: list(all_kinds))
+    select = figures_render.target_kinds
+    assert select(None, "p", "initial") == ["overview", "plosive"]
+    assert select(None, "z", "initial") == ["overview", "plosive", "sibilant"]
+    assert select(None, "s", "initial") == ["overview", "sibilant"]
+    assert select(None, "m", "initial") == ["overview", "nasal"]
+    assert select(None, "l", "initial") == ["overview", "approximant"]
+    assert select(None, "an", "final") == ["overview", "tone_vowel", "nasal"]
+    assert select(None, None, "tone") == ["overview", "tone_vowel"]
+    assert select(None, "ma", "syllable") == all_kinds          # 整音练习发全部适用图
+    monkeypatch.setattr(figures_render, "available_kinds", lambda a: ["overview", "tone_vowel"])
+    assert select(None, "p", "initial") == ["overview"]          # 类别图不可用时不硬凑
+
+
+def _tone_frame(t, degree=None, intensity_db=None):
+    return {"t": t, "degree": degree, "hz": None, "intensityDb": intensity_db}
+
+
+def test_bridge_runs_bridges_short_voiced_gap():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    frames = [_tone_frame(0.00, 4.0, 80),
+              *[_tone_frame(0.01 + k * .01, None, 72 - k) for k in range(4)],
+              _tone_frame(0.05, 3.4, 79)]
+    bridged, bands = _bridge_runs(frames, "degree")
+    assert bands == []
+    assert len(bridged) == 1
+    pts = bridged[0]
+    assert pts[0] == (0.0, 4.0) and pts[-1] == (0.05, 3.4)
+    assert len(pts) == 6  # 两锚点 + 4 补点
+    assert pts[1][1] == pytest.approx(4.0 + (3.4 - 4.0) / 5)
+
+
+def test_bridge_runs_keeps_silent_and_long_gaps_open():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    # 短但强度跌出峰值 −22dB：不桥接，进标注带
+    silent = [_tone_frame(0.0, 4.0, 80),
+              _tone_frame(0.01, None, 50), _tone_frame(0.02, None, 48),
+              _tone_frame(0.03, 3.6, 79)]
+    bridged, bands = _bridge_runs(silent, "degree")
+    assert bridged == [] and bands == [(0.0, 0.03)]
+    # 声但超窗（锚点距 > 0.12s）：不桥接，进标注带
+    long = [_tone_frame(0.0, 4.0, 80),
+            *[_tone_frame(0.01 + k * .01, None, 70) for k in range(14)],
+            _tone_frame(0.15, 3.6, 79)]
+    bridged, bands = _bridge_runs(long, "degree")
+    assert bridged == [] and bands == [(0.0, 0.15)]
+
+
+def test_bridge_runs_ignores_edge_gaps_and_missing_intensity():
+    from app.acoustics.pronunciation_figures.render import _bridge_runs
+    # 缺口缺强度读数：不可判定，不桥接
+    no_intensity = [_tone_frame(0.0, 4.0, 80),
+                    _tone_frame(0.01, None, 72), _tone_frame(0.02, None, None),
+                    _tone_frame(0.03, 3.6, 79)]
+    bridged, bands = _bridge_runs(no_intensity, "degree")
+    assert bridged == [] and bands == [(0.0, 0.03)]
+    # 首尾缺口无双侧锚点：既不桥接也不标带
+    edges = [_tone_frame(0.0, None, 70), _tone_frame(0.01, None, 70),
+             _tone_frame(0.02, 4.0, 80), _tone_frame(0.03, None, 70)]
+    bridged, bands = _bridge_runs(edges, "degree")
+    assert bridged == [] and bands == []
+
+
+def test_bridge_options_match_f0_pipeline_rescue_constants():
+    # 显示层桥接常量与分析侧救援常量绑定，防止两处静默漂移
+    from app.acoustics.pronunciation_figures import render
+    assert render.BRIDGE_WINDOW_SEC == pytest.approx(
+        f0_pipeline.RESCUE_INTERNAL_MAX_FRAMES * f0_pipeline.HOP_SEC)
+    assert render.BRIDGE_PEAK_DROP_DB == f0_pipeline.RESCUE_PEAK_DROP_DB

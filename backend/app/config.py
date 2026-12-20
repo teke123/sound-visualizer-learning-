@@ -79,7 +79,10 @@ EXECUTOR_QUEUE_LIMIT: int = int(os.environ.get("SVS_EXECUTOR_QUEUE", "32"))
 # acx-2.0.4：共振峰提取统一到 acoustics.formants 并扩到 F1–F4 与带宽 B1–B4 后递增，作废旧特征缓存
 # acx-2.0.5：录音规范化采样率改为 48 kHz（VoxFigura 引擎口径）、元音共振峰统计对齐
 # VoxFigura 测量配方、新增 SwiftF0 并行基频提取，作废旧特征缓存与旧录音的内容哈希
-ALGORITHM_VERSION: str = "acx-2.0.5+tp0.1.0+pm0.5.0d16"
+# acx-2.0.6：共振峰上限口径统一为期望范围门控 + 带宽可信性 + 平滑度寻优
+# （formants.select_ceiling，与参考语料 speakers.json 同一口径），用户侧测量、
+# 个人标定与参考发音人基线全部随动；已标定用户需重新标定
+ALGORITHM_VERSION: str = "acx-2.0.6+tp0.1.0+pm0.5.0d16"
 
 # F0 管线纠偏开关（可在同一批录音上分别评测定参）
 F0_RESCUE_ENABLED: bool = os.environ.get("SVS_F0_RESCUE", "1") not in ("0", "false", "no")

@@ -49,9 +49,6 @@ watch(view, () => void archive.load())
         <RouterLink class="vs-btn" to="/account/login?redirect=/archive">登录</RouterLink>
         <RouterLink class="vs-btn vs-btn--ghost" to="/account/register">注册</RouterLink>
       </div>
-      <ul class="guest-facts">
-        <li>用户名 + 密码即可，不收集邮箱或手机号</li>
-      </ul>
     </section>
 
     <!-- 已登录：概览 + 列表 -->
@@ -114,18 +111,6 @@ watch(view, () => void archive.load())
   display: flex
   gap: 10px
   margin-top: 6px
-
-.guest-facts
-  list-style: none
-  margin: 14px 0 0
-  padding: 16px 0 0
-  border-top: 1px dashed var(--vs-line2)
-  display: flex
-  flex-direction: column
-  gap: 6px
-  li
-    font-size: 12.5px
-    color: var(--vs-mute)
 
 .stats
   display: grid

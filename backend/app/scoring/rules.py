@@ -181,6 +181,8 @@ def analyze_user_curve(wav_path: str, provider: ProviderResult,
     ref_range = standard_curve.get("referenceRange")
     if ref_range:
         curve["referenceRange"] = ref_range
+    if standard_curve.get("referenceBand"):
+        curve["referenceBand"] = standard_curve["referenceBand"]
     if standard_curve.get("sampleMediaId"):
         curve["sampleMediaId"] = standard_curve["sampleMediaId"]
     return curve
@@ -398,6 +400,7 @@ def build_phenomena_and_four_steps(
             "tag": "formant_deviation", "syllable": None,
             "position": {"syllableIndex": None, "part": "final"},
             "description": "元音的位置离标准参考区较远（舌位/开口度差别）",
+            "deviation": formant_deviation,
         })
     score = _score_breakdown(provider) if "score" in allowed else None
     if score is not None and score["overall"] < 60:

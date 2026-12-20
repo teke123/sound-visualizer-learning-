@@ -16,7 +16,6 @@ def main():
     p.add_argument("--reference", type=Path)
     p.add_argument("--reference-alignment", type=Path)
     p.add_argument("--reference-pitch-range", nargs=2, type=float)
-    p.add_argument("--context", type=Path, help="目标、母语背景、评分检错等 JSON")
     p.add_argument("--vowel-space", type=Path, help="个人元音空间 JSON")
     p.add_argument("--goal", default="general", choices=["general", "tone", "vowel", "initial", "nasal"])
     p.add_argument("--all-figures", action="store_true")
@@ -34,8 +33,7 @@ def main():
                                       formant_ceiling_hz=vowel_space.get("speaker_max_formant") if vowel_space and source == "personal_calibration" else None))
     learner = read(args.audio, args.alignment, args.pitch_range, "personal_calibration")
     reference = read(args.reference, args.reference_alignment, args.reference_pitch_range, "reference_calibration") if args.reference else None
-    context = json.loads(args.context.read_text(encoding="utf-8")) if args.context else {}
-    bundle = build_bundle(learner, reference, goal=args.goal, context=context, all_figures=args.all_figures)
+    bundle = build_bundle(learner, reference, goal=args.goal, all_figures=args.all_figures)
     print(export_bundle(bundle, args.output))
 
 

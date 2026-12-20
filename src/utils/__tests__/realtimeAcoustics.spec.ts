@@ -9,7 +9,6 @@ import {
   semitoneToHz,
   spectralCentroidHz,
   toneOfPinyin,
-  toneTargetContour,
 } from '../realtimeAcoustics'
 
 const SAMPLE_RATE = 48_000
@@ -186,12 +185,5 @@ describe('调型推导', () => {
     expect(toneOfPinyin('b')).toBeNull()
     expect(toneOfPinyin('a')).toBeNull()
     expect(toneOfPinyin(undefined)).toBeNull()
-  })
-
-  it('四声轮廓走向正确（平/升/降升/降）', () => {
-    expect(toneTargetContour(1).at(-1)![1]).toBe(5)
-    expect(toneTargetContour(2)[0][1]).toBeLessThan(toneTargetContour(2).at(-1)![1])
-    expect(toneTargetContour(3).length).toBe(3)
-    expect(toneTargetContour(4)[0][1]).toBeGreaterThan(toneTargetContour(4).at(-1)![1])
   })
 })

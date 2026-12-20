@@ -545,7 +545,12 @@ export const handlers = [
 
   http.post('/api/recordings', async ({ request }) => {
     if (!currentUser()) return fail(401, 'AUTH_REQUIRED', '需要登录后才能录音检测')
-    const body = (await request.json()) as { audioId: string; levelId: string; submissionId: string }
+    const body = (await request.json()) as {
+      audioId: string
+      levelId: string
+      submissionId: string
+      followUpOf?: string
+    }
     const payload = JSON.stringify(body)
     // 幂等：同 submissionId 同负载重放；不同负载 409
     const replayId = state.submissions.get(body.submissionId)
@@ -579,6 +584,7 @@ export const handlers = [
       submissionPayload: payload,
       result: null,
       qualityTips: pattern === 3,
+      followUpOf: body.followUpOf ?? null,
       createdAt: Date.now(),
     })
     state.submissions.set(body.submissionId, recordingId)
@@ -635,7 +641,7 @@ export const handlers = [
         cue: '继续按提示词完整朗读。', practice: '把整句放慢一半再读一次。', wordingSource: 'llm' },
     ]
     return envelope({ status: 'ready', items: [item],
-      scriptStatus: 'ready', script } satisfies PronunciationAdviceResult)
+      scriptStatus: 'ready', script, followUpOf: stored.followUpOf } satisfies PronunciationAdviceResult)
   }),
 
   http.delete('/api/recordings/:id', ({ params }) => {

@@ -22,6 +22,7 @@ import { RECORD_MAX_MS, useRecorderStore } from '@/stores/recorder'
 import { useContextStore } from '@/stores/context'
 import { uuid } from '@/utils'
 import { setSubmittedEntry } from './submittedEntry'
+import { clearRetakeContext, consumeRetakeContext } from './retakeContext'
 
 export type FlowState =
   | 'idle'
@@ -41,7 +42,6 @@ export type FlowState =
 
 export interface FlowError {
   copy: { title: string; hint: string }
-  requestId?: string
   /** true = 可在同页面用原 submissionId 重试；false = 需重新录音 */
   retryable: boolean
 }
@@ -66,6 +66,8 @@ export function useAssessmentFlow(options: AssessmentFlowOptions) {
   const submissionId = ref<string | null>(null)
   const audioId = ref<string | null>(null)
   const flowError = ref<FlowError | null>(null)
+  // 对照重录（显式入口）：一次录音生命周期内固定；重录即作废
+  const followUpOf = ref<string | null>(null)
 
   const busy = computed(() => state.value === 'uploading' || state.value === 'submitting')
 
@@ -155,6 +157,9 @@ export function useAssessmentFlow(options: AssessmentFlowOptions) {
     // 重录即作废上一段录音：连同缓存的 audioId 一起清空，
     // 否则 submit() 里「audioId 已存在则跳过上传」会复用旧音频评分
     audioId.value = null
+    // 普通重录入口清除对照重录标记，避免残留误带
+    followUpOf.value = null
+    clearRetakeContext()
     flowError.value = null
     state.value = recorder.status === 'ready' ? 'ready' : 'idle'
   }
@@ -185,10 +190,14 @@ export function useAssessmentFlow(options: AssessmentFlowOptions) {
   async function submitPayload(): Promise<void> {
     const level = options.level.value
     if (!audioId.value || !submissionId.value) return
+    // 对照重录（显式入口）：首次提交时取一次性标记；可重试失败后原值复用，
+    // 重录或关卡不一致则不带
+    followUpOf.value ??= consumeRetakeContext(level.id)
     const res = await detectionApi.submitRecording({
       audioId: audioId.value,
       levelId: level.id,
       submissionId: submissionId.value,
+      ...(followUpOf.value ? { followUpOf: followUpOf.value } : {}),
     })
     const recording = res.data.recording
     setSubmittedEntry({
@@ -229,14 +238,14 @@ export function useAssessmentFlow(options: AssessmentFlowOptions) {
       // 客户端缺陷处理：重新生成 submissionId 并提示重提交
       submissionId.value = uuid()
       flowError.value = {
-        copy: { title: '提交记录冲突', hint: '已生成新的提交标识，请再点一次提交。' },
+        copy: { title: '提交未完成', hint: '请再点一次提交。' },
         retryable: true,
       }
       state.value = 'recorded'
       return
     }
     if (error.code === 'FILE_TOO_LARGE' || error.code === 'DECODE_FAILED') {
-      flowError.value = { copy: { title: error.message, hint: '请重录一段再提交；若多次失败，请检查麦克风是否正常采集声音。' }, requestId: error.requestId, retryable: false }
+      flowError.value = { copy: { title: error.message, hint: '请重录一段再提交；若多次失败，请检查麦克风是否正常采集声音。' }, retryable: false }
       state.value = 'recorded'
       return
     }
@@ -255,7 +264,6 @@ export function useAssessmentFlow(options: AssessmentFlowOptions) {
           ? `约 ${Math.max(1, Math.round(retryAfter / 1000))} 秒后可重试；录音仍保留在页面上。`
           : '可直接重试；录音仍保留在页面上。',
       },
-      requestId: error.requestId,
       retryable: true,
     }
     state.value = recorder.blob ? 'recorded' : 'failed'

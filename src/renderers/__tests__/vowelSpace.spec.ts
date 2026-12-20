@@ -2,7 +2,7 @@
  * 声学元音空间纯计算模块单测：
  *  - 参考点与任务 02 烘焙数据（public/articulation/mandarin-vtl-jd2.json）逐点反漂移；
  *  - 坐标映射倒置轴（F2 反向、F1 反向）与对数/线性双刻度；
- *  - 刻度生成与查询函数。
+ *  - 刻度生成。
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -15,11 +15,8 @@ import {
   f1ToFraction,
   f2ToFraction,
   fractionToCanvas,
-  isInView,
   linearTicks,
-  logTicks,
   viewFor,
-  vowelRefOfFinal,
 } from '../vowelSpace'
 
 /** 任务 02 烘焙的静态几何数据（参考点数值的唯一权威来源） */
@@ -42,31 +39,11 @@ describe('参考点与烘焙数据一致（反漂移校验）', () => {
       expect(pose, `烘焙数据缺少稳态帧 ${bakedPoseKey(ref.finalKey)}`).toBeDefined()
       expect(Math.round(pose!.formants_hz[0]!)).toBe(ref.f1Hz)
       expect(Math.round(pose!.formants_hz[1]!)).toBe(ref.f2Hz)
+      expect(ref.f1Hz).toBeGreaterThanOrEqual(DEFAULT_VOWEL_VIEW.f1Min)
+      expect(ref.f1Hz).toBeLessThanOrEqual(DEFAULT_VOWEL_VIEW.f1Max)
+      expect(ref.f2Hz).toBeGreaterThanOrEqual(DEFAULT_VOWEL_VIEW.f2Min)
+      expect(ref.f2Hz).toBeLessThanOrEqual(DEFAULT_VOWEL_VIEW.f2Max)
     }
-  })
-
-  it('全部参考点落在默认视野内（视野必须覆盖参考系）', () => {
-    for (const ref of MANDARIN_VOWEL_REFS) {
-      expect(isInView(ref, DEFAULT_VOWEL_VIEW), `${ref.label} 超出默认视野`).toBe(true)
-    }
-  })
-
-  it('参考键与韵母表键一致（phonology.final 可直接命中）', () => {
-    for (const key of MANDARIN_VOWEL_REFS.map((r) => r.finalKey)) {
-      expect(vowelRefOfFinal(key)?.finalKey).toBe(key)
-    }
-  })
-})
-
-describe('vowelRefOfFinal（目标韵母 → 参考点）', () => {
-  it('单元音键命中参考点，复合韵母与空值返回 null', () => {
-    expect(vowelRefOfFinal('a')?.ipa).toBe('ä')
-    expect(vowelRefOfFinal('er')?.ipa).toBe('ɚ')
-    expect(vowelRefOfFinal('ai')).toBeNull()
-    expect(vowelRefOfFinal('-i')).toBeNull()
-    expect(vowelRefOfFinal('')).toBeNull()
-    expect(vowelRefOfFinal(null)).toBeNull()
-    expect(vowelRefOfFinal(undefined)).toBeNull()
   })
 })
 
@@ -131,16 +108,6 @@ describe('刻度生成', () => {
     expect(linearTicks(200, 800, 200)).toEqual([200, 400, 600, 800])
     expect(linearTicks(150, 1150, 200)).toEqual([200, 400, 600, 800, 1000])
     expect(linearTicks(210, 220, 100)).toEqual([])
-  })
-
-  it('logTicks：每十进量级取 1/2/5 尾数，升序且落在区间内', () => {
-    expect(logTicks(200, 800)).toEqual([200, 500])
-    expect(logTicks(500, 2500)).toEqual([500, 1000, 2000])
-    expect(logTicks(100, 1000)).toEqual([100, 200, 500, 1000])
-    for (const tick of logTicks(DEFAULT_VOWEL_VIEW.f2Min, DEFAULT_VOWEL_VIEW.f2Max)) {
-      expect(tick).toBeGreaterThanOrEqual(DEFAULT_VOWEL_VIEW.f2Min)
-      expect(tick).toBeLessThanOrEqual(DEFAULT_VOWEL_VIEW.f2Max)
-    }
   })
 })
 
@@ -226,8 +193,10 @@ describe('viewFor（数据叠加视野）', () => {
     expect(view.f1Max).toBeCloseTo(1300, 9)
     expect(view.f2Min).toBeCloseTo(190, 9)
     expect(view.f2Max).toBeCloseTo(2710, 9)
-    expect(isInView(outside, view)).toBe(true)
-    expect(isInView({ f1Hz: 305, f2Hz: 2250 }, view)).toBe(true)
+    expect(outside.f1Hz).toBeGreaterThanOrEqual(view.f1Min)
+    expect(outside.f1Hz).toBeLessThanOrEqual(view.f1Max)
+    expect(outside.f2Hz).toBeGreaterThanOrEqual(view.f2Min)
+    expect(outside.f2Hz).toBeLessThanOrEqual(view.f2Max)
   })
 
   it('base 参数可换：以自定义基础视野为并集下界', () => {

@@ -70,8 +70,11 @@ export interface TrajectoryPoint {
   f3: number
 }
 
-/** 本项目关注的韵母键：7 个单韵母（v 即 ü）+ 4 个复合韵母 */
-export const VOWEL_KEYS = ['a', 'o', 'e', 'er', 'i', 'u', 'v', 'ai', 'ei', 'ao', 'ou'] as const
+/** 本项目关注的韵母键：7 个单韵母（v 即 ü）+ 8 个复合韵母（ve 即 üe、uei 即 ui、iou 即 iu） */
+export const VOWEL_KEYS = [
+  'a', 'o', 'e', 'er', 'i', 'u', 'v',
+  'ai', 'ei', 'ao', 'ou', 'ie', 've', 'uei', 'iou',
+] as const
 
 export type VowelKey = (typeof VOWEL_KEYS)[number]
 
@@ -79,9 +82,11 @@ export type VowelKey = (typeof VOWEL_KEYS)[number]
 export const SIMPLE_VOWEL_KEYS: ReadonlySet<string> = new Set(['a', 'o', 'e', 'er', 'i', 'u', 'v'])
 
 /** 复合韵母键集合（响复合韵：动态轨迹） */
-export const COMPOUND_VOWEL_KEYS: ReadonlySet<string> = new Set(['ai', 'ei', 'ao', 'ou'])
+export const COMPOUND_VOWEL_KEYS: ReadonlySet<string> = new Set([
+  'ai', 'ei', 'ao', 'ou', 'ie', 've', 'uei', 'iou',
+])
 
-/** 元音键 → 展示名（v 显示为 ü） */
+/** 元音键 → 展示名（v/ve/uei/iou 按教学省写显示为 ü/üe/ui/iu） */
 export const VOWEL_DISPLAY: Record<VowelKey, string> = {
   a: 'a',
   o: 'o',
@@ -94,6 +99,10 @@ export const VOWEL_DISPLAY: Record<VowelKey, string> = {
   ei: 'ei',
   ao: 'ao',
   ou: 'ou',
+  ie: 'ie',
+  ve: 'üe',
+  uei: 'ui',
+  iou: 'iu',
 }
 
 /** 是否单韵母语料键 */
@@ -176,8 +185,9 @@ export function loadFormantReferences(): Promise<FormantReferencesFile> {
  */
 export function corpusKeyOfFinal(finalKey: string | null | undefined): string | null {
   if (!finalKey) return null
-  if (finalKey === 'ü') return 'v'
-  return VOWEL_KEYS.includes(finalKey as VowelKey) ? finalKey : null
+  // 音系键（ü/üe/ui/iou 口径）→ 语料键（v/ve/uei/iou 口径）
+  const aliased = ({ 'ü': 'v', 'üe': 've', 'ui': 'uei', 'iu': 'iou' })[finalKey] ?? finalKey
+  return VOWEL_KEYS.includes(aliased as VowelKey) ? aliased : null
 }
 
 /**

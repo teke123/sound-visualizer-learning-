@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from app.acoustics import analysis
 from app.acoustics import f0_pipeline as fp
 from app.content.usecases import _split_voiced_equal
 from app.scoring.rules import curve_phenomena
@@ -102,6 +103,35 @@ class F0Regressions(unittest.TestCase):
         self.assertGreater(len(fp.sonify_frames(frames, duration=.3)), 1000)
 
 
+class PitchRangeRegressions(unittest.TestCase):
+    """robust_pitch_range 的对数域 μ±2σ 口径：平读标定拒绝、正常起伏通过、
+    锚点严格等于半音域均值 ±2 倍标准差。"""
+
+    def test_flat_reading_is_rejected(self):
+        # ±1 半音匀扫（4σ ≈ 2.3 半音 < 3.5 半音下限）：平读拒绝，五度轴不塌缩
+        hz = 200.0 * 2.0 ** (np.linspace(-1.0, 1.0, 300) / 12.0)
+        self.assertIsNone(analysis.robust_pitch_range(hz))
+
+    def test_normal_excursion_is_kept(self):
+        hz = np.linspace(120.0, 280.0, 300)
+        lo, hi = analysis.robust_pitch_range(hz)
+        self.assertLess(lo, 125.0)
+        self.assertGreater(hi, 275.0)
+
+    def test_range_is_mean_plus_minus_two_sigma_in_semitones(self):
+        # 半音域 {9, 11} 各 20 帧（μ=10、σ=√(40/39)）：锚点 = 半音域 μ±2σ 映射回 Hz
+        st = np.repeat([9.0, 11.0], 20)
+        hz = fp.ST_REF_HZ * 2.0 ** (st / 12.0)
+        mu, sigma = float(np.mean(st)), float(np.std(st, ddof=1))
+        lo, hi = analysis.robust_pitch_range(hz)
+        self.assertEqual(lo, round(fp.ST_REF_HZ * 2.0 ** ((mu - 2.0 * sigma) / 12.0), 1))
+        self.assertEqual(hi, round(fp.ST_REF_HZ * 2.0 ** ((mu + 2.0 * sigma) / 12.0), 1))
+
+    def test_too_few_frames_is_rejected(self):
+        hz = np.linspace(120.0, 280.0, 19)
+        self.assertIsNone(analysis.robust_pitch_range(hz))
+
+
 class HumSnapshotRegressions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -153,7 +183,7 @@ class HumSnapshotRegressions(unittest.TestCase):
 
     def test_public_hum_reuses_standard_curve_and_rebuilds_missing_file(self):
         standard = {"sampleMediaId": self.asset.id, "segments": [{"frames": self.frames}]}
-        self.db.add(LevelRow(id="L01", order=1, layer="vowel", published=True,
+        self.db.add(LevelRow(id="L01", order=1, layer="vowel", zone="vowel", published=True,
                              sample_media_id=self.asset.id,   # 示范媒体引用已拆列存储
                              content=JSONText.dump({"standardCurve": standard}),
                              created_at=now(), updated_at=now()))

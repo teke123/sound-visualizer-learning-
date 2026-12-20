@@ -2363,6 +2363,17 @@ export interface components {
             points?: number[][] | null;
         };
         /**
+         * FormantTrajectory
+         * @description 滑动轨迹点列（复合韵母）：用户侧为本次录音韵母区间的等时采样（个人 z 空间），
+         *     参考侧为示范发音人基线均值轨迹（参考 z 空间）。轨迹语义，不是稳态参考区椭圆。
+         */
+        FormantTrajectory: {
+            /** Vowel */
+            vowel?: string | null;
+            /** Points */
+            points?: components["schemas"]["FormantTrajectoryPoint"][];
+        };
+        /**
          * FormantTrajectoryFrame
          * @description 共振峰轨迹单帧（保留真实时间戳，时间归一化由前端做）。
          */
@@ -2377,6 +2388,24 @@ export interface components {
             f3Hz?: number | null;
             /** F4Hz */
             f4Hz?: number | null;
+        };
+        /**
+         * FormantTrajectoryPoint
+         * @description 韵母区间内等时进度采样点：z 为锚点口径 Lobanov 分数（横轴 F2 z、纵轴 F1 z）。
+         *
+         *     测量缺失的帧为 null（前端断线，不插值）；f1Hz/f2Hz 为同点原始共振峰（Hz 附注）。
+         */
+        FormantTrajectoryPoint: {
+            /** T */
+            t: number;
+            /** F1 */
+            f1?: number | null;
+            /** F2 */
+            f2?: number | null;
+            /** F1Hz */
+            f1Hz?: number | null;
+            /** F2Hz */
+            f2Hz?: number | null;
         };
         /** FormantTrajectoryResponse */
         FormantTrajectoryResponse: {
@@ -2452,6 +2481,17 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
+            /**
+             * Mode
+             * @default standard
+             * @enum {string}
+             */
+            mode: "standard" | "listening";
             /** Type */
             type: string;
             /** Targetsound */
@@ -2475,6 +2515,7 @@ export interface components {
             practice?: string[] | null;
             professional?: components["schemas"]["Professional"] | null;
             detection?: components["schemas"]["DetectionTask"] | null;
+            referenceBand?: components["schemas"]["ReferenceBand"] | null;
         };
         /** LevelNav */
         LevelNav: {
@@ -2524,6 +2565,11 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
             /** Targetsound */
             targetSound: string;
             /**
@@ -2543,6 +2589,11 @@ export interface components {
              * @enum {string}
              */
             layer: "vowel" | "final" | "initial" | "syllable";
+            /**
+             * Zone
+             * @enum {string}
+             */
+            zone: "tone" | "vowel" | "initial" | "final" | "syllable";
             /** Type */
             type: string;
             /** Targetsound */
@@ -2753,6 +2804,8 @@ export interface components {
             scriptStatus: "pending" | "ready" | "unavailable";
             /** Script */
             script?: components["schemas"]["FourStep"][] | null;
+            /** Followupof */
+            followUpOf?: string | null;
         };
         /** PronunciationEvidence */
         PronunciationEvidence: {
@@ -2879,6 +2932,8 @@ export interface components {
             levelId: string;
             /** Submissionid */
             submissionId: string;
+            /** Followupof */
+            followUpOf?: string | null;
         };
         /** RecordingDTO */
         RecordingDTO: {
@@ -2924,6 +2979,31 @@ export interface components {
         RecordingWithResult: {
             recording: components["schemas"]["RecordingDTO"];
             result?: components["schemas"]["AssessmentResult"] | null;
+        };
+        /**
+         * ReferenceBand
+         * @description 六位参考发音人同文朗读的五度离散带（各自音域锚定、均值 ±1 总体标准差）。
+         */
+        ReferenceBand: {
+            /** Kind */
+            kind?: string | null;
+            /** Points */
+            points?: number | null;
+            /** Segments */
+            segments?: components["schemas"]["ReferenceBandSegment"][] | null;
+        };
+        /**
+         * ReferenceBandSegment
+         * @description 单音节的六人五度离散带：逐比较点（u = 序号/(points-1)）的统计。
+         *     count < 2 的点 mean/sd 为 null（断口保持断开）。
+         */
+        ReferenceBandSegment: {
+            /** Mean */
+            mean?: (number | null)[] | null;
+            /** Sd */
+            sd?: (number | null)[] | null;
+            /** Count */
+            count?: number[] | null;
         };
         /** RegisterBody */
         RegisterBody: {
@@ -2978,6 +3058,7 @@ export interface components {
             rangeSnapshotId?: string | null;
             userRange?: components["schemas"]["CurveRange"] | null;
             referenceRange?: components["schemas"]["CurveRange"] | null;
+            referenceBand?: components["schemas"]["ReferenceBand"] | null;
             /** Samplemediaid */
             sampleMediaId?: string | null;
             /** Note */
@@ -2993,7 +3074,9 @@ export interface components {
             /** Space */
             space?: string | null;
             user?: components["schemas"]["FormantUser"] | null;
+            userTrajectory?: components["schemas"]["FormantTrajectory"] | null;
             referenceRegion?: components["schemas"]["FormantRegion"] | null;
+            referenceTrajectory?: components["schemas"]["FormantTrajectory"] | null;
             /** Deviation */
             deviation?: number | null;
             /** Note */

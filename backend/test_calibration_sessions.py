@@ -286,8 +286,14 @@ def test_measure_vowel_take_on_synthetic_vowel(tmp_path):
     assert result["f2"] == pytest.approx(SYNTH_VOWELS["i"][1], rel=0.10)
     assert result["f3"] > result["f2"]
     assert 0 < result["stability"] <= 1
-    assert result["ceiling"] == 5000.0   # 合成基频 130 Hz → 男声上限
+    assert 4500 <= result["ceiling"] <= 5500   # 合成基频 130 Hz → 男声基础上限 ±500 寻优
     assert 0 <= result["windowStartT"] < result["windowEndT"] <= 2.5
+    # 锚点元音已知时按期望范围门控（/i/ 的男声 F2 窗 1700–2800 Hz）
+    gated = measure_vowel_take(path, vowel="i")
+    assert gated["ok"], gated
+    assert gated["f1"] == pytest.approx(SYNTH_VOWELS["i"][0], rel=0.15)
+    assert gated["f2"] == pytest.approx(SYNTH_VOWELS["i"][1], rel=0.10)
+    assert 4500 <= gated["ceiling"] <= 5500
 
 
 def test_measure_vowel_take_rejects_too_short_and_silence(tmp_path):
@@ -329,7 +335,7 @@ def _personal_takes(scale: float = 1.0) -> dict[str, list[dict]]:
 
 def test_personal_vowel_space_build():
     space = calibrate_personal_vowel_space(_personal_takes())
-    assert space["algorithmVersion"] == "personal-anchors-v3"
+    assert space["algorithmVersion"] == "personal-anchors-v4"
     anchors = space["anchors"]
     assert set(anchors) == set(ANCHORS)
     entry = anchors["i"]

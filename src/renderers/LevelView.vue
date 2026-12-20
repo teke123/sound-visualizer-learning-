@@ -3,11 +3,12 @@
  * LevelView：关卡页纯展示组件（FR-601 统一结构；docs §3.1 桌面双栏工作台）。
  * 头部冻结在页面顶部（sticky）：滚动时标题与拼音一直可见；
  * 头部只保留标题 + 拼音 + IPA 徽章（不显示关卡编号、示例汉字与语音学特征标签）。
- * ≥1024px：左栏为主（更宽，构形 / 目标调型 / 元音空间 / 示范常驻参照，sticky），
+ * ≥1024px：左栏为主（更宽，构形 / 目标调型 / 参考元音空间 / 示范常驻参照，sticky），
  *          右栏训练与检测流（跟练 → 录音 → 页内结果）。
- * <1024px：单列认知顺序：构形 → 目标调型 → 元音空间 → 示范 → 发音要领 → 录音 → 结果。
+ * <1024px：单列认知顺序：构形 → 目标调型 → 参考元音空间 → 示范 → 发音要领 → 录音 → 结果。
  * 头部 IPA 徽章由音系数据（matchLevel）补齐。
  * 误区与专业说明已按需求调整移出关卡页（专业说明移至完整检测结果页）。
+ * 目标调型卡展示关卡目标音的六人参考范围带；参考元音空间卡仅韵母关展示。
  * 录音区（#assessment slot）与结果区（#result slot）由页面挂载；
  * 结果区仅在页面提交检测后（hasResult）出现，避免空标题。
  */
@@ -18,7 +19,6 @@ import { corpusKeyOfFinal } from '@/data/corpus'
 import { toneOfPinyin, type PitchRangeHz } from '@/utils/realtimeAcoustics'
 import ArticulationFigure from './ArticulationFigure.vue'
 import ToneTargetCard from './ToneTargetCard.vue'
-import VowelSpaceChart from './VowelSpaceChart.vue'
 import LobanovVowelSpace from '@/components/LobanovVowelSpace.vue'
 import DemoPlayer from '@/components/DemoPlayer.vue'
 import PracticeTextList from '@/components/PracticeTextList.vue'
@@ -27,12 +27,16 @@ const props = withDefaults(
   defineProps<{
     level: LevelDetail
     mediaResolver: (mediaId: string) => string
-    /** 页内检测结果是否已产生（提交成功后置真）：控制「本次检测结果」区显隐 */
+    /** 页内检测结果是否已产生（提交成功后置真）：控制「检测结果」区显隐 */
     hasResult?: boolean
     /** 个人参考音域（已标定时传入）：目标调型卡的五度→Hz 标注按个人音域换算 */
     rangeHz?: PitchRangeHz | null
+    /** 页面滚动模式（如带小测的关卡，桌面端整页随文档滚动）：
+     *  两栏不再是内部滚动容器——若保留 overflow-y: auto + overscroll-behavior: contain，
+     *  内容不溢出时滚轮会被滚动容器吞掉、不向文档链式传递，整页滚不动 */
+    pageScroll?: boolean
   }>(),
-  { hasResult: false, rangeHz: null },
+  { hasResult: false, rangeHz: null, pageScroll: false },
 )
 
 /** 关卡 → 音系单元格（IPA 徽章与语音学特征标签的兜底数据源，§5.1） */
@@ -44,14 +48,17 @@ const phonology = computed(() =>
   }),
 )
 
-/** 目标调型：取关卡拼音的声调符号；无调号（如纯声母关）不展示调型卡 */
+/** 目标调型：取关卡拼音的声调符号（供调值说明）；卡片本体随六人参考带显隐 */
 const targetTone = computed(() => toneOfPinyin(props.level.pinyin))
 
-/** 目标元音：本关韵母键，落在单元音参考系内的将被元音空间图高亮 */
+/** 目标元音：本关韵母键（Lobanov 参考图高亮的语料键回退来源） */
 const targetFinal = computed(() => phonology.value.final?.key ?? null)
 
 /** 目标韵母的语料键（Lobanov 参考图高亮；鼻音韵尾等无语料韵母为 null） */
 const corpusFinal = computed(() => corpusKeyOfFinal(targetFinal.value))
+
+/** 听辨型关卡（只听不说）：主检测位由听辨题组承担 */
+const listening = computed(() => props.level.mode === 'listening')
 
 /* ------------------- 粘性头部的让位测量（运行时实测） ------------------- */
 const headerEl = ref<HTMLElement | null>(null)
@@ -94,7 +101,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article class="level-view" :style="cssVars">
+  <article class="level-view" :class="{ 'page-scroll': pageScroll }" :style="cssVars">
     <!-- 关卡头部：类型 / 拼音 / IPA；冻结于页面顶部，滚动可见 -->
     <header ref="headerEl" class="level-header">
       <div class="level-identity">
@@ -111,25 +118,15 @@ onBeforeUnmount(() => {
         <ArticulationFigure :articulation="level.articulation" :media-resolver="mediaResolver" />
       </section>
 
-      <!-- 目标调型（赵氏五度）：关卡拼音带调号才展示（纯声母关无调型目标） -->
-      <section v-if="targetTone" id="tone-target" class="level-section sec-tone" aria-label="目标调型">
+      <!-- 目标调型（六人参考范围带）：带数据与调号齐备才展示 -->
+      <section v-if="targetTone && level.referenceBand" id="tone-target" class="level-section sec-tone" aria-label="目标调型">
         <h2>目标调型</h2>
-        <ToneTargetCard :tone="targetTone" :range-hz="rangeHz" />
+        <ToneTargetCard :band="level.referenceBand" :tone="targetTone" :range-hz="rangeHz" />
       </section>
 
-      <!-- 元音空间（F1–F2）：单元音参考系，本关目标元音高亮 -->
-      <section id="vowel-space" class="level-section sec-vowel" aria-label="元音空间">
-        <h2>元音空间</h2>
-        <VowelSpaceChart :target-final="targetFinal" />
-      </section>
-
-      <!-- 参考说话人元音空间（Lobanov 归一化）：6 发音人语料的锚点 z 空间，本关目标韵母高亮 -->
-      <section id="vowel-space-lobanov" class="level-section sec-vowel-lobanov" aria-label="参考说话人元音空间（Lobanov 归一化）">
-        <h2>参考说话人元音空间（Lobanov 归一化）</h2>
-        <p class="lobanov-note">
-          六位发音人的语料按个人锚点归一化后合并：淡色小点为各发音人录音，椭圆为每个元音的
-          67% 置信范围；完成个人标定后，你的发音位置可直接画在同一坐标系里比较。
-        </p>
+      <!-- 参考元音空间（Lobanov 归一化）：仅韵母关展示，6 发音人语料的锚点 z 空间，本关目标韵母高亮 -->
+      <section v-if="level.layer === 'final'" id="vowel-space-lobanov" class="level-section sec-vowel-lobanov" aria-label="参考元音空间">
+        <h2>参考元音空间</h2>
         <LobanovVowelSpace :highlight-final="corpusFinal" :height="300" />
       </section>
 
@@ -146,25 +143,25 @@ onBeforeUnmount(() => {
         <PracticeTextList :steps="level.practice ?? []" />
       </section>
 
-      <!-- 2 本关录音（FR-609）：由页面挂载 assessment 区；
-           已提交后整卡收起（FR-611 录音区收起、结果区原地展开），重录时复原 -->
+      <!-- 2 本关录音 / 听辨练习（FR-609）：由页面挂载 assessment 区；
+           听辨型关卡该位为听辨题组（FR-612）；已提交后整卡收起
+           （FR-611 录音区收起、结果区原地展开），重录时复原 -->
       <section
         v-if="$slots.assessment && !hasResult"
         id="record"
         class="level-section sec-record"
-        aria-label="本关录音"
+        :aria-label="listening ? '听辨练习' : '本关录音'"
       >
         <slot name="assessment" />
       </section>
 
-      <!-- 3 本次检测结果（docs §3.2 页内闭环）：提交成功后才出现，由页面挂载 result 区 -->
+      <!-- 3 检测结果（docs §3.2 页内闭环）：提交成功后才出现，由页面挂载 result 区 -->
       <section
         v-if="$slots.result && hasResult"
         id="result"
         class="level-section sec-result"
-        aria-label="本次检测结果"
+        aria-label="检测结果"
       >
-        <h2>本次检测结果</h2>
         <slot name="result" />
       </section>
     </main>
@@ -191,9 +188,6 @@ onBeforeUnmount(() => {
 
 .sec-tone
   order: 2
-
-.sec-vowel
-  order: 3
 
 .sec-vowel-lobanov
   order: 3
@@ -276,12 +270,6 @@ onBeforeUnmount(() => {
     border-radius: 2px
     background: linear-gradient(180deg, var(--vs-sand), var(--vs-brand))
 
-.lobanov-note
-  margin: 0 0 10px
-  font-size: 13px
-  color: var(--vs-sub)
-  line-height: 1.7
-
 /* 构形自带卡片外观，不再套一层 */
 .sec-figure
   background: transparent
@@ -302,7 +290,7 @@ onBeforeUnmount(() => {
     max-width: 1240px
 
 /* 桌面（≥1024px）：双栏工作台。整页高度固定为一屏，
-   左栏（构形 / 目标调型 / 元音空间 / 示范）与头部完全不动，只有右栏（训练与检测流）内部滚动。 */
+   左栏（构形 / 目标调型 / 参考元音空间 / 示范）与头部完全不动，只有右栏（训练与检测流）内部滚动。 */
 @media (min-width: 1024px)
   .level-view
     max-width: 1100px
@@ -337,4 +325,11 @@ onBeforeUnmount(() => {
     overflow-y: auto
     padding-right: 8px
     overscroll-behavior: contain
+
+  /* 页面滚动模式（带小测的关卡，整页随文档滚动）：两栏不再是内部滚动容器，
+     滚轮直接驱动文档滚动（否则不可滚动的滚动容器 + contain 会吞掉整页滚轮） */
+  .level-view.page-scroll .level-aside,
+  .level-view.page-scroll .level-main
+    overflow-y: visible
+    overscroll-behavior: auto
 </style>

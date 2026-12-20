@@ -19,7 +19,8 @@ class LevelRow(Base):
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True)   # L01..
     order: Mapped[int] = mapped_column(Integer)
-    layer: Mapped[str] = mapped_column(String(16))                  # vowel|initial|syllable
+    layer: Mapped[str] = mapped_column(String(16))                  # vowel|final|initial|syllable
+    zone: Mapped[str] = mapped_column(String(16))                   # tone|vowel|initial|final|syllable（六区学习分区）
     published: Mapped[bool] = mapped_column(default=False)          # 已开放 / 未开放
     skeleton_public: Mapped[bool] = mapped_column(default=True)     # 未开放时是否在地图显示骨架
     # 搜索列（search_levels）

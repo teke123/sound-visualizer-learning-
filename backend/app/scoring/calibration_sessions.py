@@ -8,7 +8,7 @@ personalSpace 的中位数比对判定移植）。
   补录一条，预算已用则本条转 pending 等待人工决断（采纳 / 重录 / 作废本
   元音全部）。锚点完成 = 已采纳 ≥ 2 条。
 - 任务齐备后发起最终计算：直接用各已采纳条目存储的测量构建个人元音空间
-  （personal-anchors-v3），短文可靠基频帧计算音域；成功时同一事务写入个人
+  （personal-anchors-v4），短文可靠基频帧计算音域；成功时同一事务写入个人
   标定值、快照与会话完成状态。
 """
 from __future__ import annotations
@@ -308,7 +308,7 @@ def accept_vowel_take(db: Session, *, user_id: str, session: CalibrationSessionR
     if signal.verdict != "pass":
         return _reject_take(db, audio, _signal_advice(signal), signal.to_dict())
     try:
-        measurements = measure_vowel_take(audio_path(audio))
+        measurements = measure_vowel_take(audio_path(audio), vowel=vowel)
     except f0_pipeline.F0PipelineError:
         return _reject_take(db, audio, "这段录音没有足够的稳定嗓音，请用正常说话的音量重录",
                             signal.to_dict())
@@ -376,7 +376,8 @@ def accept_pitch_take(db: Session, *, user_id: str, session: CalibrationSessionR
     rng = analysis.robust_pitch_range(frequencies)
     if rng is None:
         return _reject_take(db, audio,
-                            "这段录音没有足够的稳定嗓音，请用正常说话的音量再读一遍",
+                            "这段录音没有读出足够的音高起伏，请按提示词的声调、"
+                            "用正常说话的音量再读一遍",
                             signal.to_dict())
     f_lo, f_hi = rng
     measurements = {

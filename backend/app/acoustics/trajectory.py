@@ -3,10 +3,12 @@ Praat Burg 主线移植；原型的 FastTrackPy 候选轨迹平滑不移植，�
 fasttrackpy 依赖）。
 
 主线：parselmouth Sound → To Pitch（60–500 Hz，5 ms 帧移）定有声帧 → 按有
-声帧基频中位数分档取默认上限 → 在默认上限 ±500 Hz 候选里按轨迹平滑度选
-上限（与批处理线 select_ceiling 同一实现）→ 所选上限的 Burg F1–F4 → 无声
-帧与离群帧（偏离 5 帧中值 20%）置缺失。序列化保留真实时间戳，不做时间归
-一化（归一化由前端做）；F3/F4 只在高于前一共振峰时给出，抑制跟踪串线。
+声帧基频中位数分档取默认上限 → 在默认上限 ±500 Hz 候选里按「F2 带宽可信性
++ 轨迹平滑度」选上限（与批处理线 select_ceiling 同一实现；结果页不携带目标
+元音标签，塌缩解由 CEILING_MAX_B2_F2_RATIO 的带宽可信性拒绝排除，高前元音
+不再选中 [i] 型 F2 塌缩解）→ 所选上限的 Burg F1–F4 → 无声帧与离群帧（偏离
+5 帧中值 20%）置缺失。序列化保留真实时间戳，不做时间归一化（归一化由前端
+做）；F3/F4 只在高于前一共振峰时给出，抑制跟踪串线。
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import numpy as np
 
 from app.acoustics import formants as formant_core
 
-ALGORITHM_VERSION = "trajectory-v1"
+ALGORITHM_VERSION = "trajectory-v2"
 
 
 def _voiced_at(times: np.ndarray, pitch) -> np.ndarray:

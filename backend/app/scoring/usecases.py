@@ -123,7 +123,8 @@ def calibrate_path(path, syllables: list[dict]) -> dict:
     rng = analysis.robust_pitch_range(f0_pipeline.calibration_frequencies(track, segments))
     if rng is None:
         return {"ok": False,
-                "reason": "这段标定录音没有足够的稳定嗓音，请用正常说话的音量再读一遍",
+                "reason": "这段标定录音没有读出足够的音高起伏，请按提示词的声调、"
+                          "用正常说话的音量再读一遍",
                 "signal": signal.to_dict()}
     f_lo, f_hi = rng
 

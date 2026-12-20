@@ -52,7 +52,7 @@ const resolvedSyllable = computed(() => props.syllable ?? syllableFromMediaId(pr
 onMounted(async () => {
   if (!resolvedSyllable.value) {
     status.value = 'error'
-    errorMessage.value = '未指定音节键（媒体条目 mediaId 需为 vtl-syllable:<拼音> 载荷）'
+    errorMessage.value = '构音动画数据不可用'
     return
   }
   try {
@@ -221,12 +221,7 @@ onBeforeUnmount(() => {
     <div v-if="status === 'loading'" class="vt-state">构音动画数据加载中……</div>
     <div v-else-if="status === 'error'" class="vt-state is-error">{{ errorMessage }}</div>
     <template v-else-if="sequence && paths">
-      <VocalTractScene
-        :paths="paths"
-        :nasal-path="headCtx!.nasalPath"
-        :title="sequence.title"
-        :label="label"
-      />
+      <VocalTractScene :paths="paths" :nasal-path="headCtx!.nasalPath" :label="label" />
 
       <div class="stage-row">
         <span class="stage-pill">{{ currentFrame?.active_label ?? '' }}</span>
