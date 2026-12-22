@@ -1,0 +1,52 @@
+{
+  "writtenAt": "2026-12-21T15:35:45+00:00",
+  "repo": "C:\\Users\\Administrator\\Desktop\\sound-visualizer-learning",
+  "head": "a1f1f3f",
+  "suites": {
+    "backend-pytest": {
+      "status": "OK",
+      "exit": 1,
+      "passed": 275,
+      "failed": 1,
+      "skipped": 1,
+      "errors": 0
+    },
+    "admin-content-usecases": {
+      "status": "OK",
+      "exit": 0,
+      "passed": 33,
+      "total": 33,
+      "failed": 0
+    },
+    "f0-pipeline": {
+      "status": "OK",
+      "exit": 0,
+      "passed": 20,
+      "total": 20,
+      "failed": 0
+    },
+    "openapi-shapes": {
+      "status": "OK",
+      "exit": 1,
+      "passed": 0,
+      "total": 0,
+      "failed": 0,
+      "parseError": true
+    },
+    "frontend-vitest": {
+      "status": "OK",
+      "exit": 0,
+      "passed": 291,
+      "files": 27,
+      "failed": 0
+    },
+    "type-check": {
+      "status": "OK",
+      "exit": 0
+    },
+    "build": {
+      "status": "OK",
+      "exit": 0
+    }
+  }
+}

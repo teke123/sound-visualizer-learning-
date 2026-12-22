@@ -1,0 +1,73 @@
+{
+  "formatVersion": "1.0",
+  "sampleId": "MV1-bo-0001",
+  "generatedAt": "2026-11-29T12:00:00Z",
+  "models": {
+    "generic": {
+      "name": "xfyun-ise",
+      "version": "read_syllable",
+      "scoredAt": "2026-11-29T12:00:00Z",
+      "syllables": [
+        {
+          "text": "波",
+          "pinyin": "bo1",
+          "initial": "b",
+          "final": "o",
+          "tone": 1,
+          "startSec": 0.1,
+          "endSec": 0.36,
+          "verdict": {
+            "initial": "pass",
+            "final": "pass",
+            "tone": "pass"
+          }
+        }
+      ]
+    },
+    "specialized": {
+      "name": "rule-baseline",
+      "version": "format-demo",
+      "transcribedText": "波",
+      "syllables": [
+        {
+          "text": "波",
+          "pinyin": "bo1",
+          "initial": "b",
+          "final": "o",
+          "tone": 1,
+          "startSec": 0.1,
+          "endSec": 0.36,
+          "verdict": {
+            "initial": "pass",
+            "final": "fail",
+            "tone": "pass"
+          },
+          "confidence": 0.77
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "aligned": true,
+    "verdicts": [
+      {
+        "part": "initial",
+        "generic": "pass",
+        "specialized": "pass",
+        "agreed": true
+      },
+      {
+        "part": "final",
+        "generic": "pass",
+        "specialized": "fail",
+        "agreed": false
+      },
+      {
+        "part": "tone",
+        "generic": "pass",
+        "specialized": "pass",
+        "agreed": true
+      }
+    ]
+  }
+}

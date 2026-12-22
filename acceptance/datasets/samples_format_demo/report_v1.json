@@ -1,0 +1,29 @@
+{
+  "formatVersion": "1.0",
+  "generatedAt": "2026-11-29T12:00:00Z",
+  "manifest": "manifest_v1.jsonl",
+  "totalSamples": 2,
+  "byTaskClass": {
+    "拼读类": 1,
+    "易混声母类": 1
+  },
+  "status": {
+    "generic": "complete",
+    "specialized": "complete",
+    "pendingGenericSamples": 0,
+    "pendingSpecializedSamples": 0
+  },
+  "metrics": {
+    "verdictAgreementRate": 0.6667,
+    "byPart": {
+      "initial": 1.0,
+      "final": 0.5,
+      "tone": 0.5
+    }
+  },
+  "alignedSamples": 2,
+  "records": [
+    "MV1-bo-0001",
+    "MV1-ma-0001"
+  ]
+}
